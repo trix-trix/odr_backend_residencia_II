@@ -1,5 +1,6 @@
 package com.odrcom.residencia.core.domain;
 
+import java.util.List;
 import java.util.UUID;
 
 import lombok.*;
@@ -8,10 +9,10 @@ import lombok.*;
 @Setter
 @AllArgsConstructor
 public class Session {
-  public UUID id;
-  public Message[] messages;
+  private UUID id;
+  private List<Message> messages;
 
-  public String[] collaborator;
-  public UUID client_id;
-  public UUID call_id;
+  private List<String> collaborator;
+  private UUID clientId;
+  private UUID callId;
 }
