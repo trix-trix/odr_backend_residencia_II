@@ -40,7 +40,8 @@ separate tenant or authentication role.
 Complaints (`reclamações`) and reports of misconduct (`denúncias`) are values
 of `CallType` (`RECLAMACAO`, `DENUNCIA`), assigned through `Call.type`; they are
 not separate aggregate types. The mapping of service attendances (`atendimentos`),
-cases, and mediation remains to be settled. Do not assume `Call` or `Session` already
+cases, and mediation remains to be settled. `Conversation` persists message threads
+but is not attached to a `Call`. Do not assume `Call` already
 implements any complete flow. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
@@ -59,8 +60,10 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `src/main/java/com/odrcom/residencia/ResidenciaApplication.java`: application entry point.
 - `core/domain`: domain models; identifiers generally use `UUID`, and timestamps use `Instant`.
 - `core/service`: business operations and persistence orchestration; use constructor injection.
-- `core/port`: repository interfaces. Currently `UserRepository` extends
-  Spring Data `CrudRepository`; this is Spring Data JDBC, not JPA.
+- `core/port`: repository interfaces. `UserRepository`, `ConversationRepository`
+  and `MessageRepository` extend Spring Data `CrudRepository`; this is Spring
+  Data JDBC, not JPA. Services receive the actor as an id and a `UserRole` so
+  that `core` does not depend on the web or security adapters.
 - `core/exception`: application exceptions such as `NotFoundException`.
 - `adapters/web`: REST controllers and centralized exception handling.
 - `adapters/web/dto`: Java records for request and response payloads, with
@@ -86,8 +89,9 @@ See [README.md](README.md) for auth contracts. Requests use `@Valid`; errors use
 
 Authentication uses Spring Security and Spring Session backed by Redis. Use
 `spring.session.data.redis.*` properties for Boot 4.1. Session keys use
-`residencia:session`, separate from future WebSocket signaling. Security sessions
-are unrelated to the domain `Session` model for conversations.
+`residencia:session`, separate from future WebSocket signaling. The domain model
+for message threads is `Conversation`, renamed from `Session` so that only Spring
+Session's sessions are called sessions.
 
 Anonymous visitors have no database User or shared guest account. GET
 `/api/auth/session` exposes their unauthenticated state; GET `/api/auth/csrf`
@@ -159,7 +163,12 @@ tree when this guide was created, not permanent architectural requirements.
 
 - Company removal is intentional. Stale company CRUD classes have been removed;
   do not reintroduce them. `V1__create_company.sql` is retained to preserve
-  migration history; its table is unused. `V2` adds `app_user`.
+  migration history; its table is unused. `V2` adds `app_user` and `V3` adds
+  `conversation` and `conversation_message`.
+- Conversations are implemented as a standalone CRUD: a thread has an owner, a
+  subject and messages, but no `call_id`, because the Call model is undecided
+  (Q01). Access is owner-or-ADMIN only; employees, mediators and sector
+  participants have none, and the WebSocket transport and attachments are absent.
 - Sector request/response DTOs exist, but there is no sector controller,
   service, repository, or migration. DTOs no longer reference a company.
 - Authentication is an initial email/password implementation. Government login,

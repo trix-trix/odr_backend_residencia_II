@@ -97,6 +97,42 @@ rate limiting, or live session revocation following account/role changes.
 Existing sessions retain the login identity/role snapshot until logout or expiry;
 account-management work must include revocation.
 
+## Conversations API
+
+A conversation is a message thread owned by the account that opened it. It is
+**not linked to a `Call` yet**: the fields of a chamado and the relationship
+between `caso`, `atendimento` and a conversation are still open decisions
+(see Q01 in [TRELLO_QUESTIONS.md](TRELLO_QUESTIONS.md)). A later migration adds
+`call_id` once that is settled.
+
+Every route requires authentication, and every write requires the CSRF token
+described above. All request bodies are JSON.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/conversations` | Accepts `subject`; opens a thread owned by the caller and returns `201`. |
+| `GET /api/conversations` | Returns the caller's own conversations, most recently active first. |
+| `GET /api/conversations/{id}` | Returns the conversation with its messages in chronological order. |
+| `PUT /api/conversations/{id}` | Accepts `subject`; renames the conversation. |
+| `DELETE /api/conversations/{id}` | Deletes the conversation and its messages; returns `204`. |
+| `GET /api/conversations/{id}/messages` | Returns the thread's messages in chronological order. |
+| `POST /api/conversations/{id}/messages` | Accepts `content`; appends a message authored by the caller and returns `201`. |
+
+`subject` is 1–160 characters and `content` is 1–4000; both are trimmed, and
+blank values fail validation. Posting a message also updates the conversation's
+`updatedAt`, which is what `GET /api/conversations` orders by.
+
+Access is limited to the owning account and to `ADMIN`. Any other authenticated
+user receives `403`, and `GET /api/conversations` only ever lists the caller's
+own threads. Per-sector and per-case participants are not implemented: employees
+and mediators currently have no access to another account's conversation. A
+missing or unknown id returns `404`.
+
+This slice is HTTP only. Real-time delivery over the declared WebSocket
+dependency, attachments, and editing or deleting individual messages are not
+implemented; attachment storage and the chat transport are open decisions
+(Q08 and Q09).
+
 ## Tests
 
 Tests use actual PostgreSQL migrations and Redis sessions. Start the supplied
