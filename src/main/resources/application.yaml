@@ -35,6 +35,12 @@ residencia:
     gov:
       # Gov.br also issues the CPF as the subject, which is the fallback.
       cpf-claim: cpf
+  bootstrap:
+    # Staff rows must exist before a Gov.br login can match one, so the first
+    # administrator is provisioned from configuration. Left blank, nothing is
+    # created. It only ever creates; it never raises an existing employee.
+    admin-cpf: ${BOOTSTRAP_ADMIN_CPF:}
+    admin-name: ${BOOTSTRAP_ADMIN_NAME:}
 
 server:
   servlet:
