@@ -21,21 +21,36 @@ behavior, not completed functionality or a finalized database/API design.
 The original is 26848 × 11840 pixels; if an image viewer cannot open it, inspect
 a reduced overview and readable crops of each flow without changing the original.
 
-**Confirmed product model:** each deployment serves one company. There is no
-Company aggregate, tenant membership, or `companyId`; sectors belong to the
-installation. Administrators will manage installation branding (logo, UI colors,
-etc.). This clarification supersedes the diagram's centralized company
-registration/management flow. “Empresa” describes internal operations, not a
-separate tenant or authentication role.
+**Confirmed product model:** one company per database. A deployment serves a
+single company, so no table carries a `companyId` scoping column and no query
+filters by tenant. This holds whether the company hosts the server itself or
+the installation is operated for them: both topologies produce the same schema,
+and only a shared database holding several companies would differ. If the
+product later becomes a hosted service, the agreed direction is
+schema-per-tenant rather than a tenant column, so the same binary serves both.
+Do not add `companyId` "for later"; an unfiltered tenant column is not a head
+start, because the expensive part of going multi-tenant is auditing every query.
+
+Company is expected to return as a single-row installation identity holding
+legal data (`legal_name`, `trade_name`, `cpf_cnpj`) and configuration, with
+filiais as an internal subdivision — neither is implemented yet. Administrators
+manage installation branding (logo, UI colors, texts, terms, channels).
+“Empresa” describes internal operations, not a separate tenant.
 
 | Actor in the diagram | Intended capabilities |
 | --- | --- |
 | Consumidor não logado | Submit a complaint with category, details, and media; receive a tracking code; consult progress and reply; proceed through resolution, satisfaction survey, and closure. |
 | Consumidor logado | Login with email or “gov”; submit and follow personal complaints; converse/respond; use negotiation, mediation, or another resolution path; complete a satisfaction survey. An annotation proposes optional AI suggestions with moderation and an opt-out. |
-| Empresa | Analyze complaints, assign priority (annotation), route to a responsible sector, and respond; refer to mediation or negotiate. Separately handle denúncias and record results; view and export filtered reports. |
-| Funcionário | Access assigned attendances and conversations, respond, update cases, refer to mediation or negotiate, and follow resolution through survey and closure. |
-| Mediador | Review mediation cases, accept or record refusal, exchange messages, manage ongoing mediations, record agreement or absence of agreement, formalize results, and close mediation. |
+| Empresa | Describes internal operations rather than an actor: the work below, performed by staff cargos. |
+| Funcionário / Mediador | One cargo, not two. On this platform the staff member who works a case is the mediator: access assigned attendances and conversations, respond, update cases, review mediation cases, accept or record refusal, exchange messages, record agreement or absence of agreement, formalize results, and follow resolution through survey and closure. |
+| Gerente | Supervises one sector: mediator case work plus staff access control, call routing, and reporting within that sector. |
 | Administrador | Manage users, access, permissions, filtered cases and reports, categories, service flows, notifications, installation settings, and branding. Company registration in the diagram is superseded. |
+
+**Confirmed account model:** `Consumer` and `Employee` are separate aggregates,
+because they authenticate in unrelated ways. A consumer may be anonymous: every
+identity column is nullable and such an account holds only an `AccessKey`.
+Identified consumers use email and password. Employees hold no password at all
+and sign in through Gov.br. There is no single user table.
 
 Complaints (`reclamações`) and reports of misconduct (`denúncias`) are values
 of `CallType` (`RECLAMACAO`, `DENUNCIA`), assigned through `Call.type`; they are
@@ -59,14 +74,18 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `src/main/java/com/odrcom/residencia/ResidenciaApplication.java`: application entry point.
 - `core/domain`: domain models; identifiers generally use `UUID`, and timestamps use `Instant`.
 - `core/service`: business operations and persistence orchestration; use constructor injection.
-- `core/port`: repository interfaces. Currently `UserRepository` extends
-  Spring Data `CrudRepository`; this is Spring Data JDBC, not JPA.
+- `core/port`: repository interfaces. `ConsumerRepository`, `EmployeeRepository`
+  and `RoleRepository` extend Spring Data `CrudRepository`; this is Spring Data
+  JDBC, not JPA.
 - `core/exception`: application exceptions such as `NotFoundException`.
 - `adapters/web`: REST controllers and centralized exception handling.
 - `adapters/web/dto`: Java records for request and response payloads, with
   Jakarta validation annotations on request components.
-- `adapters/security`: database-backed user details, serializable account principal,
-  and JSON security errors. `UserResponse` maps accounts to safe HTTP responses.
+- `adapters/security`: `AccountPrincipal` is the common interface;
+  `ConsumerPrincipal`, `EmployeePrincipal` and `EmployeeOidcUser` implement it,
+  all serializable into Redis. `ConsumerDetailsService` backs password login and
+  `GovBrOidcUserService` maps a Gov.br login onto a provisioned employee.
+  `AccountResponse` maps accounts to safe HTTP responses.
 - `config`: Spring configuration, including HTTP security.
 - `src/main/resources/application.yaml`: application configuration.
 - `src/main/resources/db/migration`: versioned Flyway SQL migrations.
@@ -89,13 +108,81 @@ Authentication uses Spring Security and Spring Session backed by Redis. Use
 `residencia:session`, separate from future WebSocket signaling. Security sessions
 are unrelated to the domain `Session` model for conversations.
 
-Anonymous visitors have no database User or shared guest account. GET
-`/api/auth/session` exposes their unauthenticated state; GET `/api/auth/csrf`
-creates a session-backed CSRF token on demand. Public registration creates only
-`CONSUMER` accounts. Other roles are `EMPLOYEE`, `MEDIATOR`, and `ADMIN`.
-GET `/api/auth/me` requires login; `/api/admin/**` requires `ADMIN`; other routes
-require authentication unless explicitly allowlisted. Anonymous Call submission
-and tracking are not implemented yet.
+Unauthenticated visitors have no account at all. GET `/api/auth/session`
+exposes their state; GET `/api/auth/csrf` creates a session-backed CSRF token on
+demand. GET `/api/auth/me` requires login; other routes require authentication
+unless explicitly allowlisted. Call submission and tracking are not implemented
+yet.
+
+## Account model and authentication
+
+There are three ways in, and none of them can produce staff access:
+
+- **Identified consumer** — POST `/api/auth/register` then `/api/auth/login`
+  with email and password (PBKDF2). Public registration creates only consumers.
+- **Anonymous consumer** — POST `/api/auth/anonymous` mints a consumer with no
+  identity, returns an `AccessKey` **once**, and signs them in. POST
+  `/api/auth/key` signs them back in later.
+- **Employee** — Gov.br only, through `oauth2Login`. Employees have no
+  `password_hash` column to set.
+
+The access key is split into a selector and a verifier because a stored value
+must be both hashed and findable: a per-row salted hash cannot be looked up
+without scanning the table. `consumer.key_selector` is the indexed clear half
+and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for PBKDF2
+there — the verifier is 256 bits from a `SecureRandom`, so there is no offline
+guessing attack for a slow KDF to defend against, and the lookup must stay
+cheap. Only the hash is persisted, so a lost key cannot be recovered or
+reissued; say so wherever one is shown. A malformed key, an unknown selector
+and a wrong verifier must stay indistinguishable in the response.
+
+Gov.br authenticates but authorizes nothing: any citizen can hold an account
+there. `GovBrOidcUserService` therefore fails the login unless an `employee` row
+already exists, matched on the verified CPF claim — never on email, which is
+self-asserted and mutable. The subject is bound to the row on first login.
+Authorities always come from the employee's role, never from the provider.
+
+Because staff rows must pre-exist, nothing in the running application can create
+the first administrator. `residencia.bootstrap.admin-cpf` provisions one at
+startup; it only ever creates, and never raises an existing employee's role.
+Without a configured Gov.br client there is no registration repository, so
+`oauth2Login` is not installed and staff cannot sign in at all.
+
+Consumers deliberately do not reference the role table. Their capabilities are
+`Consumer.PERMISSIONS`, fixed in code, so no administrator edit can widen them.
+
+## Roles and permissions
+
+Roles are rows in `role`, not an enum, so an installation can define the cargos
+its own structure needs. Roles describe **staff only**. A role carries a
+`permission_mask` of `Permission` bits, an `AccessScope`, an
+administrator-editable `name`, and — for the three seeded roles only — an
+immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
+`code`, never by `name`, which admins rename. Installation-defined roles have
+`code` NULL. `EMPLOYEE` no longer exists: it merged into `MEDIATOR`.
+
+`Permission` bit positions are persisted, so they are a database contract.
+Never renumber a constant and never reuse a retired one; gaps are intentional,
+and `PermissionModelTests` pins every bit plus the seeded masks in
+`V3__create_role.sql`. A mask fits 64 permissions; past that it needs a
+different carrier, not a wider guess.
+
+A permission states the verb and `AccessScope` bounds the object, so neither
+alone is the authorization decision. `STAFF_MANAGE` at `SECTOR` manages staff
+in the actor's own sector; the same permission at `INSTALLATION` manages
+anyone. Route and method security check the verb only — services must still
+bound the object by scope, which is not yet implemented anywhere.
+
+Because installation-defined roles have no compile-time name, authorization
+rules are written against permissions, not cargos: `/api/admin/**` requires
+`PERM_INSTALLATION_CONFIGURE`, not `hasRole("ADMIN")`. `AccountPrincipal`
+grants every effective permission as a `PERM_*` authority and a seeded role's
+code as `ROLE_*`; do not add route rules that depend on `ROLE_*`.
+
+Editing roles at runtime can lock an installation out of its own admin surface.
+Seeded roles are marked `system_role` and must not be deletable, and a service
+must refuse any edit leaving no enabled account with `INSTALLATION_CONFIGURE`.
+That guard is not implemented yet.
 
 Login explicitly saves the security context, rotates the session ID and CSRF
 token, and erases credentials before Redis serialization. Logout is POST and
@@ -129,8 +216,11 @@ Enabling it requires appropriate Google GenAI configuration and credentials.
 Keep credentials out of source control; use external configuration.
 
 Schema changes belong in new `V<version>__<description>.sql` migrations;
-avoid rewriting migrations already applied to shared databases. The current
-`V1__create_company.sql` uses PostgreSQL types including `UUID` and `TIMESTAMPTZ`.
+avoid rewriting migrations already applied to shared databases. `V1` is the
+retained, unused company table, `V2` created `app_user`, `V3` creates `role` and
+seeds the cargos, and `V4` splits accounts into `consumer` and `employee` and
+drops `app_user`. Migrations use PostgreSQL types including `UUID` and
+`TIMESTAMPTZ`.
 Although H2 is a runtime dependency, do not assume it reproduces PostgreSQL
 behavior or can run every migration unchanged.
 
@@ -157,13 +247,25 @@ from failures introduced by the change.
 Recheck these observations before relying on them; they describe the working
 tree when this guide was created, not permanent architectural requirements.
 
-- Company removal is intentional. Stale company CRUD classes have been removed;
-  do not reintroduce them. `V1__create_company.sql` is retained to preserve
-  migration history; its table is unused. `V2` adds `app_user`.
+- The old Company aggregate removal stands: do not reintroduce the stale CRUD
+  classes. `V1__create_company.sql` is retained to preserve migration history;
+  its table is unused. A single-row installation identity is expected to
+  replace it, but nothing models Company, filiais, or installation
+  configuration yet.
 - Sector request/response DTOs exist, but there is no sector controller,
   service, repository, or migration. DTOs no longer reference a company.
 - Authentication is an initial email/password implementation. Government login,
   password recovery, privileged account provisioning, account-management session
   revocation, throttling, and Call-level access rules remain in the backlog.
+- Roles are modeled and seeded, but there is no role CRUD surface, no scope
+  enforcement in services, no lockout guard, and no `sector` table for the
+  nullable `employee.sector_id` to reference.
+- Gov.br login is wired and unit-tested through a mocked OIDC user, but has
+  never run against the real provider: no client is configured, and the
+  confiability level (selo) is not checked.
+- An anonymous consumer cannot yet attach contact details to stop being
+  anonymous, and there is no key rotation or revocation.
+- `AccountPrincipal` is serialized into Redis and its shape changed, so
+  deploying this requires flushing the `residencia:session` namespace.
 - Other domain classes are incomplete; do not infer implemented workflows
   from their names or the libraries declared in the POM.

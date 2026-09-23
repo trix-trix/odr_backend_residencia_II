@@ -1,9 +1,10 @@
 # ODRCOM Residencia Backend
 
-Java 21 / Spring Boot backend for one company per deployment, organized by
-sectors. `Call.type` is `RECLAMACAO` or `DENUNCIA`. There is no Company entity
-or tenant membership. Installation branding and sector management are planned;
-see [TODO.md](TODO.md) and [AGENTS.md](AGENTS.md).
+Java 21 / Spring Boot backend for one company per database, organized by
+sectors. `Call.type` is `RECLAMACAO` or `DENUNCIA`. No table carries a
+`companyId` and no query filters by tenant. Installation branding, filiais, and
+sector management are planned; see [TODO.md](TODO.md) and
+[AGENTS.md](AGENTS.md).
 
 ## Run locally
 
@@ -23,7 +24,11 @@ For an existing database/Redis deployment, disable Compose integration with
 `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`,
 `SPRING_DATA_REDIS_HOST`, and `SPRING_DATA_REDIS_PORT` (plus Redis authentication
 and TLS settings where applicable). Flyway applies the schema migrations.
-The historical V1 company table is retained but unused; V2 creates `app_user`.
+The historical V1 company table is retained but unused. V2 created `app_user`,
+V3 creates `role` and seeds the cargos, and V4 replaces `app_user` with
+separate `consumer` and `employee` tables. V4 refuses to run on a database that
+already holds staff rows: employees are now matched on a CPF `app_user` never
+stored, so they must be re-provisioned rather than migrated silently.
 
 ## Authentication API
 
@@ -31,24 +36,112 @@ Auth uses Spring Security with server-side sessions stored in Redis via
 [Spring Session](https://docs.spring.io/spring-boot/reference/web/spring-session.html).
 There are no bearer tokens or HTTP Basic login. All request bodies below are JSON.
 
+There are three ways in, and none of them can produce staff access:
+
+- **Identified consumer** — register, then log in with email and password.
+- **Anonymous consumer** — mint an account holding no identity at all, and sign
+  in with the access key it issues.
+- **Employee** — Gov.br only. Employees have no password.
+
 | Method and path | Behavior |
 | --- | --- |
-| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"user":null}` for an anonymous visitor; otherwise includes the current user. Does not create a session by itself. |
-| `GET /api/auth/csrf` | Public. Returns `headerName` and `token`, creating an anonymous Redis session and cookie as needed. |
-| `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with user details. Creates only a CONSUMER and does not log in automatically. |
-| `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with user details and rotates the session ID. |
-| `GET /api/auth/me` | Requires authentication; returns `id`, `name`, `email`, `role`. |
+| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"user":null}` for a visitor with no session; otherwise includes the current account under `user`. Does not create a session by itself. |
+| `GET /api/auth/csrf` | Public. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
+| `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
+| `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
+| `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
+| `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
+| `GET /api/auth/me` | Requires authentication; returns the current account. |
 | `POST /api/auth/logout` | Requires CSRF; invalidates the Redis session, clears the cookie, and returns `204`. |
+| `GET /oauth2/authorization/govbr` | Staff login, and only installed once a Gov.br client is configured. Without a registration the endpoint does not exist and staff cannot sign in at all. |
 
 Registration trims names/emails and normalizes emails to lowercase. Passwords
 must be 12–128 characters and are stored as salted PBKDF2 hashes. No password or
 hash is returned in responses or retained in the authenticated Redis principal.
 Email uniqueness is enforced by PostgreSQL, including concurrent registrations.
 
-Roles are `CONSUMER`, `EMPLOYEE`, `MEDIATOR`, and `ADMIN`. Public signup cannot
-assign privileged roles. `/api/admin/**` requires ADMIN; other routes require
-authentication unless explicitly allowlisted. Privileged account provisioning
-and administrative endpoints are not implemented yet. No default admin exists.
+### Anonymous consumers and the access key
+
+An anonymous consumer is a real, persisted account whose every identity column
+is null; it holds only an access key. The key is presented as
+`selector.verifier`. The selector is stored in the clear and indexed, and only
+the verifier — 256 bits from a `SecureRandom` — is hashed, with a single
+SHA-256 rather than a slow KDF: a stored credential must be both hashed and
+findable, and there is no offline guessing attack against a random 256-bit
+secret for PBKDF2 to defend against.
+
+Only that hash is persisted, so **a lost key cannot be recovered or reissued**,
+and no contact detail exists to reset it through. Say so wherever the key is
+displayed. A malformed key, an unknown selector and a wrong verifier are all
+reported identically, so nothing reveals which keys exist. Key rotation and
+revocation, and attaching contact details to stop being anonymous, are not
+implemented yet.
+
+### Staff login through Gov.br
+
+Gov.br authenticates but authorizes nothing: any citizen can hold an account
+there. A login therefore fails unless an `employee` row already exists, matched
+on the verified CPF claim — never on email, which is self-asserted and mutable.
+The Gov.br subject is bound to the row on first login, and authorities always
+come from the employee's role, never from the provider.
+
+Because staff rows must pre-exist, nothing in the running application can create
+the first administrator. Set `BOOTSTRAP_ADMIN_CPF` (and optionally
+`BOOTSTRAP_ADMIN_NAME`) to provision one at startup; it only ever creates, and
+never raises an existing employee's role. Gov.br login is wired and unit-tested
+through a mocked OIDC user, but has never run against the real provider, and the
+confiability level (selo) is not checked.
+
+### Roles and permissions
+
+Roles are rows in `role`, so an installation can define its own cargos, and they
+describe **staff only**. Three are seeded with an immutable `code`: `MEDIATOR`
+(the common staff member, who works and mediates cases in their sector),
+`MANAGER` (Gerente, who supervises one sector and administers staff access in
+it), and `ADMIN`. A role's capabilities are a `Permission` bitmask; its `name` is
+administrator-editable, so look a seeded role up by `code`. Roles an installation
+creates have `code: null`.
+
+Consumers deliberately reference no role. Their capabilities are fixed in code,
+so no administrator edit can widen them.
+
+Every account response carries `permissions` and is what clients branch on;
+`role` is an object for employees and null for consumers, and a consumer's
+`name` and `email` are null while they are anonymous:
+
+```json
+{
+  "id": "…", "name": "Example Consumer", "email": "consumer@example.com",
+  "kind": "CONSUMER", "anonymous": false, "scope": "SELF", "role": null,
+  "permissions": ["CALL_SUBMIT", "CALL_VIEW_OWN", "CALL_REPLY", "SURVEY_RESPOND"]
+}
+```
+
+```json
+{
+  "id": "…", "name": "Example Mediator", "email": null,
+  "kind": "EMPLOYEE", "anonymous": false, "scope": "SECTOR",
+  "role": {
+    "id": "…", "code": "MEDIATOR", "name": "Mediador", "scope": "SECTOR",
+    "permissions": ["CALL_VIEW_ASSIGNED", "CALL_RESPOND", "…"]
+  },
+  "permissions": ["CALL_VIEW_ASSIGNED", "CALL_RESPOND", "…"]
+}
+```
+
+Permissions are listed by name rather than as the stored mask, so no client
+depends on bit positions. Those positions are a database contract: they are
+never renumbered or reused, and gaps are intentional.
+
+Authorization is written against permissions, not cargos, because an
+installation-defined role has no compile-time name: `/api/admin/**` requires
+`PERM_INSTALLATION_CONFIGURE`, not a role name. Other routes require
+authentication unless explicitly allowlisted. `scope` bounds which records a
+permission reaches — `STAFF_MANAGE` at `SECTOR` manages staff in the actor's own
+sector, the same permission at `INSTALLATION` manages anyone — but no service
+enforces it yet. Role CRUD and administrative endpoints are not implemented, and
+neither is the guard that must stop an edit leaving the installation with no
+enabled `INSTALLATION_CONFIGURE` holder.
 
 Validation failures return `400`, invalid credentials (including disabled
 accounts) `401`, access/CSRF failures `403`, and duplicate registration `409`.
@@ -60,8 +153,10 @@ a login page.
 1. Fetch `/api/auth/session` to decide whether to show the anonymous or signed-in UI.
 2. Fetch `/api/auth/csrf`, retain the returned token, and keep the `SESSION` cookie.
 3. Send the token in the returned header (`X-CSRF-TOKEN`) for every POST/PUT/PATCH/DELETE,
-   including registration, login, logout, and future anonymous writes.
-4. After a successful login, fetch `/api/auth/csrf` again: the old token is invalidated.
+   including registration, login, logout, and future anonymous writes. CSRF stays
+   enabled for anonymous writes too.
+4. After a successful login — by password, access key or anonymous registration —
+   fetch `/api/auth/csrf` again: the old token is invalidated.
 5. After logout, discard user state and fetch a fresh CSRF token before another write.
 
 For example, after obtaining a CSRF token:
@@ -87,14 +182,16 @@ session configuration uses `spring.session.data.redis.*`; the namespace is
 `residencia:session`. Future WebSocket signaling should use separate keys/channels.
 Each installation needs its own database and isolated Redis storage/namespace.
 
-An anonymous visitor has no persisted User and is never assigned a shared guest
-identity. Having an anonymous session/CSRF cookie does not grant access to private
-data. Anonymous Call creation and tracking-code authorization are future work;
-no general Call routes have been made public.
+An unauthenticated visitor has no account at all and is never assigned a shared
+guest identity; holding a session/CSRF cookie grants no access to private data.
+That is distinct from an *anonymous consumer*, who does have a persisted account.
+Anonymous Call creation and tracking-code authorization are future work; no
+general Call routes have been made public.
 
-The initial slice does not include government login, recovery/verification,
-rate limiting, or live session revocation following account/role changes.
-Existing sessions retain the login identity/role snapshot until logout or expiry;
+This slice does not include password recovery/verification, rate limiting, or
+live session revocation following account/role changes.
+Existing sessions retain the login identity/permission snapshot until logout or
+expiry, so editing a role does not affect anyone already logged in;
 account-management work must include revocation.
 
 ## Tests
@@ -122,6 +219,12 @@ auto-start and uses schema `residencia_auth_test` and Redis namespace
 `residencia:test:session`. Tests clear accounts in that schema; use development
 services and run one suite at a time per test schema/namespace.
 
-Coverage includes anonymous boundaries, CSRF, registration validation and
+Coverage includes unauthenticated boundaries, CSRF, registration validation and
 uniqueness races, credential failures, disabled-account login, Redis session
-serialization/rotation/expiry/logout, and administrator route authorization.
+serialization/rotation/expiry/logout, and permission-based admin route
+authorization. It also covers anonymous access-key issuance and reuse, a Gov.br
+login reaching only a provisioned employee, and the pinned `Permission` bit
+positions and seeded role masks.
+
+The serialized principal changed with the account split, so deploying this
+requires flushing the `residencia:session` namespace.

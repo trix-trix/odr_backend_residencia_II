@@ -10,8 +10,12 @@ For assignable research/decision cards, see [TRELLO_QUESTIONS.md](TRELLO_QUESTIO
 Track implementation here; record agreed answers and link their follow-up work
 from the corresponding question card.
 
-Confirmed: one company per deployment, with sectors and installation branding.
-The original diagram's company onboarding/tenant management is superseded.
+Confirmed: one company per database, with sectors, filiais, and installation
+branding. No `companyId` scoping column; if the product becomes a hosted
+service the agreed direction is schema-per-tenant.
+Confirmed: `Consumer` and `Employee` are separate aggregates, because they
+authenticate in unrelated ways. There is no single user table, and roles
+describe staff only.
 Authentication uses Redis-backed server sessions; Redis will also support
 WebSocket signaling later, using separate keys/channels.
 
@@ -33,10 +37,19 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Define how `caso`, `atendimento`, mediation, and `Session` relate to `Call`.
   Both call types share the Call model; their differing workflow/access rules
   still need definition. The diagram does not show denúncia submission.
-- [x] Define initial auth roles: `CONSUMER`, `EMPLOYEE`, `MEDIATOR`, `ADMIN`.
-  Anonymous visitors have no persisted account. Public signup grants CONSUMER only.
+- [x] Define auth roles as rows in `role` with a `Permission` bitmask and an
+  `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
+  `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
+  into `MEDIATOR`. Consumers reference no role: their capabilities are
+  `Consumer.PERMISSIONS`, fixed in code, so no administrator edit can widen
+  them. Public signup creates only a consumer.
+- [ ] Add a role CRUD surface so administrators can define custom cargos,
+  with guards: seeded roles are not deletable, and no edit may leave the
+  installation without an enabled `INSTALLATION_CONFIGURE` holder.
+- [ ] Enforce `AccessScope` in services, so a Gerente's staff and call
+  permissions reach only their own sector.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
-  and the relationship between `User` and `Collaborator`. There is no company
+  and the relationship between `Employee` and `Collaborator`. There is no company
   membership or separate company role in this single-company deployment.
 - [ ] Define case states and allowed transitions, including assignment,
   negotiation, mediation referral, resolution, survey, and closure. Clarify
@@ -45,10 +58,31 @@ WebSocket signaling later, using separate keys/channels.
   unanswered survey can prevent closure; the diagram specifies sequence only.
 - [x] Implement email/password registration and login with Redis sessions,
   CSRF protection, session rotation, logout, and current-user/session endpoints.
-- [ ] Specify what “gov” means: provider, integration availability, account
-  linking, and provisioning. Implement password recovery/email verification.
-- [ ] Specify anonymous tracking-code access, reply authorization, code recovery,
-  and whether an anonymous case can later be linked to an account.
+- [x] Split accounts into `Consumer` and `Employee` aggregates: consumers sign
+  in with a password or an access key, employees only through Gov.br and hold
+  no password column at all. V4 drops `app_user`.
+- [x] Implement anonymous consumer accounts. `POST /api/auth/anonymous` mints a
+  consumer whose identity columns are all null, returns an `AccessKey` once and
+  signs them in; `POST /api/auth/key` signs them back in. The key is stored as
+  an indexed clear selector plus a hashed verifier, so a lost key cannot be
+  recovered or reissued.
+- [x] Specify what “gov” means: staff sign in through Gov.br OIDC, which
+  authenticates but authorizes nothing, since any citizen can hold an account
+  there. `GovBrOidcUserService` fails the login unless an `employee` row already
+  exists, matched on the verified CPF claim and never on the self-asserted
+  email; the subject binds to the row on first login, and authorities always
+  come from the employee's role.
+- [ ] Run Gov.br login against the real provider and decide whether to require a
+  confiability level (selo). It has only been exercised through a mocked OIDC
+  user, and no client is configured, so staff cannot sign in at all yet.
+- [ ] Implement password recovery and email verification for identified
+  consumers. Employees need neither, holding no password.
+- [ ] Specify anonymous tracking-code access and reply authorization, and whether
+  an anonymous case can later be linked to an account. The anonymous *account*
+  now exists; per-case tracking-code rules do not. There is deliberately no code
+  recovery: only the key's hash is stored.
+- [ ] Let an anonymous consumer attach contact details to stop being anonymous,
+  and add access-key rotation and revocation.
 - [ ] Confirm AI opt-in/opt-out wording and moderation behavior from the sticky
   note; define the manual path and failure behavior before integrating a model.
 - [ ] Define report indicators, filters, export formats, notification triggers
@@ -60,15 +94,22 @@ WebSocket signaling later, using separate keys/channels.
   authenticated defaults, and an ADMIN boundary for `/api/admin/**`.
 - [ ] Add explicit anonymous Call submission/tracking routes when implemented;
   authorize individual cases using the agreed tracking-code rules.
-- [ ] Implement login/registration abuse controls and privileged account
-  provisioning without public role escalation or default credentials.
+- [x] Provision privileged accounts without public role escalation or default
+  credentials. Because staff rows must pre-exist a Gov.br login, nothing in the
+  running application can create the first administrator:
+  `residencia.bootstrap.admin-cpf` provisions one at startup. It only ever
+  creates, and never raises an existing employee's role.
+- [ ] Implement login and registration abuse controls (throttling, lockout).
 - [ ] Support administrator user creation, role/permission assignment, details,
   permission edits, and deactivation; revoke existing sessions when accounts
   are disabled or permissions change (current sessions retain the login snapshot).
 - [ ] Complete sector persistence, service, and HTTP contracts needed for routing;
   define hierarchy within this installation.
-- [x] Add user persistence with normalized unique email, password hash, role,
-  enabled status, timestamps, and optimistic locking through Flyway V2.
+- [x] Add account persistence with normalized unique email, password hash,
+  enabled status, timestamps, and optimistic locking. V2 created `app_user`,
+  V3 added `role` and seeded the cargos, and V4 replaced `app_user` with
+  `consumer` and `employee`. V4 refuses to run where staff rows exist, because
+  `app_user` never stored the CPF they are now matched on.
 - [ ] Add migrations for sector membership, sectors, and relationships.
 
 ## 4. Consumer complaint submission and tracking
@@ -149,7 +190,9 @@ WebSocket signaling later, using separate keys/channels.
 
 - [x] Test auth anonymous boundaries, CSRF, safe consumer registration, duplicate
   races, failed/disabled logins, Redis session rotation/expiry/logout, credential
-  erasure, and ADMIN route restrictions.
+  erasure, and permission-based admin route restrictions. Cover access-key
+  issuance and reuse, a Gov.br login reaching only a provisioned employee, and
+  the pinned `Permission` bit positions and seeded masks.
 - [ ] Test anonymous submission → tracking code → reply → resolution → survey/closure.
 - [ ] Test authenticated submission and owned-case tracking, including manual
   submission without AI assistance.
