@@ -3,11 +3,16 @@ package com.odrcom.residencia;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -29,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.data.redis.RedisSessionRepository;
 import org.springframework.session.Session;
@@ -41,10 +47,18 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.odrcom.residencia.adapters.security.AccountPrincipal;
-import com.odrcom.residencia.core.domain.UserRole;
+import com.odrcom.residencia.adapters.security.EmployeeOidcUser;
+import com.odrcom.residencia.adapters.security.EmployeePrincipal;
+import com.odrcom.residencia.core.domain.Consumer;
+import com.odrcom.residencia.core.domain.Employee;
+import com.odrcom.residencia.core.domain.Role;
+import com.odrcom.residencia.core.domain.RoleCode;
 import com.odrcom.residencia.core.exception.AccountConflictException;
-import com.odrcom.residencia.core.port.UserRepository;
-import com.odrcom.residencia.core.service.AccountService;
+import com.odrcom.residencia.core.port.ConsumerRepository;
+import com.odrcom.residencia.core.port.EmployeeRepository;
+import com.odrcom.residencia.core.port.RoleRepository;
+import com.odrcom.residencia.core.service.ConsumerAccountService;
+import com.odrcom.residencia.core.service.EmployeeAccessService;
 
 import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.ObjectMapper;
@@ -57,8 +71,11 @@ class AuthIntegrationTests {
   private static final String PASSWORD = "a-long-test-password";
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
-  @Autowired UserRepository users;
-  @Autowired AccountService accounts;
+  @Autowired ConsumerRepository users;
+  @Autowired EmployeeRepository employees;
+  @Autowired RoleRepository roles;
+  @Autowired ConsumerAccountService accounts;
+  @Autowired EmployeeAccessService staffAccess;
   @Autowired PasswordEncoder encoder;
   @Autowired RedisSessionRepository sessions;
   private final List<String> sessionIds = new ArrayList<>();
@@ -66,6 +83,7 @@ class AuthIntegrationTests {
   @BeforeEach
   void clearTestAccounts() {
     users.deleteAll();
+    employees.deleteAll();
   }
 
   @AfterEach
@@ -115,13 +133,17 @@ class AuthIntegrationTests {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.name").value("Consumer"))
         .andExpect(jsonPath("$.email").value("consumer@example.com"))
-        .andExpect(jsonPath("$.role").value("CONSUMER"))
+        .andExpect(jsonPath("$.kind").value("CONSUMER"))
+        .andExpect(jsonPath("$.anonymous").value(false))
+        .andExpect(jsonPath("$.scope").value("SELF"))
+        .andExpect(jsonPath("$.role").isEmpty())
+        .andExpect(jsonPath("$.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.permissions").value(not(hasItem("STAFF_MANAGE"))))
         .andExpect(jsonPath("$.password").doesNotExist())
         .andExpect(jsonPath("$.passwordHash").doesNotExist());
     var persisted = users.findByEmail("consumer@example.com").orElseThrow();
     assertThat(persisted.getPasswordHash()).isNotEqualTo(PASSWORD);
     assertThat(encoder.matches(PASSWORD, persisted.getPasswordHash())).isTrue();
-    assertThat(persisted.getRole()).isEqualTo(UserRole.CONSUMER);
     assertThat(persisted.getVersion()).isNotNull();
     browser.perform(get("/api/auth/session"), false)
         .andExpect(jsonPath("$.authenticated").value(false));
@@ -146,7 +168,7 @@ class AuthIntegrationTests {
 
   @Test
   void loginRotatesSessionAndCsrfAndPersistsCredentialFreeIdentityInRedis() throws Exception {
-    var account = accounts.registerConsumer("Consumer", "consumer@example.com", PASSWORD);
+    var account = accounts.register("Consumer", "consumer@example.com", PASSWORD);
     Browser browser = new Browser();
     browser.csrf();
     Cookie anonymousCookie = browser.cookie;
@@ -173,7 +195,7 @@ class AuthIntegrationTests {
 
   @Test
   void logoutRequiresFreshCsrfAndInvalidatesRedisSession() throws Exception {
-    accounts.registerConsumer("Consumer", "consumer@example.com", PASSWORD);
+    accounts.register("Consumer", "consumer@example.com", PASSWORD);
     Browser browser = new Browser();
     browser.csrf();
     browser.login("consumer@example.com", PASSWORD).andExpect(status().isOk());
@@ -189,10 +211,10 @@ class AuthIntegrationTests {
 
   @Test
   void invalidCredentialsAndDisabledAccountsHaveSameResponseAndNeverAuthenticate() throws Exception {
-    var disabled = accounts.registerConsumer("Disabled", "disabled@example.com", PASSWORD);
+    var disabled = accounts.register("Disabled", "disabled@example.com", PASSWORD);
     disabled.setEnabled(false);
     users.save(disabled);
-    accounts.registerConsumer("Consumer", "consumer@example.com", PASSWORD);
+    accounts.register("Consumer", "consumer@example.com", PASSWORD);
     Browser browser = new Browser();
     browser.csrf();
     for (String email : List.of("absent@example.com", "disabled@example.com", "consumer@example.com")) {
@@ -205,23 +227,125 @@ class AuthIntegrationTests {
 
   @Test
   void consumerCannotAccessAdminRoutesButAdministratorCan() throws Exception {
-    var admin = accounts.registerConsumer("Admin", "admin@example.com", PASSWORD);
-    admin.setRole(UserRole.ADMIN);
-    users.save(admin);
-    accounts.registerConsumer("Consumer", "consumer@example.com", PASSWORD);
+    accounts.register("Consumer", "consumer@example.com", PASSWORD);
     Browser consumer = new Browser();
     consumer.csrf();
     consumer.login("consumer@example.com", PASSWORD).andExpect(status().isOk());
     consumer.perform(get("/api/admin/probe"), false).andExpect(status().isForbidden());
-    Browser administrator = new Browser();
-    administrator.csrf();
-    administrator.login("admin@example.com", PASSWORD).andExpect(status().isOk());
-    administrator.perform(get("/api/admin/probe"), false).andExpect(status().isOk());
+
+    // Staff hold no password, so the boundary is exercised through Gov.br.
+    mvc.perform(get("/api/admin/probe").with(oidcLogin().oidcUser(staff(RoleCode.ADMIN))))
+        .andExpect(status().isOk());
+    // A mediator is authenticated but holds no INSTALLATION_CONFIGURE.
+    mvc.perform(get("/api/admin/probe").with(oidcLogin().oidcUser(staff(RoleCode.MEDIATOR))))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void anonymousConsumerGetsAKeyThatIsStoredOnlyAsAHash() throws Exception {
+    Browser browser = new Browser();
+    browser.csrf();
+    MvcResult created = browser.perform(post("/api/auth/anonymous"), true)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.account.anonymous").value(true))
+        .andExpect(jsonPath("$.account.name").isEmpty())
+        .andExpect(jsonPath("$.account.email").isEmpty())
+        .andExpect(jsonPath("$.account.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.accessKey").isNotEmpty())
+        .andReturn();
+    String key = json.readTree(created.getResponse().getContentAsString()).get("accessKey").asText();
+
+    // The account is usable immediately, without a second round trip.
+    browser.perform(get("/api/auth/me"), false).andExpect(status().isOk())
+        .andExpect(jsonPath("$.anonymous").value(true));
+
+    Consumer persisted = users.findAll().iterator().next();
+    assertThat(persisted.getPasswordHash()).isNull();
+    assertThat(persisted.getKeySelector()).isNotNull();
+    assertThat(persisted.getKeyVerifierHash()).isNotNull();
+    // Neither half of the stored record is the key itself.
+    assertThat(key).contains(persisted.getKeySelector());
+    assertThat(key).doesNotContain(persisted.getKeyVerifierHash());
+  }
+
+  @Test
+  void anonymousConsumerSignsBackInWithTheKeyAndNothingElseWorks() throws Exception {
+    Browser issuing = new Browser();
+    issuing.csrf();
+    MvcResult created = issuing.perform(post("/api/auth/anonymous"), true).andReturn();
+    String key = json.readTree(created.getResponse().getContentAsString()).get("accessKey").asText();
+    String id = json.readTree(created.getResponse().getContentAsString())
+        .get("account").get("id").asText();
+
+    Browser returning = new Browser();
+    returning.csrf();
+    returning.perform(keyLogin(key), true).andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id))
+        .andExpect(jsonPath("$.anonymous").value(true));
+    returning.perform(get("/api/auth/me"), false).andExpect(status().isOk());
+    returning.perform(get("/api/admin/probe"), false).andExpect(status().isForbidden());
+
+    // A wrong verifier, an unknown selector and a malformed key are alike.
+    String selector = key.substring(0, key.indexOf('.'));
+    for (String rejected : List.of(selector + ".wrong-verifier", "unknown.verifier",
+        "no-separator", key.substring(0, key.length() - 2))) {
+      Browser attacker = new Browser();
+      attacker.csrf();
+      attacker.perform(keyLogin(rejected), true).andExpect(status().isUnauthorized())
+          .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+  }
+
+  @Test
+  void govLoginOnlyReachesAProvisionedEmployeeAndBindsTheSubjectOnce() {
+    Role mediator = roles.findByCode(RoleCode.MEDIATOR).orElseThrow();
+    Employee employee = new Employee();
+    employee.setId(UUID.randomUUID());
+    employee.setName("Mediador");
+    employee.setCpf("12345678901");
+    employee.setRoleId(mediator.getId());
+    employee.setEnabled(true);
+    employee.setCreatedAt(Instant.now());
+    employee.setUpdatedAt(Instant.now());
+    employees.save(employee);
+
+    // A citizen with no employee row is authenticated by Gov.br but is not staff.
+    assertThat(staffAccess.resolveGovLogin("99999999999", "99999999999")).isEmpty();
+
+    // Formatting differences in the CPF claim must not block the match.
+    var linked = staffAccess.resolveGovLogin("123.456.789-01", "gov-subject-1").orElseThrow();
+    assertThat(linked.getGovSub()).isEqualTo("gov-subject-1");
+
+    // Once bound, the subject alone resolves the employee.
+    assertThat(staffAccess.resolveGovLogin(null, "gov-subject-1")).isPresent();
+
+    // A disabled employee cannot sign in even with a valid federated identity.
+    linked.setEnabled(false);
+    employees.save(linked);
+    assertThat(staffAccess.resolveGovLogin("12345678901", "gov-subject-1")).isEmpty();
+  }
+
+  private EmployeeOidcUser staff(RoleCode code) {
+    Role role = roles.findByCode(code).orElseThrow();
+    Employee employee = new Employee();
+    employee.setId(UUID.randomUUID());
+    employee.setName("Staff");
+    employee.setCpf("11122233344");
+    employee.setRoleId(role.getId());
+    employee.setEnabled(true);
+    OidcIdToken token = new OidcIdToken("id-token", Instant.now(),
+        Instant.now().plusSeconds(60), Map.of("sub", employee.getCpf()));
+    return new EmployeeOidcUser(new EmployeePrincipal(employee, role), token, null);
+  }
+
+  private MockHttpServletRequestBuilder keyLogin(String key) {
+    return post("/api/auth/key").contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("key", key)));
   }
 
   @Test
   void expiredRedisSessionCannotAuthenticate() throws Exception {
-    accounts.registerConsumer("Consumer", "consumer@example.com", PASSWORD);
+    accounts.register("Consumer", "consumer@example.com", PASSWORD);
     Browser browser = new Browser();
     browser.csrf();
     browser.login("consumer@example.com", PASSWORD).andExpect(status().isOk());
@@ -239,7 +363,7 @@ class AuthIntegrationTests {
         results.add(executor.submit(() -> {
           start.await();
           try {
-            accounts.registerConsumer("Consumer", "race@example.com", PASSWORD);
+            accounts.register("Consumer", "race@example.com", PASSWORD);
             return true;
           } catch (AccountConflictException exception) {
             return false;

@@ -10,11 +10,31 @@ spring:
     redis:
       repositories:
         enabled: false
+  # Staff sign in through Gov.br. Uncomment and supply a client to enable it;
+  # without a registration there is no staff login endpoint at all. Use
+  # sso.staging.acesso.gov.br while testing.
+  # security:
+  #   oauth2:
+  #     client:
+  #       provider:
+  #         govbr:
+  #           issuer-uri: https://sso.acesso.gov.br
+  #       registration:
+  #         govbr:
+  #           client-id: ${GOVBR_CLIENT_ID}
+  #           client-secret: ${GOVBR_CLIENT_SECRET}
+  #           scope: openid,email,profile
   ai:
     model:
       # No Gemini credentials yet, so the chat model stays off. Remove this and
       # set spring.ai.google.genai.api-key once you have one.
       chat: none
+
+residencia:
+  auth:
+    gov:
+      # Gov.br also issues the CPF as the subject, which is the fallback.
+      cpf-claim: cpf
 
 server:
   servlet:
