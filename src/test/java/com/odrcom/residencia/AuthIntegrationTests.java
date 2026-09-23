@@ -96,7 +96,7 @@ class AuthIntegrationTests {
     mvc.perform(get("/api/auth/session"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.authenticated").value(false))
-        .andExpect(jsonPath("$.user").isEmpty())
+        .andExpect(jsonPath("$.account").isEmpty())
         .andExpect(result -> assertThat(result.getResponse().getCookie("SESSION")).isNull());
     mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.message").value("Authentication required"));
@@ -137,7 +137,7 @@ class AuthIntegrationTests {
         .andExpect(jsonPath("$.anonymous").value(false))
         .andExpect(jsonPath("$.scope").value("SELF"))
         .andExpect(jsonPath("$.role").isEmpty())
-        .andExpect(jsonPath("$.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.permissions").value(hasItem("TICKET_SUBMIT")))
         .andExpect(jsonPath("$.permissions").value(not(hasItem("STAFF_MANAGE"))))
         .andExpect(jsonPath("$.password").doesNotExist())
         .andExpect(jsonPath("$.passwordHash").doesNotExist());
@@ -250,7 +250,7 @@ class AuthIntegrationTests {
         .andExpect(jsonPath("$.account.anonymous").value(true))
         .andExpect(jsonPath("$.account.name").isEmpty())
         .andExpect(jsonPath("$.account.email").isEmpty())
-        .andExpect(jsonPath("$.account.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.account.permissions").value(hasItem("TICKET_SUBMIT")))
         .andExpect(jsonPath("$.accessKey").isNotEmpty())
         .andReturn();
     String key = json.readTree(created.getResponse().getContentAsString()).get("accessKey").asText();

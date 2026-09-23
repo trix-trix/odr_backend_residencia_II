@@ -34,9 +34,18 @@ WebSocket signaling later, using separate keys/channels.
 
 - [x] Represent reclamação and denúncia as enum values assigned to `Call`:
   `CallType.RECLAMACAO` and `CallType.DENUNCIA` through `Call.type`.
-- [ ] Define how `caso`, `atendimento`, mediation, and `Session` relate to `Call`.
-  Both call types share the Call model; their differing workflow/access rules
-  still need definition. The diagram does not show denúncia submission.
+- [x] Define how `caso`, `atendimento`, mediation and conversations relate to the
+  chamado. `caso` is the chamado, so `Ticket` is one aggregate and `TicketType`
+  carries reclamação versus denúncia. An `atendimento` is not a row: the staff
+  member working a chamado is its `assigneeId`, and `TicketEvent` records the
+  andamento. Mediation is a phase of the same ticket, recorded as event kinds,
+  because the staff member who works a chamado is the mediator. A conversa is
+  `Conversation`, one per ticket per `ConversationType`.
+- [ ] Define the differing workflow and access rules for the two ticket types.
+  They share the model; the diagram shows no denúncia submission path.
+- [ ] Decide whether mediation needs its own aggregate after all. It is event
+  kinds on the ticket today, which holds while the mediator is the assignee;
+  a mediation with its own participants or its own lifecycle would earn a table.
 - [x] Define auth roles as rows in `role` with a `Permission` bitmask and an
   `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
   `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
@@ -51,11 +60,17 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
   and the relationship between `Employee` and `Collaborator`. There is no company
   membership or separate company role in this single-company deployment.
-- [ ] Define case states and allowed transitions, including assignment,
-  negotiation, mediation referral, resolution, survey, and closure. Clarify
-  “outra solução” and what happens to a case after refused/unsuccessful mediation.
+- [ ] Define allowed transitions between `TicketStatus` values, including
+  assignment, negotiation, mediation referral, resolution, survey and closure.
+  The enum lists the states the diagram draws and nothing guards the moves
+  between them; the guard belongs in the service that owns it. Clarify “outra
+  solução” and what happens to a case after refused or unsuccessful mediation —
+  `MEDIATION_REFUSED` and `NO_AGREEMENT_RECORDED` are recorded distinctly, but
+  neither implies an outcome for the parent ticket.
 - [ ] Confirm whether satisfaction responses are optional and whether an
   unanswered survey can prevent closure; the diagram specifies sequence only.
+  Nothing models the survey yet, deliberately: any rating scale would be
+  invented. Settle the scale and optionality, then model it.
 - [x] Implement email/password registration and login with Redis sessions,
   CSRF protection, session rotation, logout, and current-user/session endpoints.
 - [x] Split accounts into `Consumer` and `Employee` aggregates: consumers sign
@@ -79,8 +94,12 @@ WebSocket signaling later, using separate keys/channels.
   consumers. Employees need neither, holding no password.
 - [ ] Specify anonymous tracking-code access and reply authorization, and whether
   an anonymous case can later be linked to an account. The anonymous *account*
-  now exists; per-case tracking-code rules do not. There is deliberately no code
-  recovery: only the key's hash is stored.
+  now exists and `ticket.tracking_code` is issued and unique, but per-case access
+  rules do not exist. The code is an identifier, not a credential: it is short
+  enough to transcribe and stored in the clear, so decide what the lookup
+  endpoint pairs it with — or replace it with a selector/verifier pair as
+  `AccessKey` uses — before that endpoint ships. There is deliberately no
+  recovery of the access key: only its hash is stored.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
 - [ ] Confirm AI opt-in/opt-out wording and moderation behavior from the sticky
@@ -103,23 +122,41 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Support administrator user creation, role/permission assignment, details,
   permission edits, and deactivation; revoke existing sessions when accounts
   are disabled or permissions change (current sessions retain the login snapshot).
-- [ ] Complete sector persistence, service, and HTTP contracts needed for routing;
-  define hierarchy within this installation.
+- [x] Add sector persistence: `sector` exists in V5 and `employee.sector_id`
+  finally references it.
+- [ ] Add the sector service and HTTP contracts needed for routing, and define
+  hierarchy within this installation. The scaffolding's undefined `Integer
+  hierarchy` was dropped rather than carried: escalation order, reporting tree
+  and filial membership are different answers and the column stated none of them.
 - [x] Add account persistence with normalized unique email, password hash,
   enabled status, timestamps, and optimistic locking. V2 created `app_user`,
   V3 added `role` and seeded the cargos, and V4 replaced `app_user` with
   `consumer` and `employee`. V4 refuses to run where staff rows exist, because
   `app_user` never stored the CPF they are now matched on.
-- [ ] Add migrations for sector membership, sectors, and relationships.
+- [x] Add migrations for sectors and the ticket relationships: V5 creates
+  `sector` and `category`, V6 `ticket` and `ticket_event`, V7 `conversation`,
+  `message` and `attachment`.
 
 ## 4. Consumer complaint submission and tracking
 
-- [ ] Implement complaint categories and submission of problem, category,
-  details, and media references for anonymous and authenticated consumers.
-- [ ] Define attachment storage, upload/download contracts, validation limits,
-  and access checks; the current string lists do not implement media handling.
-- [ ] Persist a complaint and its initial state; link authenticated submissions
-  to their owner and issue a tracking code for anonymous submissions.
+- [x] Model complaint categories and the fields intake collects. `Category` is
+  an administrator-maintained row carrying `defaultSectorId` and
+  `defaultPriority`, so an arriving chamado can be graded and routed from the
+  category the consumer chose; `ticket.category_id` is required. Both defaults
+  are suggestions for staff to apply — no service applies them yet.
+- [ ] Implement the submission endpoint itself for anonymous and authenticated
+  consumers, and decide whether intake routes automatically from the category
+  or a human confirms.
+- [x] Model attachments as rows rather than the scaffolding's bare string lists.
+  `attachment` carries filename, content type, size, SHA-256 and a `storage_key`,
+  and the database enforces that each belongs to exactly one owner, a ticket or
+  a message.
+- [ ] Implement attachment storage itself: the adapter behind `storage_key`, the
+  upload/download contracts, size and content-type limits, and access checks.
+  Nothing stores bytes yet.
+- [x] Persist a chamado and its initial state, linked to the consumer that filed
+  it — anonymous or identified, since both hold an account — with a `TrackingCode`
+  issued to every ticket and unique across them.
 - [ ] Provide anonymous code-based lookup with case details, progress, and replies.
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
   with ownership checks.
@@ -132,7 +169,10 @@ WebSocket signaling later, using separate keys/channels.
   assignment from the “add prioridade” annotation using agreed rules.
 - [ ] Implement routing to the responsible sector and employee assignment;
   expose “Meus atendimentos” with case details and response operations.
-- [ ] Implement case updates and a progress history visible to authorized actors.
+- [x] Model the progress history: `ticket_event` is append-only and ordered, and
+  covers routing, assignment, replies, status changes and every mediation step.
+- [ ] Expose case updates and that history to authorized actors, which needs the
+  access rules that do not exist yet.
 - [ ] Provide company denúncia lists/details, analysis, sector routing, treatment,
   result recording, and closure, with the separately agreed access rules.
 - [ ] Implement negotiation, referral to mediation, and the agreed alternative
@@ -140,8 +180,14 @@ WebSocket signaling later, using separate keys/channels.
 
 ## 6. Conversations and messages
 
-- [ ] Define case/session participants and message authorship; complete persistence
-  for `Session` and `Message` and their relationships to cases and attachments.
+- [x] Complete persistence for conversations and messages and their relationship
+  to tickets and attachments. `Conversation` replaces the scaffolding's `Session`,
+  whose name collided with the Redis security session; a ticket holds at most one
+  per `ConversationType`, and each `Message` records its author as a kind plus an
+  id because consumers and employees are separate tables.
+- [ ] Define conversation participants. They are derived from the ticket — its
+  consumer and its assignee — and no membership table was invented ahead of the
+  access rules that would use it.
 - [ ] Provide conversation lists, authorized message history, and send/receive
   behavior for consumers, employees, company participants, and mediators.
 - [ ] Decide the delivery mechanism; if using the declared WebSocket dependency,
@@ -188,6 +234,10 @@ WebSocket signaling later, using separate keys/channels.
 
 ## 10. Verify complete flows
 
+- [x] Test the chamado schema against real PostgreSQL: round trips, the andamento
+  order, one thread per type, attachments owned by exactly one of ticket or
+  message, tracking-code uniqueness and lookup, and the constraints that refuse a
+  closed ticket with no timestamp or an event whose actor does not match its kind.
 - [x] Test auth anonymous boundaries, CSRF, safe consumer registration, duplicate
   races, failed/disabled logins, Redis session rotation/expiry/logout, credential
   erasure, and permission-based admin route restrictions. Cover access-key

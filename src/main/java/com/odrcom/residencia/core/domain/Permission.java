@@ -10,21 +10,26 @@ package com.odrcom.residencia.core.domain;
  *
  * <p>A permission answers what an account may do, never to whom. The object an
  * account may act upon is bounded separately by {@link AccessScope}.
+ *
+ * <p>The ticket permissions were named {@code CALL_*} when {@code Call} was the
+ * name of the chamado aggregate. Only the bit is persisted, so the rename cost
+ * nothing in the database, and {@code V3__create_role.sql} still lists the old
+ * names: an applied migration is history and is not edited to match.
  */
 public enum Permission {
   // Consumer case participation.
-  CALL_SUBMIT(0),
-  CALL_VIEW_OWN(1),
-  CALL_REPLY(2),
+  TICKET_SUBMIT(0),
+  TICKET_VIEW_OWN(1),
+  TICKET_REPLY(2),
   SURVEY_RESPOND(3),
 
   // Staff case handling.
-  CALL_VIEW_ASSIGNED(4),
-  CALL_VIEW_ALL(5),
-  CALL_RESPOND(6),
-  CALL_ASSIGN(7),
-  CALL_PRIORITIZE(8),
-  CALL_CLOSE(9),
+  TICKET_VIEW_ASSIGNED(4),
+  TICKET_VIEW_ALL(5),
+  TICKET_RESPOND(6),
+  TICKET_ASSIGN(7),
+  TICKET_PRIORITIZE(8),
+  TICKET_CLOSE(9),
 
   // Mediation and resolution.
   MEDIATION_CONDUCT(10),
