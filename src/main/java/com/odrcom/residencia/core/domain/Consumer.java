@@ -29,9 +29,9 @@ import lombok.*;
 public class Consumer {
   /** Fixed capabilities of every consumer, identified or not. */
   public static final Set<Permission> PERMISSIONS = Set.of(
-      Permission.CALL_SUBMIT,
-      Permission.CALL_VIEW_OWN,
-      Permission.CALL_REPLY,
+      Permission.TICKET_SUBMIT,
+      Permission.TICKET_VIEW_OWN,
+      Permission.TICKET_REPLY,
       Permission.SURVEY_RESPOND);
 
   @Id

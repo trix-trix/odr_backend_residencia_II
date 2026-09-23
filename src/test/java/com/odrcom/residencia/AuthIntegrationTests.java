@@ -137,7 +137,7 @@ class AuthIntegrationTests {
         .andExpect(jsonPath("$.anonymous").value(false))
         .andExpect(jsonPath("$.scope").value("SELF"))
         .andExpect(jsonPath("$.role").isEmpty())
-        .andExpect(jsonPath("$.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.permissions").value(hasItem("TICKET_SUBMIT")))
         .andExpect(jsonPath("$.permissions").value(not(hasItem("STAFF_MANAGE"))))
         .andExpect(jsonPath("$.password").doesNotExist())
         .andExpect(jsonPath("$.passwordHash").doesNotExist());
@@ -250,7 +250,7 @@ class AuthIntegrationTests {
         .andExpect(jsonPath("$.account.anonymous").value(true))
         .andExpect(jsonPath("$.account.name").isEmpty())
         .andExpect(jsonPath("$.account.email").isEmpty())
-        .andExpect(jsonPath("$.account.permissions").value(hasItem("CALL_SUBMIT")))
+        .andExpect(jsonPath("$.account.permissions").value(hasItem("TICKET_SUBMIT")))
         .andExpect(jsonPath("$.accessKey").isNotEmpty())
         .andReturn();
     String key = json.readTree(created.getResponse().getContentAsString()).get("accessKey").asText();
