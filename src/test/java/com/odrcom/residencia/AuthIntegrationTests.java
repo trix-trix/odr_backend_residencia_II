@@ -96,7 +96,7 @@ class AuthIntegrationTests {
     mvc.perform(get("/api/auth/session"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.authenticated").value(false))
-        .andExpect(jsonPath("$.user").isEmpty())
+        .andExpect(jsonPath("$.account").isEmpty())
         .andExpect(result -> assertThat(result.getResponse().getCookie("SESSION")).isNull());
     mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.message").value("Authentication required"));

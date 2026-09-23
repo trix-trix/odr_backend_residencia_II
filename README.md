@@ -45,7 +45,7 @@ There are three ways in, and none of them can produce staff access:
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"user":null}` for a visitor with no session; otherwise includes the current account under `user`. Does not create a session by itself. |
+| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null}` for a visitor with no session; otherwise includes the current account under `account`. Does not create a session by itself. |
 | `GET /api/auth/csrf` | Public. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
 | `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
