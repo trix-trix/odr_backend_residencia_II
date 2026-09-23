@@ -28,7 +28,9 @@ The historical V1 company table is retained but unused. V2 created `app_user`,
 V3 creates `role` and seeds the cargos, and V4 replaces `app_user` with
 separate `consumer` and `employee` tables. V4 refuses to run on a database that
 already holds staff rows: employees are now matched on a CPF `app_user` never
-stored, so they must be re-provisioned rather than migrated silently.
+stored, so they must be re-provisioned rather than migrated silently. V5 creates
+`sector` and `category`, V6 `ticket` and `ticket_event`, and V7 `conversation`,
+`message` and `attachment`.
 
 ## Authentication API
 
@@ -113,7 +115,7 @@ Every account response carries `permissions` and is what clients branch on;
 {
   "id": "…", "name": "Example Consumer", "email": "consumer@example.com",
   "kind": "CONSUMER", "anonymous": false, "scope": "SELF", "role": null,
-  "permissions": ["CALL_SUBMIT", "CALL_VIEW_OWN", "CALL_REPLY", "SURVEY_RESPOND"]
+  "permissions": ["TICKET_SUBMIT", "TICKET_VIEW_OWN", "TICKET_REPLY", "SURVEY_RESPOND"]
 }
 ```
 
@@ -123,9 +125,9 @@ Every account response carries `permissions` and is what clients branch on;
   "kind": "EMPLOYEE", "anonymous": false, "scope": "SECTOR",
   "role": {
     "id": "…", "code": "MEDIATOR", "name": "Mediador", "scope": "SECTOR",
-    "permissions": ["CALL_VIEW_ASSIGNED", "CALL_RESPOND", "…"]
+    "permissions": ["TICKET_VIEW_ASSIGNED", "TICKET_RESPOND", "…"]
   },
-  "permissions": ["CALL_VIEW_ASSIGNED", "CALL_RESPOND", "…"]
+  "permissions": ["TICKET_VIEW_ASSIGNED", "TICKET_RESPOND", "…"]
 }
 ```
 
@@ -194,6 +196,50 @@ Existing sessions retain the login identity/permission snapshot until logout or
 expiry, so editing a role does not affect anyone already logged in;
 account-management work must include revocation.
 
+## The chamado
+
+A chamado is a `Ticket`. The user flows name the same object *reclamação* or
+*denúncia* when it is filed and *caso* once it is being worked, and never open
+one from another, so it is one aggregate and `TicketType` carries the
+distinction.
+
+An *atendimento* is not a row. The staff member working a chamado is its
+`assigneeId`, so "Meus atendimentos" is a query over assignment, and every
+routing, reply and status change is appended to `ticket_event` — the andamento
+that "Status/andamento" and "Visualizar andamento" read. Mediation is a phase of
+the same ticket rather than its own aggregate, because on this platform the
+staff member who works a chamado is the mediator; accepting, refusing, agreeing
+and formalising are event kinds, and a refusal stays distinct from a mediation
+that ran and reached no agreement.
+
+Every ticket is filed under a `Category`, which is what lets an arriving chamado
+be graded and routed: a category names the sector that normally handles its kind
+of problem and how urgently it is normally treated. Both are defaults for staff
+to apply, not rules that fire on their own.
+
+A conversation is a `Conversation` — the diagram's *conversa*, not the Redis
+security session — and a ticket holds at most one per type, `ATTENDANCE` or
+`MEDIATION`, so what was said during mediation stays a set of rows rather than a
+date range. Messages are their own table, because a thread grows without bound
+and Spring Data JDBC loads an aggregate whole.
+
+Attachments are rows carrying filename, content type, size, SHA-256 and a
+storage key, and the database enforces that each belongs to exactly one owner:
+the ticket, for "Anexar mídia" at intake, or a message, for a file sent in a
+reply. **The bytes have nowhere to go yet** — the storage adapter arrives with
+the upload endpoint, together with size and content-type limits.
+
+This is the model, its migrations and its repositories. There is no service or
+HTTP layer over it, so nothing enforces state transitions, ownership or access.
+`TicketStatus` lists the states the flows draw; it is not a validated machine.
+
+The `tracking_code` issued with every ticket is an **identifier, not a
+credential**. It is short enough to read aloud and is stored in the clear, so
+holding one must not by itself authorise reading a chamado; what the anonymous
+lookup endpoint pairs it with is still to be decided. Nothing models the
+satisfaction survey: the flows specify its sequence only, so any rating scale
+would be invented.
+
 ## Tests
 
 Tests use actual PostgreSQL migrations and Redis sessions. Start the supplied
@@ -226,5 +272,7 @@ authorization. It also covers anonymous access-key issuance and reuse, a Gov.br
 login reaching only a provisioned employee, and the pinned `Permission` bit
 positions and seeded role masks.
 
-The serialized principal changed with the account split, so deploying this
-requires flushing the `residencia:session` namespace.
+The serialized principal changed with the account split, and the ticket
+permissions were renamed from `CALL_*` to `TICKET_*` with their bit positions
+unchanged, so deploying this requires flushing the `residencia:session`
+namespace.
