@@ -20,16 +20,16 @@ class PermissionModelTests {
   @Test
   void permissionBitsArePinned() {
     Map<Permission, Integer> expected = new HashMap<>();
-    expected.put(Permission.CALL_SUBMIT, 0);
-    expected.put(Permission.CALL_VIEW_OWN, 1);
-    expected.put(Permission.CALL_REPLY, 2);
+    expected.put(Permission.TICKET_SUBMIT, 0);
+    expected.put(Permission.TICKET_VIEW_OWN, 1);
+    expected.put(Permission.TICKET_REPLY, 2);
     expected.put(Permission.SURVEY_RESPOND, 3);
-    expected.put(Permission.CALL_VIEW_ASSIGNED, 4);
-    expected.put(Permission.CALL_VIEW_ALL, 5);
-    expected.put(Permission.CALL_RESPOND, 6);
-    expected.put(Permission.CALL_ASSIGN, 7);
-    expected.put(Permission.CALL_PRIORITIZE, 8);
-    expected.put(Permission.CALL_CLOSE, 9);
+    expected.put(Permission.TICKET_VIEW_ASSIGNED, 4);
+    expected.put(Permission.TICKET_VIEW_ALL, 5);
+    expected.put(Permission.TICKET_RESPOND, 6);
+    expected.put(Permission.TICKET_ASSIGN, 7);
+    expected.put(Permission.TICKET_PRIORITIZE, 8);
+    expected.put(Permission.TICKET_CLOSE, 9);
     expected.put(Permission.MEDIATION_CONDUCT, 10);
     expected.put(Permission.MEDIATION_FORMALIZE, 11);
     expected.put(Permission.STAFF_VIEW, 12);
@@ -63,18 +63,18 @@ class PermissionModelTests {
     assertThat(Permissions.fromMask(Permissions.toMask(all))).isEqualTo(all);
     assertThat(Permissions.fromMask(Permissions.NONE)).isEmpty();
 
-    long mask = Permissions.toMask(Permission.CALL_RESPOND, Permission.STAFF_MANAGE);
-    assertThat(Permissions.contains(mask, Permission.CALL_RESPOND)).isTrue();
+    long mask = Permissions.toMask(Permission.TICKET_RESPOND, Permission.STAFF_MANAGE);
+    assertThat(Permissions.contains(mask, Permission.TICKET_RESPOND)).isTrue();
     assertThat(Permissions.contains(mask, Permission.STAFF_MANAGE)).isTrue();
-    assertThat(Permissions.contains(mask, Permission.CALL_ASSIGN)).isFalse();
+    assertThat(Permissions.contains(mask, Permission.TICKET_ASSIGN)).isFalse();
   }
 
   @Test
   void unknownBitsAreIgnoredRatherThanFailing() {
     // A row written by a build that knows more permissions than this one.
-    long future = Permissions.toMask(Permission.CALL_RESPOND) | (1L << 63);
+    long future = Permissions.toMask(Permission.TICKET_RESPOND) | (1L << 63);
 
-    assertThat(Permissions.fromMask(future)).containsExactly(Permission.CALL_RESPOND);
+    assertThat(Permissions.fromMask(future)).containsExactly(Permission.TICKET_RESPOND);
     assertThat(Permissions.unknownBits(future)).isEqualTo(1L << 63);
   }
 
@@ -92,8 +92,8 @@ class PermissionModelTests {
 
     // Mediators work cases but do not administer staff.
     assertThat(RoleCode.MEDIATOR.defaultPermissions())
-        .contains(Permission.MEDIATION_CONDUCT, Permission.CALL_RESPOND)
-        .doesNotContain(Permission.STAFF_MANAGE, Permission.CALL_ASSIGN);
+        .contains(Permission.MEDIATION_CONDUCT, Permission.TICKET_RESPOND)
+        .doesNotContain(Permission.STAFF_MANAGE, Permission.TICKET_ASSIGN);
 
     assertThat(RoleCode.ADMIN.defaultPermissions()).isEqualTo(EnumSet.allOf(Permission.class));
   }
@@ -117,13 +117,13 @@ class PermissionModelTests {
   @Test
   void consumerCapabilitiesAreFixedInCodeAndHoldNothingStaffOnly() {
     assertThat(Consumer.PERMISSIONS)
-        .containsExactlyInAnyOrder(Permission.CALL_SUBMIT, Permission.CALL_VIEW_OWN,
-            Permission.CALL_REPLY, Permission.SURVEY_RESPOND);
+        .containsExactlyInAnyOrder(Permission.TICKET_SUBMIT, Permission.TICKET_VIEW_OWN,
+            Permission.TICKET_REPLY, Permission.SURVEY_RESPOND);
 
     for (RoleCode code : RoleCode.values()) {
       assertThat(Consumer.PERMISSIONS)
           .as("consumers must not share a staff-only capability with %s", code)
-          .doesNotContain(Permission.CALL_VIEW_ALL, Permission.STAFF_MANAGE,
+          .doesNotContain(Permission.TICKET_VIEW_ALL, Permission.STAFF_MANAGE,
               Permission.INSTALLATION_CONFIGURE, Permission.MEDIATION_CONDUCT);
     }
   }
@@ -136,18 +136,18 @@ class PermissionModelTests {
     assertThat(mediator.isCustom()).isFalse();
     assertThat(mediator.matchesSeededDefaults()).isTrue();
     assertThat(mediator.hasPermission(Permission.MEDIATION_CONDUCT)).isTrue();
-    assertThat(mediator.hasPermission(Permission.CALL_ASSIGN)).isFalse();
+    assertThat(mediator.hasPermission(Permission.TICKET_ASSIGN)).isFalse();
 
     // Moving a capability between cargos is a row edit, not a migration.
-    mediator.grant(Permission.CALL_ASSIGN);
-    assertThat(mediator.hasPermission(Permission.CALL_ASSIGN)).isTrue();
+    mediator.grant(Permission.TICKET_ASSIGN);
+    assertThat(mediator.hasPermission(Permission.TICKET_ASSIGN)).isTrue();
     assertThat(mediator.matchesSeededDefaults()).isFalse();
 
-    mediator.revoke(Permission.CALL_ASSIGN);
+    mediator.revoke(Permission.TICKET_ASSIGN);
     assertThat(mediator.matchesSeededDefaults()).isTrue();
 
     // Revoking something already absent is a no-op rather than a flip.
-    mediator.revoke(Permission.CALL_ASSIGN);
+    mediator.revoke(Permission.TICKET_ASSIGN);
     assertThat(mediator.matchesSeededDefaults()).isTrue();
   }
 
@@ -157,13 +157,13 @@ class PermissionModelTests {
     custom.setId(UUID.randomUUID());
     custom.setName("Analista de Compliance");
     custom.setScope(AccessScope.FILIAL);
-    custom.setPermissions(EnumSet.of(Permission.CALL_VIEW_ALL, Permission.REPORT_EXPORT));
+    custom.setPermissions(EnumSet.of(Permission.TICKET_VIEW_ALL, Permission.REPORT_EXPORT));
 
     assertThat(custom.isCustom()).isTrue();
     assertThat(custom.isStaff()).isTrue();
     assertThat(custom.matchesSeededDefaults()).isFalse();
     assertThat(custom.permissions())
-        .containsExactly(Permission.CALL_VIEW_ALL, Permission.REPORT_EXPORT);
+        .containsExactly(Permission.TICKET_VIEW_ALL, Permission.REPORT_EXPORT);
   }
 
   @Test

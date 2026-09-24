@@ -52,11 +52,23 @@ identity column is nullable and such an account holds only an `AccessKey`.
 Identified consumers use email and password. Employees hold no password at all
 and sign in through Gov.br. There is no single user table.
 
-Complaints (`reclamações`) and reports of misconduct (`denúncias`) are values
-of `CallType` (`RECLAMACAO`, `DENUNCIA`), assigned through `Call.type`; they are
-not separate aggregate types. The mapping of service attendances (`atendimentos`),
-cases, and mediation remains to be settled. Do not assume `Call` or `Session` already
-implements any complete flow. The diagram's “gov” login does not specify an
+**Confirmed chamado model:** the aggregate is `Ticket`, a chamado. The diagram
+names the same object `reclamação` or `denúncia` when filed and `caso` once it
+is worked, and never opens one from another, so they are one aggregate and
+`TicketType` (`RECLAMACAO`, `DENUNCIA`) carries the distinction. `Call` was the
+earlier name and is gone.
+
+An `atendimento` is not a row. The staff member working a chamado is its
+`assigneeId`, so “Meus atendimentos” is a query over assignment, and every
+routing, reply and status change is appended to `TicketEvent`, which is what
+“Status/andamento” and “Visualizar andamento” read. Mediation is a phase of the
+same ticket rather than its own aggregate, because the staff member who works a
+chamado is the mediator; its accept, refuse, agree and formalise steps are event
+kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
+per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
+separable. Do not assume `Ticket` or `Conversation` already implements any
+complete flow: this is the model and its persistence, with no service or HTTP
+layer over it. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
 this repository should implement their backend contracts.
@@ -64,7 +76,11 @@ this repository should implement their backend contracts.
 When implementing a flow, account for its actor, access scope, state transitions,
 persistence, and failure paths. Anonymous tracking does not imply public access
 to all cases. Only explicitly allowlisted auth/health endpoints are public;
-future anonymous Call endpoints must enforce tracking-code access.
+future anonymous ticket endpoints must enforce tracking-code access. The
+`trackingCode` is an identifier, not a credential: it is short enough to
+transcribe by hand and is stored in the clear, so holding one must not by itself
+authorise reading a chamado. Settle what the lookup endpoint pairs it with
+before that endpoint exists.
 Mark TODO items complete only after their
 behavior is implemented and verified; record unresolved product decisions rather
 than silently inventing rules. Backlog order is proposed, not an agreed release scope.
@@ -73,10 +89,18 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 
 - `src/main/java/com/odrcom/residencia/ResidenciaApplication.java`: application entry point.
 - `core/domain`: domain models; identifiers generally use `UUID`, and timestamps use `Instant`.
+  Identifiers are assigned by the application, so every aggregate carries a
+  `@Version` field — Spring Data JDBC has nothing else to tell an insert from an
+  update, and without one `save` issues an UPDATE that silently matches no rows.
+  Aggregates reference each other by id rather than nesting: Spring Data JDBC
+  loads an aggregate whole, so a nested collection of messages or events would
+  be read and rewritten in full on every touch.
 - `core/service`: business operations and persistence orchestration; use constructor injection.
-- `core/port`: repository interfaces. `ConsumerRepository`, `EmployeeRepository`
-  and `RoleRepository` extend Spring Data `CrudRepository`; this is Spring Data
-  JDBC, not JPA.
+- `core/port`: repository interfaces, all extending Spring Data `CrudRepository`;
+  this is Spring Data JDBC, not JPA. Accounts: `ConsumerRepository`,
+  `EmployeeRepository`, `RoleRepository`. Chamados: `TicketRepository`,
+  `TicketEventRepository`, `CategoryRepository`, `SectorRepository`,
+  `ConversationRepository`, `MessageRepository`, `AttachmentRepository`.
 - `core/exception`: application exceptions such as `NotFoundException`.
 - `adapters/web`: REST controllers and centralized exception handling.
 - `adapters/web/dto`: Java records for request and response payloads, with
@@ -218,9 +242,12 @@ Keep credentials out of source control; use external configuration.
 Schema changes belong in new `V<version>__<description>.sql` migrations;
 avoid rewriting migrations already applied to shared databases. `V1` is the
 retained, unused company table, `V2` created `app_user`, `V3` creates `role` and
-seeds the cargos, and `V4` splits accounts into `consumer` and `employee` and
-drops `app_user`. Migrations use PostgreSQL types including `UUID` and
-`TIMESTAMPTZ`.
+seeds the cargos, `V4` splits accounts into `consumer` and `employee` and drops
+`app_user`, `V5` creates `sector` and `category` and completes the deferred
+`employee.sector_id` foreign key, `V6` creates `ticket` and `ticket_event`, and
+`V7` creates `conversation`, `message` and `attachment`. Migrations use
+PostgreSQL types including `UUID` and `TIMESTAMPTZ`, and put the rules that must
+hold regardless of caller in `CHECK` constraints.
 Although H2 is a runtime dependency, do not assume it reproduces PostgreSQL
 behavior or can run every migration unchanged.
 
@@ -252,14 +279,27 @@ tree when this guide was created, not permanent architectural requirements.
   its table is unused. A single-row installation identity is expected to
   replace it, but nothing models Company, filiais, or installation
   configuration yet.
-- Sector request/response DTOs exist, but there is no sector controller,
-  service, repository, or migration. DTOs no longer reference a company.
+- The chamado model is domain, migrations and repositories only. There is no
+  service or controller over `Ticket`, `Conversation`, `Message`, `Attachment`,
+  `Category` or `Sector`, so nothing enforces state transitions, ownership or
+  access; `TicketStatus` lists the states the diagram draws, not a validated
+  machine. Sector request/response DTOs still have no controller.
+- Attachment rows are metadata only. The bytes belong under `storageKey` in a
+  store reached through an adapter that does not exist yet; it arrives with the
+  upload endpoint, along with size and content-type limits.
+- Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
+  Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
+  only, so any rating scale would be invented. Settle it before modelling it.
 - Authentication is an initial email/password implementation. Government login,
   password recovery, privileged account provisioning, account-management session
-  revocation, throttling, and Call-level access rules remain in the backlog.
+  revocation, throttling, and ticket-level access rules remain in the backlog.
 - Roles are modeled and seeded, but there is no role CRUD surface, no scope
-  enforcement in services, no lockout guard, and no `sector` table for the
-  nullable `employee.sector_id` to reference.
+  enforcement in services, and no lockout guard. The `sector` table now exists
+  and `employee.sector_id` references it.
+- The ticket permissions were renamed `CALL_*` to `TICKET_*`. Only the bit is
+  persisted, so the positions are unchanged and `V3__create_role.sql` still
+  lists the old names: an applied migration is history and is not edited to
+  match.
 - Gov.br login is wired and unit-tested through a mocked OIDC user, but has
   never run against the real provider: no client is configured, and the
   confiability level (selo) is not checked.

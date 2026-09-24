@@ -60,18 +60,18 @@ public enum RoleCode {
    */
   private static final class Defaults {
     private static final Set<Permission> MEDIATOR = EnumSet.of(
-        Permission.CALL_VIEW_ASSIGNED,
-        Permission.CALL_RESPOND,
-        Permission.CALL_PRIORITIZE,
-        Permission.CALL_CLOSE,
+        Permission.TICKET_VIEW_ASSIGNED,
+        Permission.TICKET_RESPOND,
+        Permission.TICKET_PRIORITIZE,
+        Permission.TICKET_CLOSE,
         Permission.MEDIATION_CONDUCT,
         Permission.MEDIATION_FORMALIZE);
 
-    // Sector-scoped: CALL_VIEW_ALL and the staff permissions reach only the
+    // Sector-scoped: TICKET_VIEW_ALL and the staff permissions reach only the
     // manager's own sector until a service widens the scope.
     private static final Set<Permission> MANAGER = plus(MEDIATOR,
-        Permission.CALL_VIEW_ALL,
-        Permission.CALL_ASSIGN,
+        Permission.TICKET_VIEW_ALL,
+        Permission.TICKET_ASSIGN,
         Permission.STAFF_VIEW,
         Permission.STAFF_MANAGE,
         Permission.STAFF_PERMISSIONS,
