@@ -31,6 +31,20 @@ spring:
       chat: none
 
 residencia:
+  redis:
+    cache:
+      prefix: "residencia:cache:"
+      default-ttl: 30m
+      ttls:
+        roles: 2h
+        sectors: 1h
+        installation-config: 1h
+    queue:
+      prefix: "residencia:queue:"
+      dlq-suffix: ":dlq"
+      max-attempts: 3
+    topic:
+      prefix: "residencia:topic:"
   auth:
     gov:
       # Gov.br also issues the CPF as the subject, which is the fallback.
