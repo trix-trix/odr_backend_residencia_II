@@ -101,6 +101,10 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
   `EmployeeRepository`, `RoleRepository`. Chamados: `TicketRepository`,
   `TicketEventRepository`, `CategoryRepository`, `SectorRepository`,
   `ConversationRepository`, `MessageRepository`, `AttachmentRepository`.
+  `StoragePort` is the one non-repository port: where attachment bytes live.
+- `adapters/storage`: `StoragePort` implementations. Only `LocalFileStorage`
+  exists; `residencia.storage.type` selects one, and an unknown value leaves no
+  bean so startup fails rather than accepting uploads with nowhere to go.
 - `core/exception`: application exceptions such as `NotFoundException`.
 - `adapters/web`: REST controllers and centralized exception handling.
 - `adapters/web/dto`: Java records for request and response payloads, with
@@ -125,7 +129,9 @@ Do not introduce JPA annotations or another persistence framework incidentally.
 
 See [README.md](README.md) for auth contracts. Requests use `@Valid`; errors use
 `ApiError(message, fieldErrors)`. Validation errors are `400`, credential failures
-`401`, denied access/CSRF `403`, duplicate accounts `409`, and missing resources `404`.
+`401`, denied access/CSRF `403`, duplicate accounts and state conflicts `409`,
+and missing resources `404` — including resources the caller may not read, so
+existence is not disclosed. Uploads add `413` for size and `415` for type.
 
 Authentication uses Spring Security and Spring Session backed by Redis. Use
 `spring.session.data.redis.*` properties for Boot 4.1. Session keys use
@@ -279,14 +285,17 @@ tree when this guide was created, not permanent architectural requirements.
   its table is unused. A single-row installation identity is expected to
   replace it, but nothing models Company, filiais, or installation
   configuration yet.
-- The chamado model is domain, migrations and repositories only. There is no
-  service or controller over `Ticket`, `Conversation`, `Message`, `Attachment`,
-  `Category` or `Sector`, so nothing enforces state transitions, ownership or
-  access; `TicketStatus` lists the states the diagram draws, not a validated
-  machine. Sector request/response DTOs still have no controller.
-- Attachment rows are metadata only. The bytes belong under `storageKey` in a
-  store reached through an adapter that does not exist yet; it arrives with the
-  upload endpoint, along with size and content-type limits.
+- The chamado model is domain, migrations and repositories only, apart from
+  attachments. There is no service or controller over `Ticket`, `Conversation`,
+  `Message`, `Category` or `Sector`, so nothing enforces state transitions or
+  ownership there; `TicketStatus` lists the states the diagram draws, not a
+  validated machine. Sector request/response DTOs still have no controller.
+- Attachments have a service and HTTP contract (see README). Reading follows
+  `TicketAccessPolicy`, the only place `AccessScope` is enforced so far: reuse
+  it for ticket reads rather than writing a second rule. Services take a
+  core `Actor`, which `AccountPrincipal.toActor()` builds. Bytes go to the
+  local disk only; the S3/MinIO adapter, an orphan-object sweep, deletion and
+  anonymous access by tracking code do not exist.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.

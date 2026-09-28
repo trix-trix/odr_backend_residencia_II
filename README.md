@@ -226,12 +226,13 @@ and Spring Data JDBC loads an aggregate whole.
 Attachments are rows carrying filename, content type, size, SHA-256 and a
 storage key, and the database enforces that each belongs to exactly one owner:
 the ticket, for "Anexar mídia" at intake, or a message, for a file sent in a
-reply. **The bytes have nowhere to go yet** — the storage adapter arrives with
-the upload endpoint, together with size and content-type limits.
+reply. Attachments are the one part with a service and HTTP layer; see
+[Attachments API](#attachments-api).
 
-This is the model, its migrations and its repositories. There is no service or
-HTTP layer over it, so nothing enforces state transitions, ownership or access.
-`TicketStatus` lists the states the flows draw; it is not a validated machine.
+Otherwise this is the model, its migrations and its repositories. There is no
+service or HTTP layer over tickets, conversations or messages, so nothing
+enforces state transitions or ownership there. `TicketStatus` lists the states
+the flows draw; it is not a validated machine.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
@@ -239,6 +240,100 @@ holding one must not by itself authorise reading a chamado; what the anonymous
 lookup endpoint pairs it with is still to be decided. Nothing models the
 satisfaction survey: the flows specify its sequence only, so any rating scale
 would be invented.
+
+## Attachments API
+
+One file per request, sent as the multipart part `file`, with the CSRF header.
+All routes require a session.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/tickets/{ticketId}/attachments` | Files a document with the chamado itself ("Anexar mídia"). Only the consumer who filed it, while it is open. Returns `201`, the metadata and a `Location`. |
+| `GET /api/tickets/{ticketId}/attachments` | Files filed with the chamado itself, oldest first. Message files are listed under their message. |
+| `POST /api/messages/{messageId}/attachments` | Attaches a file to a message the caller wrote, while its conversation and chamado are open. |
+| `GET /api/messages/{messageId}/attachments` | Files sent with one message. |
+| `GET /api/attachments/{id}` | Metadata. |
+| `GET /api/attachments/{id}/content` | The bytes, always as a download. |
+
+```json
+{
+  "id": "…", "ticketId": "…", "messageId": null,
+  "filename": "fatura.pdf", "contentType": "application/pdf", "sizeBytes": 48213,
+  "sha256": "…", "uploadedByKind": "CONSUMER", "uploadedAt": "2026-09-28T17:00:00Z"
+}
+```
+
+**Who can read.** Whoever may read the chamado may read every file on it, and
+anyone else gets `404` as though it did not exist. A consumer reads what they
+filed, anonymous or not, because both kinds hold an account. An employee reads
+what they are assigned. With `TICKET_VIEW_ALL` they also read whatever their
+scope reaches: their own sector at `SECTOR`, everything at `INSTALLATION`.
+Filiais are not modelled, so `FILIAL` reaches only the employee's own sector
+for now. A chamado still in triage has no sector, so until it is routed only
+installation scope reaches it. A tracking code grants nothing: no route takes
+one. The anonymous lookup that will is still undecided.
+
+**Who can write.** Only the consumer attaches to the chamado directly. Staff
+send files through their own messages. A file attached to a message must be
+attached by that message's author. A closed chamado or conversation accepts
+nothing (`409`), but its files stay readable.
+
+**What is accepted.** The type is recognised from the file's leading bytes. The
+declared content type and the filename extension are ignored. JPEG, PNG, WebP
+and PDF are recognised. PDFs must start with `%PDF-` at byte zero. HTML, SVG and
+XML are never accepted. The stored and served content type is the recognised
+one. The filename is only a label, and it is cleaned before storage:
+
+- path segments, control and bidi-override characters, and characters Windows
+  reserves are removed;
+- it is cut to 150 characters;
+- the extension is made to match the recognised type, so `programa.exe`
+  holding a PNG becomes `programa.exe.png`.
+
+Storage keys are `tickets/{ticketId}/{attachmentId}`, built from identifiers
+only and never exposed.
+
+**Limits** are defaults, set under `residencia.storage`:
+
+| Setting | Default |
+| --- | --- |
+| `max-file-size` | 10MB per file |
+| `max-files-per-ticket` | 20 files per chamado |
+| `max-total-size-per-ticket` | 50MB per chamado |
+| `allowed-types` | all four recognised types |
+
+The per-chamado totals count files filed at intake and files sent in every
+conversation on the chamado. They are checked under a row lock on the chamado,
+so concurrent uploads cannot overshoot them. `spring.servlet.multipart` must
+stay at or above `max-file-size`. Listing a type the application cannot
+recognise stops startup.
+
+**Downloads** carry `Content-Disposition: attachment`,
+`Content-Security-Policy: default-src 'none'; sandbox`,
+`X-Content-Type-Options: nosniff` and `Cache-Control: no-store, private`. A
+stored file is saved, never rendered in the application's origin. A frontend
+that previews images should fetch the bytes and display them from a blob URL.
+
+**Errors:**
+
+| Status | When |
+| --- | --- |
+| `400` | Empty file or missing `file` part |
+| `403` | Readable, but not the caller's to attach to |
+| `404` | Missing, or not readable by the caller |
+| `409` | Closed chamado or conversation, or a per-chamado limit reached |
+| `413` | File too large |
+| `415` | Type not accepted |
+| `500` | Storage failure; the message never names a path |
+
+**Storage.** `residencia.storage.type: local` writes under
+`residencia.storage.local.root` (`STORAGE_LOCAL_ROOT`, default
+`data/attachments`, git-ignored). It writes each file to a temporary file and
+moves it into place, so a file is never visible half-written. Bytes are stored
+before the row is inserted and outside the transaction. If the insert fails, the
+stored object is deleted. A crash in between leaves an unreachable object for a
+future sweep. There is no S3/MinIO adapter yet, and no way to delete an
+attachment.
 
 ## Tests
 

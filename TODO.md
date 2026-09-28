@@ -151,9 +151,26 @@ WebSocket signaling later, using separate keys/channels.
   `attachment` carries filename, content type, size, SHA-256 and a `storage_key`,
   and the database enforces that each belongs to exactly one owner, a ticket or
   a message.
-- [ ] Implement attachment storage itself: the adapter behind `storage_key`, the
-  upload/download contracts, size and content-type limits, and access checks.
-  Nothing stores bytes yet.
+- [x] Implement attachment storage on local disk: `StoragePort` with
+  `LocalFileStorage`, upload/list/download contracts for ticket and message
+  files, type recognition from content, filename sanitising, per-file and
+  per-chamado limits under a ticket row lock, and read access through
+  `TicketAccessPolicy` (owner, assignee, or `TICKET_VIEW_ALL` within scope).
+- [ ] Add the S3/MinIO `StoragePort` adapter for production, with MinIO in
+  Compose for development and tests.
+- [ ] Sweep stored objects that have no `attachment` row, which a crash between
+  storing bytes and inserting the row can leave behind.
+- [ ] Decide whether attachments can be deleted or withdrawn, by whom, and
+  whether a deleted file leaves a trace in the andamento. Nothing deletes one.
+- [ ] Confirm the attachment limits and accepted types. The shipped defaults
+  (10MB a file; 20 files and 50MB a chamado; JPEG, PNG, WebP, PDF) are
+  placeholders, not agreed rules. Decide whether video or audio is needed.
+- [ ] Decide whether a consumer may add files to the chamado after intake or
+  only at submission; today they may while it is open. Decide whether message
+  files may be added at any time after the message was sent.
+- [ ] Decide whether a consumer may read files in the `MEDIATION` conversation
+  and whether some staff files are internal-only. Today, reading the chamado
+  means reading every file on it.
 - [x] Persist a chamado and its initial state, linked to the consumer that filed
   it — anonymous or identified, since both hold an account — with a `TrackingCode`
   issued to every ticket and unique across them.

@@ -12,6 +12,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import com.odrcom.residencia.core.domain.AccessScope;
+import com.odrcom.residencia.core.domain.Actor;
 import com.odrcom.residencia.core.domain.Permission;
 
 /**
@@ -37,6 +38,9 @@ public interface AccountPrincipal extends UserDetails, CredentialsContainer {
   default boolean hasPermission(Permission permission) {
     return getPermissions().contains(permission);
   }
+
+  /** This caller as services see it, free of how they signed in. */
+  Actor toActor();
 
   /**
    * Grants each permission as a PERM_ authority so rules ask for a capability,
