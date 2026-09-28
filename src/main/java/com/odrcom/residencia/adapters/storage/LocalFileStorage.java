@@ -2,7 +2,6 @@ package com.odrcom.residencia.adapters.storage;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -10,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.regex.Pattern;
 
 import com.odrcom.residencia.core.port.StoragePort;
 
@@ -27,10 +25,6 @@ import com.odrcom.residencia.core.port.StoragePort;
  * and once by resolving it and confirming the result is inside the root.
  */
 public class LocalFileStorage implements StoragePort {
-  /** Lowercase segments of letters, digits and hyphens, joined by slashes. */
-  private static final Pattern KEY = Pattern.compile("[a-z0-9-]+(/[a-z0-9-]+)*");
-  private static final int BUFFER_SIZE = 64 * 1024;
-
   private final Path root;
 
   public LocalFileStorage(Path root) {
@@ -55,7 +49,7 @@ public class LocalFileStorage implements StoragePort {
         throw new StorageException("An object already exists under " + key);
       }
       temporary = Files.createTempFile(target.getParent(), ".upload-", ".part");
-      long written = copy(content, temporary, size);
+      long written = BoundedCopy.toFile(content, temporary, size);
       if (written != size) {
         throw new StorageException("Expected " + size + " bytes for " + key + " but read " + written);
       }
@@ -96,32 +90,11 @@ public class LocalFileStorage implements StoragePort {
   }
 
   private Path resolve(String key) {
-    if (key == null || !KEY.matcher(key).matches()) {
-      throw new StorageException("Refusing malformed storage key");
-    }
-    Path resolved = root.resolve(key).normalize();
+    Path resolved = root.resolve(StorageKeys.requireValid(key)).normalize();
     if (!resolved.startsWith(root) || resolved.equals(root)) {
       throw new StorageException("Refusing storage key outside the root");
     }
     return resolved;
-  }
-
-  /**
-   * Copies at most one byte past {@code size}, which is enough to tell a stream
-   * that is too long from one that fits, without reading an unbounded body.
-   */
-  private static long copy(InputStream content, Path destination, long size) throws IOException {
-    long written = 0;
-    byte[] buffer = new byte[BUFFER_SIZE];
-    try (OutputStream out = Files.newOutputStream(destination)) {
-      int read;
-      while (written <= size
-          && (read = content.read(buffer, 0, (int) Math.min(buffer.length, size - written + 1))) != -1) {
-        out.write(buffer, 0, read);
-        written += read;
-      }
-    }
-    return written;
   }
 
   private static void move(Path from, Path to) throws IOException {

@@ -326,14 +326,54 @@ that previews images should fetch the bytes and display them from a blob URL.
 | `415` | Type not accepted |
 | `500` | Storage failure; the message never names a path |
 
-**Storage.** `residencia.storage.type: local` writes under
-`residencia.storage.local.root` (`STORAGE_LOCAL_ROOT`, default
-`data/attachments`, git-ignored). It writes each file to a temporary file and
-moves it into place, so a file is never visible half-written. Bytes are stored
-before the row is inserted and outside the transaction. If the insert fails, the
-stored object is deleted. A crash in between leaves an unreachable object for a
-future sweep. There is no S3/MinIO adapter yet, and no way to delete an
-attachment.
+**Storage.** `residencia.storage.type` (`STORAGE_TYPE`) selects where bytes
+go. An unknown value stops startup.
+
+- `local` (default) writes under `residencia.storage.local.root`
+  (`STORAGE_LOCAL_ROOT`, default `data/attachments`, git-ignored). Each file is
+  written to a temporary file and moved into place, so it is never visible
+  half-written.
+- `s3` stores objects in one private bucket on AWS S3 or any S3-compatible
+  store such as MinIO. Uploads are spooled to a temporary file first, so the SDK
+  can retry them. They are sent with `If-None-Match: *`, so an existing object
+  is never replaced. Startup fails if the bucket is missing or unreachable.
+  Reads always go through the application, which applies the access rules and
+  download headers; no presigned URL is handed out.
+
+| `residencia.storage.s3.*` | Meaning |
+| --- | --- |
+| `bucket` | Required. One per installation; it must already exist. |
+| `region` | Default `us-east-1`. |
+| `endpoint` | Blank for AWS; the store's URL for MinIO. |
+| `path-style-access` | `true` for MinIO. |
+| `access-key`, `secret-key` | Both or neither. Leave blank on AWS to use the default credential chain (environment, profile, instance or container role). |
+
+From the environment, drop the dashes: `RESIDENCIA_STORAGE_S3_BUCKET`,
+`RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS`, `RESIDENCIA_STORAGE_S3_ACCESSKEY`.
+Keep keys out of source control.
+
+Bytes are stored before the row is inserted and outside the transaction. If the
+insert fails, the stored object is deleted. A crash in between leaves an
+unreachable object for a future sweep. There is no way to delete an attachment.
+
+To run against MinIO locally:
+
+```sh
+docker compose --profile s3 up -d minio
+docker compose port minio 9000   # e.g. 0.0.0.0:32770
+docker compose exec minio mc alias set local http://localhost:9000 residencia residencia-secret
+docker compose exec minio mc mb local/residencia-attachments
+SESSION_COOKIE_SECURE=false STORAGE_TYPE=s3 \
+RESIDENCIA_STORAGE_S3_BUCKET=residencia-attachments \
+RESIDENCIA_STORAGE_S3_ENDPOINT=http://localhost:32770 \
+RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS=true \
+RESIDENCIA_STORAGE_S3_ACCESSKEY=residencia \
+RESIDENCIA_STORAGE_S3_SECRETKEY=residencia-secret ./mvnw spring-boot:run
+```
+
+MinIO no longer publishes community images to Docker Hub or Quay, so Compose
+uses Chainguard's build of it. Its data lives in the container and is lost when
+the container is removed.
 
 ## Tests
 
@@ -352,6 +392,14 @@ Set the reported ports when running tests, for example:
 TEST_DATABASE_URL=jdbc:postgresql://localhost:32769/mydatabase \
 TEST_REDIS_PORT=32768 ./mvnw verify
 ```
+
+The S3 adapter's tests run only when `TEST_S3_ENDPOINT` is set, so the suite
+does not require MinIO. Start it with `docker compose --profile s3 up -d minio`
+and add, for example, `TEST_S3_ENDPOINT=http://localhost:32770`. The test
+bucket (`TEST_S3_BUCKET`, default `residencia-test-attachments`) is created if
+missing. `TEST_S3_ACCESS_KEY` and `TEST_S3_SECRET_KEY` default to the Compose
+credentials. Both storage adapters pass the same contract test, so run the S3
+tests before changing either one.
 
 Optional overrides: `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`,
 `TEST_REDIS_HOST`. Defaults are `myuser`, `secret`, and `localhost`. Without port

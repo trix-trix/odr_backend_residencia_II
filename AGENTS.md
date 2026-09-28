@@ -102,9 +102,11 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
   `TicketEventRepository`, `CategoryRepository`, `SectorRepository`,
   `ConversationRepository`, `MessageRepository`, `AttachmentRepository`.
   `StoragePort` is the one non-repository port: where attachment bytes live.
-- `adapters/storage`: `StoragePort` implementations. Only `LocalFileStorage`
-  exists; `residencia.storage.type` selects one, and an unknown value leaves no
-  bean so startup fails rather than accepting uploads with nowhere to go.
+- `adapters/storage`: `StoragePort` implementations, `LocalFileStorage`
+  (`local`, the default) and `S3FileStorage` (`s3`, AWS or MinIO).
+  `residencia.storage.type` selects one, and an unknown value leaves no bean,
+  so startup fails rather than accepting uploads with nowhere to go. Both
+  must pass `StoragePortContractTests`.
 - `core/exception`: application exceptions such as `NotFoundException`.
 - `adapters/web`: REST controllers and centralized exception handling.
 - `adapters/web/dto`: Java records for request and response payloads, with
@@ -236,8 +238,9 @@ Maven needs access to uncached dependencies.
 SESSION_COOKIE_SECURE=false ./mvnw spring-boot:run  # Local HTTP development
 ```
 
-`compose.yaml` defines PostgreSQL and Redis. Spring Boot Docker Compose support
-is included for development. Compose declares container ports without fixed
+`compose.yaml` defines PostgreSQL and Redis, plus MinIO behind the `s3`
+profile, which the default setup never starts. Spring Boot Docker Compose support
+is included for development. S3 tests run only when `TEST_S3_ENDPOINT` is set. Compose declares container ports without fixed
 host ports; use `docker compose ps` to discover assigned ports when connecting
 manually. Database credentials in Compose are local development values.
 
@@ -293,9 +296,8 @@ tree when this guide was created, not permanent architectural requirements.
 - Attachments have a service and HTTP contract (see README). Reading follows
   `TicketAccessPolicy`, the only place `AccessScope` is enforced so far: reuse
   it for ticket reads rather than writing a second rule. Services take a
-  core `Actor`, which `AccountPrincipal.toActor()` builds. Bytes go to the
-  local disk only; the S3/MinIO adapter, an orphan-object sweep, deletion and
-  anonymous access by tracking code do not exist.
+  core `Actor`, which `AccountPrincipal.toActor()` builds. An orphan-object
+  sweep, deletion and anonymous access by tracking code do not exist.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.

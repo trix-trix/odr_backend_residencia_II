@@ -17,9 +17,10 @@ import org.springframework.util.unit.DataSize;
  */
 @ConfigurationProperties(prefix = "residencia.storage")
 public class StorageProperties {
-  /** Which adapter holds the bytes. Only {@code local} exists so far. */
+  /** Which adapter holds the bytes: {@code local} or {@code s3}. */
   private String type = "local";
   private final Local local = new Local();
+  private final S3 s3 = new S3();
   /** The largest single file. */
   private DataSize maxFileSize = DataSize.ofMegabytes(10);
   /** How many files one chamado may hold, across intake and every message. */
@@ -44,6 +45,10 @@ public class StorageProperties {
 
   public Local getLocal() {
     return local;
+  }
+
+  public S3 getS3() {
+    return s3;
   }
 
   public DataSize getMaxFileSize() {
@@ -88,6 +93,73 @@ public class StorageProperties {
 
     public void setRoot(Path root) {
       this.root = root;
+    }
+  }
+
+  /**
+   * An S3 bucket, or an S3-compatible store such as MinIO.
+   *
+   * <p>Leave the keys blank to use the SDK's default credential chain —
+   * environment, profile, or an instance or container role — which is what a
+   * production deployment on AWS should do. Set them for MinIO.
+   */
+  public static class S3 {
+    /** Required. One bucket per installation; it must already exist. */
+    private String bucket;
+    private String region = "us-east-1";
+    /** Blank for AWS itself; the store's URL for MinIO or another provider. */
+    private String endpoint;
+    /** MinIO and most self-hosted stores need path-style addressing. */
+    private boolean pathStyleAccess;
+    private String accessKey;
+    private String secretKey;
+
+    public String getBucket() {
+      return bucket;
+    }
+
+    public void setBucket(String bucket) {
+      this.bucket = bucket;
+    }
+
+    public String getRegion() {
+      return region;
+    }
+
+    public void setRegion(String region) {
+      this.region = region;
+    }
+
+    public String getEndpoint() {
+      return endpoint;
+    }
+
+    public void setEndpoint(String endpoint) {
+      this.endpoint = endpoint;
+    }
+
+    public boolean isPathStyleAccess() {
+      return pathStyleAccess;
+    }
+
+    public void setPathStyleAccess(boolean pathStyleAccess) {
+      this.pathStyleAccess = pathStyleAccess;
+    }
+
+    public String getAccessKey() {
+      return accessKey;
+    }
+
+    public void setAccessKey(String accessKey) {
+      this.accessKey = accessKey;
+    }
+
+    public String getSecretKey() {
+      return secretKey;
+    }
+
+    public void setSecretKey(String secretKey) {
+      this.secretKey = secretKey;
     }
   }
 }

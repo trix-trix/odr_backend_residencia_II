@@ -156,8 +156,11 @@ WebSocket signaling later, using separate keys/channels.
   files, type recognition from content, filename sanitising, per-file and
   per-chamado limits under a ticket row lock, and read access through
   `TicketAccessPolicy` (owner, assignee, or `TICKET_VIEW_ALL` within scope).
-- [ ] Add the S3/MinIO `StoragePort` adapter for production, with MinIO in
-  Compose for development and tests.
+- [x] Add the S3/MinIO `StoragePort` adapter: `S3FileStorage` behind
+  `residencia.storage.type: s3`, MinIO in Compose under the `s3` profile, and a
+  contract test both adapters pass (the S3 run needs `TEST_S3_ENDPOINT`).
+- [ ] Run the S3 adapter against AWS itself, and decide on bucket encryption,
+  versioning or object lock, and retention; only MinIO has been exercised.
 - [ ] Sweep stored objects that have no `attachment` row, which a crash between
   storing bytes and inserting the row can leave behind.
 - [ ] Decide whether attachments can be deleted or withdrawn, by whom, and
