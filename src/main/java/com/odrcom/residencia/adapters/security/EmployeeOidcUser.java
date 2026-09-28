@@ -13,6 +13,7 @@ import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import com.odrcom.residencia.core.domain.AccessScope;
+import com.odrcom.residencia.core.domain.Actor;
 import com.odrcom.residencia.core.domain.Permission;
 import com.odrcom.residencia.core.domain.RoleCode;
 
@@ -92,6 +93,11 @@ public final class EmployeeOidcUser implements OidcUser, AccountPrincipal, Seria
   @Override
   public Set<Permission> getPermissions() {
     return employee.getPermissions();
+  }
+
+  @Override
+  public Actor toActor() {
+    return employee.toActor();
   }
 
   public UUID getRoleId() {

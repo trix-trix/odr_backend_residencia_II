@@ -24,3 +24,12 @@ server:
     session:
       cookie:
         secure: false
+
+residencia:
+  storage:
+    local:
+      root: ${java.io.tmpdir}/residencia-test-attachments
+    # Small enough that the limit tests reach them in a few uploads.
+    max-file-size: 64KB
+    max-files-per-ticket: 3
+    max-total-size-per-ticket: 100KB

@@ -226,12 +226,13 @@ and Spring Data JDBC loads an aggregate whole.
 Attachments are rows carrying filename, content type, size, SHA-256 and a
 storage key, and the database enforces that each belongs to exactly one owner:
 the ticket, for "Anexar mídia" at intake, or a message, for a file sent in a
-reply. **The bytes have nowhere to go yet** — the storage adapter arrives with
-the upload endpoint, together with size and content-type limits.
+reply. Attachments are the one part with a service and HTTP layer; see
+[Attachments API](#attachments-api).
 
-This is the model, its migrations and its repositories. There is no service or
-HTTP layer over it, so nothing enforces state transitions, ownership or access.
-`TicketStatus` lists the states the flows draw; it is not a validated machine.
+Otherwise this is the model, its migrations and its repositories. There is no
+service or HTTP layer over tickets, conversations or messages, so nothing
+enforces state transitions or ownership there. `TicketStatus` lists the states
+the flows draw; it is not a validated machine.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
@@ -239,6 +240,140 @@ holding one must not by itself authorise reading a chamado; what the anonymous
 lookup endpoint pairs it with is still to be decided. Nothing models the
 satisfaction survey: the flows specify its sequence only, so any rating scale
 would be invented.
+
+## Attachments API
+
+One file per request, sent as the multipart part `file`, with the CSRF header.
+All routes require a session.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/tickets/{ticketId}/attachments` | Files a document with the chamado itself ("Anexar mídia"). Only the consumer who filed it, while it is open. Returns `201`, the metadata and a `Location`. |
+| `GET /api/tickets/{ticketId}/attachments` | Files filed with the chamado itself, oldest first. Message files are listed under their message. |
+| `POST /api/messages/{messageId}/attachments` | Attaches a file to a message the caller wrote, while its conversation and chamado are open. |
+| `GET /api/messages/{messageId}/attachments` | Files sent with one message. |
+| `GET /api/attachments/{id}` | Metadata. |
+| `GET /api/attachments/{id}/content` | The bytes, always as a download. |
+
+```json
+{
+  "id": "…", "ticketId": "…", "messageId": null,
+  "filename": "fatura.pdf", "contentType": "application/pdf", "sizeBytes": 48213,
+  "sha256": "…", "uploadedByKind": "CONSUMER", "uploadedAt": "2026-09-28T17:00:00Z"
+}
+```
+
+**Who can read.** Whoever may read the chamado may read every file on it, and
+anyone else gets `404` as though it did not exist. A consumer reads what they
+filed, anonymous or not, because both kinds hold an account. An employee reads
+what they are assigned. With `TICKET_VIEW_ALL` they also read whatever their
+scope reaches: their own sector at `SECTOR`, everything at `INSTALLATION`.
+Filiais are not modelled, so `FILIAL` reaches only the employee's own sector
+for now. A chamado still in triage has no sector, so until it is routed only
+installation scope reaches it. A tracking code grants nothing: no route takes
+one. The anonymous lookup that will is still undecided.
+
+**Who can write.** Only the consumer attaches to the chamado directly. Staff
+send files through their own messages. A file attached to a message must be
+attached by that message's author. A closed chamado or conversation accepts
+nothing (`409`), but its files stay readable.
+
+**What is accepted.** The type is recognised from the file's leading bytes. The
+declared content type and the filename extension are ignored. JPEG, PNG, WebP
+and PDF are recognised. PDFs must start with `%PDF-` at byte zero. HTML, SVG and
+XML are never accepted. The stored and served content type is the recognised
+one. The filename is only a label, and it is cleaned before storage:
+
+- path segments, control and bidi-override characters, and characters Windows
+  reserves are removed;
+- it is cut to 150 characters;
+- the extension is made to match the recognised type, so `programa.exe`
+  holding a PNG becomes `programa.exe.png`.
+
+Storage keys are `tickets/{ticketId}/{attachmentId}`, built from identifiers
+only and never exposed.
+
+**Limits** are defaults, set under `residencia.storage`:
+
+| Setting | Default |
+| --- | --- |
+| `max-file-size` | 10MB per file |
+| `max-files-per-ticket` | 20 files per chamado |
+| `max-total-size-per-ticket` | 50MB per chamado |
+| `allowed-types` | all four recognised types |
+
+The per-chamado totals count files filed at intake and files sent in every
+conversation on the chamado. They are checked under a row lock on the chamado,
+so concurrent uploads cannot overshoot them. `spring.servlet.multipart` must
+stay at or above `max-file-size`. Listing a type the application cannot
+recognise stops startup.
+
+**Downloads** carry `Content-Disposition: attachment`,
+`Content-Security-Policy: default-src 'none'; sandbox`,
+`X-Content-Type-Options: nosniff` and `Cache-Control: no-store, private`. A
+stored file is saved, never rendered in the application's origin. A frontend
+that previews images should fetch the bytes and display them from a blob URL.
+
+**Errors:**
+
+| Status | When |
+| --- | --- |
+| `400` | Empty file or missing `file` part |
+| `403` | Readable, but not the caller's to attach to |
+| `404` | Missing, or not readable by the caller |
+| `409` | Closed chamado or conversation, or a per-chamado limit reached |
+| `413` | File too large |
+| `415` | Type not accepted |
+| `500` | Storage failure; the message never names a path |
+
+**Storage.** `residencia.storage.type` (`STORAGE_TYPE`) selects where bytes
+go. An unknown value stops startup.
+
+- `local` (default) writes under `residencia.storage.local.root`
+  (`STORAGE_LOCAL_ROOT`, default `data/attachments`, git-ignored). Each file is
+  written to a temporary file and moved into place, so it is never visible
+  half-written.
+- `s3` stores objects in one private bucket on AWS S3 or any S3-compatible
+  store such as MinIO. Uploads are spooled to a temporary file first, so the SDK
+  can retry them. They are sent with `If-None-Match: *`, so an existing object
+  is never replaced. Startup fails if the bucket is missing or unreachable.
+  Reads always go through the application, which applies the access rules and
+  download headers; no presigned URL is handed out.
+
+| `residencia.storage.s3.*` | Meaning |
+| --- | --- |
+| `bucket` | Required. One per installation; it must already exist. |
+| `region` | Default `us-east-1`. |
+| `endpoint` | Blank for AWS; the store's URL for MinIO. |
+| `path-style-access` | `true` for MinIO. |
+| `access-key`, `secret-key` | Both or neither. Leave blank on AWS to use the default credential chain (environment, profile, instance or container role). |
+
+From the environment, drop the dashes: `RESIDENCIA_STORAGE_S3_BUCKET`,
+`RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS`, `RESIDENCIA_STORAGE_S3_ACCESSKEY`.
+Keep keys out of source control.
+
+Bytes are stored before the row is inserted and outside the transaction. If the
+insert fails, the stored object is deleted. A crash in between leaves an
+unreachable object for a future sweep. There is no way to delete an attachment.
+
+To run against MinIO locally:
+
+```sh
+docker compose --profile s3 up -d minio
+docker compose port minio 9000   # e.g. 0.0.0.0:32770
+docker compose exec minio mc alias set local http://localhost:9000 residencia residencia-secret
+docker compose exec minio mc mb local/residencia-attachments
+SESSION_COOKIE_SECURE=false STORAGE_TYPE=s3 \
+RESIDENCIA_STORAGE_S3_BUCKET=residencia-attachments \
+RESIDENCIA_STORAGE_S3_ENDPOINT=http://localhost:32770 \
+RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS=true \
+RESIDENCIA_STORAGE_S3_ACCESSKEY=residencia \
+RESIDENCIA_STORAGE_S3_SECRETKEY=residencia-secret ./mvnw spring-boot:run
+```
+
+MinIO no longer publishes community images to Docker Hub or Quay, so Compose
+uses Chainguard's build of it. Its data lives in the container and is lost when
+the container is removed.
 
 ## Tests
 
@@ -257,6 +392,14 @@ Set the reported ports when running tests, for example:
 TEST_DATABASE_URL=jdbc:postgresql://localhost:32769/mydatabase \
 TEST_REDIS_PORT=32768 ./mvnw verify
 ```
+
+The S3 adapter's tests run only when `TEST_S3_ENDPOINT` is set, so the suite
+does not require MinIO. Start it with `docker compose --profile s3 up -d minio`
+and add, for example, `TEST_S3_ENDPOINT=http://localhost:32770`. The test
+bucket (`TEST_S3_BUCKET`, default `residencia-test-attachments`) is created if
+missing. `TEST_S3_ACCESS_KEY` and `TEST_S3_SECRET_KEY` default to the Compose
+credentials. Both storage adapters pass the same contract test, so run the S3
+tests before changing either one.
 
 Optional overrides: `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`,
 `TEST_REDIS_HOST`. Defaults are `myuser`, `secret`, and `localhost`. Without port

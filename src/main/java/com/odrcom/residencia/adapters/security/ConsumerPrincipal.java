@@ -11,6 +11,8 @@ import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 
 import com.odrcom.residencia.core.domain.AccessScope;
+import com.odrcom.residencia.core.domain.Actor;
+import com.odrcom.residencia.core.domain.ActorKind;
 import com.odrcom.residencia.core.domain.Consumer;
 import com.odrcom.residencia.core.domain.Permission;
 
@@ -67,6 +69,11 @@ public final class ConsumerPrincipal implements AccountPrincipal, CredentialsCon
   @Override
   public Set<Permission> getPermissions() {
     return EnumSet.copyOf(Consumer.PERMISSIONS);
+  }
+
+  @Override
+  public Actor toActor() {
+    return new Actor(ActorKind.CONSUMER, id, AccessScope.SELF, Consumer.PERMISSIONS, null);
   }
 
   @Override

@@ -10,6 +10,13 @@ spring:
     redis:
       repositories:
         enabled: false
+  servlet:
+    multipart:
+      # The container's ceiling, checked before any handler runs. Keep it at or
+      # above residencia.storage.max-file-size, which gives the precise error;
+      # the request limit leaves room for the multipart envelope.
+      max-file-size: ${residencia.storage.max-file-size}
+      max-request-size: 11MB
   # Staff sign in through Gov.br. Uncomment and supply a client to enable it;
   # without a registration there is no staff login endpoint at all. Use
   # sso.staging.acesso.gov.br while testing.
@@ -55,6 +62,19 @@ residencia:
     # created. It only ever creates; it never raises an existing employee.
     admin-cpf: ${BOOTSTRAP_ADMIN_CPF:}
     admin-name: ${BOOTSTRAP_ADMIN_NAME:}
+  storage:
+    # Only "local" exists so far; any other value fails startup rather than
+    # accepting uploads with nowhere to put them.
+    type: ${STORAGE_TYPE:local}
+    local:
+      root: ${STORAGE_LOCAL_ROOT:data/attachments}
+    # Defaults, not agreed product rules; see TODO.md. Per-chamado totals count
+    # files filed at intake and in every message on the chamado.
+    max-file-size: 10MB
+    max-files-per-ticket: 20
+    max-total-size-per-ticket: 50MB
+    # Recognised from the bytes, never from the declared type or extension.
+    allowed-types: image/jpeg, image/png, image/webp, application/pdf
 
 server:
   servlet:

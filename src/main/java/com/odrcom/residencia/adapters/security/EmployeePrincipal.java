@@ -11,6 +11,8 @@ import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 
 import com.odrcom.residencia.core.domain.AccessScope;
+import com.odrcom.residencia.core.domain.Actor;
+import com.odrcom.residencia.core.domain.ActorKind;
 import com.odrcom.residencia.core.domain.Employee;
 import com.odrcom.residencia.core.domain.Permission;
 import com.odrcom.residencia.core.domain.Role;
@@ -93,6 +95,11 @@ public final class EmployeePrincipal implements AccountPrincipal, CredentialsCon
   @Override
   public Set<Permission> getPermissions() {
     return permissions.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(permissions);
+  }
+
+  @Override
+  public Actor toActor() {
+    return new Actor(ActorKind.EMPLOYEE, id, scope, permissions, sectorId);
   }
 
   @Override
