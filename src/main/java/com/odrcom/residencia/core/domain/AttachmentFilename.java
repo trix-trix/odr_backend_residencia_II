@@ -19,8 +19,8 @@ public final class AttachmentFilename {
   /** What a file is called when nothing usable survives. */
   public static final String FALLBACK = "anexo";
 
-  /** Code points kept before the extension, well inside the 255-character column. */
-  static final int MAX_BASE_LENGTH = 150;
+  /** Code points in the finished name, extension included; well inside the 255-character column. */
+  public static final int MAX_LENGTH = 150;
 
   /** Reserved on Windows, where a consumer is likely to save the download. */
   private static final String RESERVED = "<>:\"/\\|?*";
@@ -39,7 +39,9 @@ public final class AttachmentFilename {
     if (dot > 0 && type.hasExtension(name.substring(dot + 1))) {
       base = name.substring(0, dot);
     }
-    base = trimDots(truncate(base, MAX_BASE_LENGTH));
+    // The extension and its dot are reserved first, so the total never passes MAX_LENGTH.
+    int maxBase = MAX_LENGTH - 1 - type.extension().length();
+    base = trimDots(truncate(base, maxBase));
     if (base.isEmpty()) {
       base = FALLBACK;
     }
