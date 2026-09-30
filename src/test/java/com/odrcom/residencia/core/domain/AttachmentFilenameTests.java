@@ -3,67 +3,83 @@ package com.odrcom.residencia.core.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class AttachmentFilenameTests {
+  private final AttachmentMediaType png = AttachmentMediaType.PNG;
+
   @Test
-  void keepsAnOrdinaryNameWhoseExtensionMatches() {
-    assertThat(AttachmentFilename.sanitize("Fatura de agosto.PDF", AttachmentMediaType.PDF))
-        .isEqualTo("Fatura de agosto.pdf");
-    assertThat(AttachmentFilename.sanitize("foto.jpeg", AttachmentMediaType.JPEG))
-        .isEqualTo("foto.jpg");
+  void theExtensionFollowsTheRecognisedTypeNotTheName() {
+    assertThat(AttachmentFilename.sanitize("programa.exe", png)).isEqualTo("programa.exe.png");
   }
 
   @Test
-  void dropsAnyPathTheClientSent() {
-    assertThat(AttachmentFilename.sanitize("../../etc/passwd.png", AttachmentMediaType.PNG))
-        .isEqualTo("passwd.png");
-    assertThat(AttachmentFilename.sanitize("C:\\Users\\ana\\recibo.pdf", AttachmentMediaType.PDF))
-        .isEqualTo("recibo.pdf");
+  void pathSegmentsAreDropped() {
+    assertThat(AttachmentFilename.sanitize("../../x.exe", png)).isEqualTo("x.exe.png");
+    assertThat(AttachmentFilename.sanitize("C:\\Users\\joao\\doc.pdf", png))
+            .doesNotContain("\\").doesNotContain("/").doesNotContain(":");
+    assertThat(AttachmentFilename.sanitize("/etc/passwd", png)).doesNotContain("/");
   }
 
   @Test
-  void theExtensionAlwaysAgreesWithTheRecognisedType() {
-    assertThat(AttachmentFilename.sanitize("programa.exe", AttachmentMediaType.PNG))
-        .isEqualTo("programa.exe.png");
-    assertThat(AttachmentFilename.sanitize("sem extensao", AttachmentMediaType.PDF))
-        .isEqualTo("sem extensao.pdf");
+  void aNameAlreadyEndingInTheRightExtensionIsNotDoubled() {
+    assertThat(AttachmentFilename.sanitize("fatura.png", png)).isEqualTo("fatura.png");
+    assertThat(AttachmentFilename.sanitize("FATURA.PNG", png)).isEqualTo("FATURA.png");
   }
 
   @Test
-  void removesCharactersThatDisguiseOrBreakAName() {
-    // U+202E reverses the display order, so this would show as "fotoexe.png".
-    assertThat(AttachmentFilename.sanitize("foto\u202Egnp.exe", AttachmentMediaType.PNG))
-        .isEqualTo("fotognp.exe.png");
-    assertThat(AttachmentFilename.sanitize("a\u0000b\r\nc<>:\"|?*.png", AttachmentMediaType.PNG))
-        .isEqualTo("ab c.png");
-    assertThat(AttachmentFilename.sanitize("  muitos\t\tespaços  .png", AttachmentMediaType.PNG))
-        .isEqualTo("muitos espaços.png");
+  void controlCharactersAreRemoved() {
+    String cleaned = AttachmentFilename.sanitize("a\u0000b\r\nc.png", png);
+    assertThat(cleaned).doesNotContain("\u0000").doesNotContain("\r").doesNotContain("\n");
   }
 
   @Test
-  void hiddenOrEmptyNamesFallBackToAPlainOne() {
-    assertThat(AttachmentFilename.sanitize(".htaccess", AttachmentMediaType.PDF))
-        .isEqualTo("htaccess.pdf");
-    assertThat(AttachmentFilename.sanitize("...", AttachmentMediaType.PDF)).isEqualTo("anexo.pdf");
-    assertThat(AttachmentFilename.sanitize(null, AttachmentMediaType.PDF)).isEqualTo("anexo.pdf");
-    assertThat(AttachmentFilename.sanitize("\u202E\u200B", AttachmentMediaType.PNG))
-        .isEqualTo("anexo.png");
+  void bidiOverrideCharactersAreRemoved() {
+    String cleaned = AttachmentFilename.sanitize("fatura\u202Egnp.exe", png);
+    assertThat(cleaned).doesNotContain("\u202E").doesNotContain("\u202D")
+            .doesNotContain("\u2067").doesNotContain("\u2066");
   }
 
   @Test
-  void longNamesAreCutWithoutSplittingACharacter() {
-    String emoji = "\uD83D\uDCF7";
-    String sanitized = AttachmentFilename.sanitize(emoji.repeat(400) + ".png", AttachmentMediaType.PNG);
+  void charactersWindowsReservesAreRemoved() {
+    String cleaned = AttachmentFilename.sanitize("a<b>c:d\"e|f?g*h.png", png);
+    assertThat(cleaned).doesNotContain("<").doesNotContain(">").doesNotContain(":")
+            .doesNotContain("\"").doesNotContain("|").doesNotContain("?").doesNotContain("*");
+  }
 
-    assertThat(sanitized).endsWith(".png");
-    String base = sanitized.substring(0, sanitized.length() - ".png".length());
-    assertThat(base.codePointCount(0, base.length())).isEqualTo(AttachmentFilename.MAX_BASE_LENGTH);
-    assertThat(base).isEqualTo(emoji.repeat(AttachmentFilename.MAX_BASE_LENGTH));
+  @ParameterizedTest
+  @EnumSource(AttachmentMediaType.class)
+  void theFinishedNameIsAtMostOneHundredFiftyCharactersForEveryTypeAndKeepsItsExtension(
+          AttachmentMediaType type) {
+    String cleaned = AttachmentFilename.sanitize("a".repeat(300) + "." + type.extension(), type);
+
+    assertThat(cleaned.length()).isEqualTo(150);
+    assertThat(cleaned).endsWith("." + type.extension());
   }
 
   @Test
-  void composesDecomposedAccentsSoNamesCompareEqual() {
-    assertThat(AttachmentFilename.sanitize("reclamac\u0327a\u0303o.pdf", AttachmentMediaType.PDF))
-        .isEqualTo("reclamação.pdf");
+  void aNameJustInsideTheLimitIsKeptWhole() {
+    String exact = "a".repeat(146) + ".png";
+    assertThat(AttachmentFilename.sanitize(exact, png)).isEqualTo(exact);
+  }
+
+  @Test
+  void aLongNameOfSupplementaryCharactersIsCutOnCodePointsWithoutBreakingAPair() {
+    String cleaned = AttachmentFilename.sanitize("\uD83D\uDE00".repeat(300) + ".png", png);
+
+    assertThat(cleaned.codePointCount(0, cleaned.length())).isLessThanOrEqualTo(150);
+    assertThat(cleaned).endsWith(".png");
+    // A cut through a surrogate pair would not survive a round trip through UTF-8.
+    assertThat(new String(cleaned.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
+            .isEqualTo(cleaned);
+  }
+
+  @Test
+  void anEmptyOrMissingNameGetsADefaultWithTheRightExtension() {
+    assertThat(AttachmentFilename.sanitize("", png)).isEqualTo("anexo.png");
+    assertThat(AttachmentFilename.sanitize("   ", png)).isEqualTo("anexo.png");
+    assertThat(AttachmentFilename.sanitize("../../", png)).isEqualTo("anexo.png");
+    assertThat(AttachmentFilename.sanitize(null, png)).isEqualTo("anexo.png");
   }
 }

@@ -89,13 +89,13 @@ public class AttachmentController {
     StoredFile stored = attachments.open(principal.toActor(), attachmentId);
     Attachment attachment = stored.attachment();
     return ResponseEntity.ok()
-        .contentType(MediaType.parseMediaType(attachment.getContentType()))
-        .contentLength(attachment.getSizeBytes())
-        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-            .filename(attachment.getFilename(), StandardCharsets.UTF_8).build().toString())
-        .header("Content-Security-Policy", DOWNLOAD_POLICY)
-        .cacheControl(CacheControl.noStore().cachePrivate())
-        .body(new InputStreamResource(stored.content()));
+            .contentType(MediaType.parseMediaType(attachment.getContentType()))
+            .contentLength(attachment.getSizeBytes())
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(attachment.getFilename(), StandardCharsets.UTF_8).build().toString())
+            .header("Content-Security-Policy", DOWNLOAD_POLICY)
+            .header("X-Content-Type-Options", "nosniff")
+            .cacheControl(CacheControl.noStore().cachePrivate())
+            .body(new InputStreamResource(stored.content()));
   }
 
   private static IncomingFile incoming(MultipartFile file) {

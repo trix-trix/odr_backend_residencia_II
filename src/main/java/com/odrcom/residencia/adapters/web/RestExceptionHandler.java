@@ -33,7 +33,7 @@ public class RestExceptionHandler {
   @ExceptionHandler(AuthenticationException.class)
   public ResponseEntity<ApiError> handleAuthentication(AuthenticationException exception) {
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-        .body(new ApiError("Invalid email or password"));
+            .body(new ApiError("Invalid email or password"));
   }
 
   @ExceptionHandler(AccountConflictException.class)
@@ -44,7 +44,7 @@ public class RestExceptionHandler {
   @ExceptionHandler(NotFoundException.class)
   public ResponseEntity<ApiError> handleNotFound(NotFoundException exception) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
-        .body(new ApiError(exception.getMessage()));
+            .body(new ApiError(exception.getMessage()));
   }
 
   @ExceptionHandler(ForbiddenException.class)
@@ -60,20 +60,20 @@ public class RestExceptionHandler {
   @ExceptionHandler(UnsupportedAttachmentTypeException.class)
   public ResponseEntity<ApiError> handleUnsupportedType(UnsupportedAttachmentTypeException exception) {
     return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
-        .body(new ApiError(exception.getMessage()));
+            .body(new ApiError(exception.getMessage()));
   }
 
   @ExceptionHandler(AttachmentTooLargeException.class)
   public ResponseEntity<ApiError> handleTooLarge(AttachmentTooLargeException exception) {
     return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-        .body(new ApiError(exception.getMessage()));
+            .body(new ApiError(exception.getMessage()));
   }
 
   /** The container refused the body before any handler saw it. */
   @ExceptionHandler(MaxUploadSizeExceededException.class)
   public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException exception) {
     return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-        .body(new ApiError("The upload is too large"));
+            .body(new ApiError("The upload is too large"));
   }
 
   @ExceptionHandler(InvalidAttachmentException.class)
@@ -84,7 +84,7 @@ public class RestExceptionHandler {
   @ExceptionHandler(MissingServletRequestPartException.class)
   public ResponseEntity<ApiError> handleMissingPart(MissingServletRequestPartException exception) {
     return ResponseEntity.badRequest().body(new ApiError("Request validation failed",
-        Map.of(exception.getRequestPartName(), "is required")));
+            Map.of(exception.getRequestPartName(), "is required")));
   }
 
   @ExceptionHandler(MultipartException.class)
@@ -92,12 +92,16 @@ public class RestExceptionHandler {
     return ResponseEntity.badRequest().body(new ApiError("Malformed multipart request"));
   }
 
-  /** Storage messages can name paths or buckets, so none reaches the client. */
+  /**
+   * Storage messages name storage keys, paths or buckets, so none reaches the client
+   * and none reaches the log either: only the exception classes are recorded.
+   */
   @ExceptionHandler(StorageException.class)
   public ResponseEntity<ApiError> handleStorage(StorageException exception) {
-    log.error("Attachment storage failed", exception);
+    log.error("Attachment storage failed: {} (root cause: {})",
+            exception.getClass().getSimpleName(), rootCauseName(exception));
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(new ApiError("The file could not be stored or read"));
+            .body(new ApiError("The file could not be stored or read"));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -107,6 +111,14 @@ public class RestExceptionHandler {
       fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
     }
     return ResponseEntity.badRequest()
-        .body(new ApiError("Request validation failed", fieldErrors));
+            .body(new ApiError("Request validation failed", fieldErrors));
+  }
+
+  private static String rootCauseName(Throwable throwable) {
+    Throwable root = throwable;
+    while (root.getCause() != null && root.getCause() != root) {
+      root = root.getCause();
+    }
+    return root.getClass().getSimpleName();
   }
 }
