@@ -21,6 +21,16 @@ Imports are written without file extensions (TypeScript's `bundler`
 resolution). `tsc` only type-checks; [tsdown](https://tsdown.dev) builds each
 package, and tsx, Vitest and drizzle-kit resolve the paths in development.
 
+Inside `apps/api/src`, code is grouped by feature rather than by layer:
+
+| Path | What it holds |
+| --- | --- |
+| `app.ts`, `main.ts`, `config.ts` | Wiring, startup, and every environment variable. |
+| `db/` | The Drizzle schema, client and migration runner. |
+| `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
+| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `attachments`. |
+| `storage/` | The local and S3-compatible stores behind one small interface. |
+
 The API validates requests and serializes responses with the schemas in
 `@residencia/contracts`, so a client importing them gets exactly the shapes the
 server enforces. Response schemas also strip any field they do not declare, so
@@ -307,115 +317,151 @@ would be invented.
 
 ## Attachments API
 
-One file per request, sent as the multipart part `file`, with the CSRF header.
-All routes require a session.
+Files never pass through the API. A client asks for an upload URL, sends the
+file straight to storage, then confirms it. All routes below need a session,
+and the POSTs need the CSRF header.
 
 | Method and path | Behavior |
 | --- | --- |
-| `POST /api/tickets/{ticketId}/attachments` | Files a document with the chamado itself ("Anexar mídia"). Only the consumer who filed it, while it is open. Returns `201`, the metadata and a `Location`. |
-| `GET /api/tickets/{ticketId}/attachments` | Files filed with the chamado itself, oldest first. Message files are listed under their message. |
-| `POST /api/messages/{messageId}/attachments` | Attaches a file to a message the caller wrote, while its conversation and chamado are open. |
-| `GET /api/messages/{messageId}/attachments` | Files sent with one message. |
+| `POST /api/tickets/{ticketId}/attachments` | Starts an upload filed with the chamado itself ("Anexar mídia"). Only the consumer who filed it, while it is open. Body `{ "filename", "contentType", "size" }`. Returns `201` with the pending attachment and an upload target. |
+| `POST /api/messages/{messageId}/attachments` | The same for a message, by its author only, while its conversation and chamado are open. |
+| `PUT {upload.url}` | The file itself, sent to storage with exactly the returned `headers`, before `expiresAt`. No session or CSRF: the signature in the URL is the authorization. |
+| `POST /api/attachments/{id}/complete` | Confirms the upload. `200` with the attachment, now `READY`. Safe to repeat. |
+| `GET /api/tickets/{ticketId}/attachments` | Confirmed files filed with the chamado itself, oldest first. |
+| `GET /api/messages/{messageId}/attachments` | Confirmed files sent with one message. |
 | `GET /api/attachments/{id}` | Metadata. |
-| `GET /api/attachments/{id}/content` | The bytes, always as a download. |
+| `GET /api/attachments/{id}/content` | `302` to a short-lived storage URL that serves the file as a download. |
 
 ```json
 {
-  "id": "…", "ticketId": "…", "messageId": null,
-  "filename": "fatura.pdf", "contentType": "application/pdf", "sizeBytes": 48213,
-  "sha256": "…", "uploadedByKind": "CONSUMER", "uploadedAt": "2026-09-28T17:00:00.000Z"
+  "attachment": {
+    "id": "…", "ticketId": "…", "messageId": null, "status": "PENDING",
+    "filename": "fatura.pdf", "contentType": "application/pdf", "sizeBytes": 48213,
+    "sha256": null, "uploadedByKind": "CONSUMER", "uploadedAt": "2026-10-01T17:00:00.000Z"
+  },
+  "upload": {
+    "method": "PUT", "url": "https://…",
+    "headers": { "Content-Type": "application/pdf", "If-None-Match": "*" },
+    "expiresAt": "2026-10-01T17:05:00.000Z"
+  }
 }
 ```
 
+**What the upload URL enforces.** It is signed for one key, the content type
+and the exact size, and with `If-None-Match: *`, so storage itself refuses
+another type (`403`), another length (`403`) or a second upload to the same
+key (`412`). It expires after `ATTACHMENT_UPLOAD_URL_TTL_SECONDS` (5 minutes).
+A presigned URL cannot inspect the bytes, so confirmation does: it checks the
+object exists and has the declared size, and reads its first 12 bytes to
+recognise the type. A mismatch deletes the object and the reservation and
+answers `400` (size) or `415` (type).
+
+**Reservations.** Starting an upload reserves room against the per-chamado
+limits under a row lock on the chamado, so a burst of requests cannot
+overshoot them. Until confirmed, an attachment is `PENDING`: only its uploader
+sees it, and nobody can list or download it. Unconfirmed reservations expire
+with their URL and stop counting; a background job deletes them and whatever
+was uploaded for them. Starting uploads is rate-limited per account
+(`ATTACHMENT_UPLOAD_RATE_LIMIT` per minute, `429` beyond).
+
+**`sha256`** is null until the same background job reads the confirmed file
+back from storage and hashes it. A hash the client sent would prove nothing.
+The job runs every `ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS` in each API
+instance; every step is idempotent, so several instances can run it.
+
 **Who can read.** Whoever may read the chamado may read every file on it, and
 anyone else gets `404` as though it did not exist. A consumer reads what they
-filed, anonymous or not, because both kinds hold an account. An employee reads
-what they are assigned. With `TICKET_VIEW_ALL` they also read whatever their
-scope reaches: their own sector at `SECTOR`, everything at `INSTALLATION`.
-Filiais are not modelled, so `FILIAL` reaches only the employee's own sector
-for now. A chamado still in triage has no sector, so until it is routed only
-installation scope reaches it. A tracking code grants nothing: no route takes
-one. The anonymous lookup that will is still undecided.
+filed, anonymous or not. An employee reads what they are assigned, and with
+`TICKET_VIEW_ALL` whatever their scope reaches: their own sector at `SECTOR`,
+everything at `INSTALLATION`. `FILIAL` reaches only the employee's own sector
+for now. A chamado still in triage has no sector, so only installation scope
+reaches it. A tracking code grants nothing.
 
-**Who can write.** Only the consumer attaches to the chamado directly. Staff
-send files through their own messages. A file attached to a message must be
-attached by that message's author. A closed chamado or conversation accepts
-nothing (`409`), but its files stay readable.
+**Who can write.** Only the consumer attaches to the chamado directly; staff
+send files through their own messages, and only a message's author attaches to
+it. A closed chamado or conversation accepts nothing (`409`), including uploads
+started before it closed, but its files stay readable.
 
-**What is accepted.** The type is recognised from the file's leading bytes. The
-declared content type and the filename extension are ignored. JPEG, PNG, WebP
-and PDF are recognised. PDFs must start with `%PDF-` at byte zero. HTML, SVG and
-XML are never accepted. The stored and served content type is the recognised
-one. The filename is only a label, and it is cleaned before storage:
+**What is accepted.** The type is recognised from the file's leading bytes;
+the declared type and the extension only have to agree with it. JPEG, PNG,
+WebP and PDF are recognised, PDFs must start with `%PDF-` at byte zero, and
+HTML, SVG and XML are never accepted. The filename is a label, cleaned before
+storage: path segments, control and bidi-override characters and characters
+Windows reserves are removed, it is cut to 150 characters, and its extension is
+made to match the type (`programa.exe` holding a PNG becomes
+`programa.exe.png`). Storage keys are `tickets/{ticketId}/{attachmentId}` and
+never exposed.
 
-- path segments, control and bidi-override characters, and characters Windows
-  reserves are removed;
-- it is cut to 150 characters;
-- the extension is made to match the recognised type, so `programa.exe`
-  holding a PNG becomes `programa.exe.png`.
-
-Storage keys are `tickets/{ticketId}/{attachmentId}`, built from identifiers
-only and never exposed.
-
-**Limits** are defaults, not agreed rules:
+**Limits** are placeholders, not agreed rules:
 
 | Variable | Default |
 | --- | --- |
-| `STORAGE_MAX_FILE_SIZE` | `10MB` per file |
-| `STORAGE_MAX_FILES_PER_TICKET` | `20` files per chamado |
-| `STORAGE_MAX_TOTAL_SIZE_PER_TICKET` | `50MB` per chamado |
-| `STORAGE_ALLOWED_TYPES` | all four recognised types |
+| `ATTACHMENT_MAX_FILE_SIZE` | `10MB` per file |
+| `ATTACHMENT_MAX_FILES_PER_TICKET` | `20` files per chamado, reservations included |
+| `ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET` | `50MB` per chamado |
+| `ATTACHMENT_ALLOWED_TYPES` | all four recognised types |
 
-The per-chamado totals count files filed at intake and files sent in every
-conversation on the chamado. They are checked again under a row lock on the
-chamado, so concurrent uploads cannot overshoot them. Listing a type the
-application cannot recognise stops startup.
-
-**Downloads** carry `Content-Disposition: attachment`,
-`Content-Security-Policy: default-src 'none'; sandbox`,
-`X-Content-Type-Options: nosniff` and `Cache-Control: no-store, private`. A
-stored file is saved, never rendered in the application's origin. A frontend
-that previews images should fetch the bytes and display them from a blob URL.
+**Downloads** are served with `Content-Disposition: attachment`, so a file is
+saved, never rendered. Local storage also sends
+`Content-Security-Policy: default-src 'none'; sandbox`; S3-compatible stores
+serve from their own origin, outside the application's. A frontend that
+previews images should fetch the bytes and show them from a blob URL.
 
 **Errors:**
 
 | Status | When |
 | --- | --- |
-| `400` | Empty file, missing `file` part, not a multipart request, or a malformed id |
-| `403` | Readable, but not the caller's to attach to |
-| `404` | Missing, or not readable by the caller |
-| `409` | Closed chamado or conversation, or a per-chamado limit reached |
-| `413` | File too large |
-| `415` | Type not accepted |
-| `500` | Storage failure; the message never names a path |
+| `400` | Invalid request, or the uploaded file is not the declared size |
+| `403` | Readable, but not the caller's to attach to; at storage, a signature mismatch |
+| `404` | Missing, pending for someone else, or not readable by the caller |
+| `409` | Closed chamado or conversation, a per-chamado limit, an expired upload, or nothing uploaded yet |
+| `412` | At storage: something was already uploaded to that URL |
+| `413` | Declared size over the per-file limit |
+| `415` | Type not accepted, declared or found |
+| `429` | Too many upload requests |
 
-**Storage.** `STORAGE_TYPE` selects where bytes go. Any other value than the
-two below stops startup.
+### Storage
 
-- `local` (default) writes under `STORAGE_LOCAL_ROOT` (default
-  `data/attachments`, git-ignored). Each file is written to a temporary file
-  and hard-linked into place, so it is never visible half-written and an
-  existing file is never replaced.
-- `s3` stores objects in one private bucket on AWS S3 or any S3-compatible
-  store such as MinIO. Uploads are buffered before sending, so the SDK can
-  retry them. They are sent with `If-None-Match: *`, so an existing object is
-  never replaced. Startup fails if the bucket is missing or unreachable. Reads
-  always go through the application, which applies the access rules and
-  download headers; no presigned URL is handed out.
+`STORAGE_TYPE` selects where bytes go; any other value stops startup.
+
+- `local` (default) keeps files under `STORAGE_LOCAL_ROOT` (default
+  `data/attachments`, git-ignored). The API imitates presigned URLs: it signs a
+  short-lived token and serves the upload and download routes
+  (`/api/storage/local?token=…`) itself, so clients follow the same flow.
+  Files are written beside their target and hard-linked into place, so a
+  reader never sees half a file and nothing is replaced.
+- `s3` uses one private bucket on AWS S3, Cloudflare R2, MinIO, or any
+  S3-compatible store. Startup fails if the bucket is missing or unreachable.
 
 | Variable | Meaning |
 | --- | --- |
 | `STORAGE_S3_BUCKET` | Required. One per installation; it must already exist. |
-| `STORAGE_S3_REGION` | Default `us-east-1`. |
-| `STORAGE_S3_ENDPOINT` | Blank for AWS; the store's URL for MinIO. |
-| `STORAGE_S3_PATH_STYLE` | `true` for MinIO. |
-| `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` | Both or neither. Leave blank on AWS to use the default credential chain (environment, profile, instance or container role). |
+| `STORAGE_S3_REGION` | Default `us-east-1`; `auto` on R2. |
+| `STORAGE_S3_ENDPOINT` | Blank for AWS; the store's URL otherwise. |
+| `STORAGE_S3_PATH_STYLE` | `true` for MinIO and R2. |
+| `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` | Both or neither. Blank on AWS uses the default credential chain (environment, profile, instance or container role). |
 
-Bytes are stored before the row is inserted and outside the transaction. If the
-insert fails, the stored object is deleted. A crash in between leaves an
-unreachable object for a future sweep. There is no way to delete an attachment.
+Browsers upload and download directly, so the bucket needs a CORS rule allowing
+the frontend's origin to `PUT` with the `Content-Type` and `If-None-Match`
+headers, and to `GET`.
 
-To run against MinIO locally:
+**Cloudflare R2.** Create a private bucket, then under R2 → Manage API tokens
+create a token with *Object Read & Write* on that bucket only. Then:
+
+```sh
+STORAGE_TYPE=s3
+STORAGE_S3_BUCKET=residencia-attachments
+STORAGE_S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+STORAGE_S3_REGION=auto
+STORAGE_S3_PATH_STYLE=true
+STORAGE_S3_ACCESS_KEY=<Access Key ID>
+STORAGE_S3_SECRET_KEY=<Secret Access Key>
+```
+
+R2 supports the `If-None-Match` and signed-header checks the upload URL relies
+on, but this has only been run against MinIO.
+
+**MinIO locally:**
 
 ```sh
 docker compose --profile s3 up -d minio

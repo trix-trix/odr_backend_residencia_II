@@ -1,21 +1,11 @@
-/**
- * The database, as the single source migrations are generated from.
- *
- * Rules that must hold whoever writes a row live here as CHECK constraints,
- * not in services: a service can be bypassed by a script, a migration or a
- * future endpoint, and the constraint cannot. Constraint and index names are
- * part of the contract, because tests and error mapping look them up.
- *
- * Identifiers are assigned by the application, and every table carries a
- * `version` that an update must increment and match, so two writers editing
- * the same row cannot silently overwrite each other.
- *
- * Tables reference each other by id rather than nesting: messages, events and
- * attachments grow without bound, and reading a chamado must not load them.
- */
+// Single source for migrations. Rules that must hold whoever writes a row are
+// CHECK constraints here, not service code. Constraint names are referenced by
+// tests, so keep them stable. Every table has a `version` that updates must
+// match and increment.
 import {
   AccessScope,
   ActorKind,
+  AttachmentStatus,
   ConversationType,
   ResolutionPath,
   RoleCode,
@@ -41,43 +31,29 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
-/** A contracts enum's values, as the non-empty tuple Drizzle's `enum` option wants. */
-function values<T extends string>(schema: { readonly options: readonly T[] }): [T, ...T[]] {
-  return schema.options as [T, ...T[]];
-}
+const values = <T extends string>(schema: { readonly options: readonly T[] }) =>
+  schema.options as [T, ...T[]];
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-/** `column IN (...)`, listing the values a contracts enum declares. */
-function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
-  const list = sql.join(
-    values.map((value) => sql.raw(`'${value}'`)),
+const oneOf = (column: AnyPgColumn, allowed: readonly string[]): SQL =>
+  sql`${column} IN (${sql.join(
+    allowed.map((value) => sql.raw(`'${value}'`)),
     sql.raw(', '),
-  );
-  return sql`${column} IN (${list})`;
-}
+  )})`;
 
-function nullOrOneOf(column: AnyPgColumn, values: readonly string[]): SQL {
-  return sql`${column} IS NULL OR ${oneOf(column, values)}`;
-}
+const nullOrOneOf = (column: AnyPgColumn, allowed: readonly string[]): SQL =>
+  sql`${column} IS NULL OR ${oneOf(column, allowed)}`;
 
-/** Lowercase and trimmed, so uniqueness cannot be dodged by case or spacing. */
-function normalizedEmail(column: AnyPgColumn): SQL {
-  return sql`${column} IS NULL OR ${column} = LOWER(TRIM(${column}))`;
-}
+const normalizedEmail = (column: AnyPgColumn): SQL =>
+  sql`${column} IS NULL OR ${column} = LOWER(TRIM(${column}))`;
 
-/** An actor id is null exactly when the installation acted on nobody's behalf. */
-function actorIdMatchesKind(kind: AnyPgColumn, id: AnyPgColumn): SQL {
-  return sql`(${kind} = 'SYSTEM') = (${id} IS NULL)`;
-}
+// Consumers and employees are separate tables, so "who" is a kind plus an id;
+// the id is null exactly when the installation itself acted.
+const actorIdMatchesKind = (kind: AnyPgColumn, id: AnyPgColumn): SQL =>
+  sql`(${kind} = 'SYSTEM') = (${id} IS NULL)`;
 
-/**
- * Staff cargos. Rows rather than an enum, so an installation can define the
- * cargos its own structure needs. Three are seeded with an immutable `code`,
- * which is what code looks them up by; `name` is administrator-editable.
- * Capabilities are a bitmask whose positions are a database contract; see
- * `core/domain/permission.ts`.
- */
+// Staff cargos. Code finds the seeded ones by `code`; `name` is editable.
 export const role = pgTable(
   'role',
   {
@@ -86,7 +62,7 @@ export const role = pgTable(
     code: varchar('code', { length: 32, enum: values(RoleCode) }),
     name: varchar('name', { length: 80 }).notNull(),
     description: varchar('description', { length: 255 }),
-    // drizzle-kit cannot serialise a bigint literal default, so it is written as SQL.
+    // drizzle-kit cannot serialise a bigint literal default, so it is SQL.
     permissionMask: bigint('permission_mask', { mode: 'bigint' })
       .notNull()
       .default(sql`0`),
@@ -101,20 +77,12 @@ export const role = pgTable(
     check('role_code_valid', nullOrOneOf(t.code, RoleCode.options)),
     check('role_scope_valid', oneOf(t.scope, AccessScope.options)),
     check('role_permission_mask_non_negative', sql`${t.permissionMask} >= 0`),
-    // A seeded role must keep its code, so it can never be orphaned by an edit.
     check('role_system_has_code', sql`${t.systemRole} = FALSE OR ${t.code} IS NOT NULL`),
   ],
 );
 
-/**
- * Someone who files and follows chamados. Every identity column is nullable,
- * because a consumer may be anonymous and hold only an access key.
- *
- * The key is split so the stored credential is both hashed and findable:
- * `key_selector` is the indexed clear half, and `key_verifier_hash` is SHA-256
- * of the secret half. No slow KDF is used there, because the verifier is 256
- * random bits and there is no offline guessing attack for one to defend against.
- */
+// Identity columns are nullable: an anonymous consumer holds only an access key,
+// stored as an indexed selector plus a SHA-256 of the secret verifier.
 export const consumer = pgTable(
   'consumer',
   {
@@ -136,7 +104,6 @@ export const consumer = pgTable(
     unique('consumer_cpf_unique').on(t.cpf),
     unique('consumer_key_selector_unique').on(t.keySelector),
     check('consumer_email_normalized', normalizedEmail(t.email)),
-    // Each credential is all-or-nothing, so no half-configured login can exist.
     check(
       'consumer_password_credential_complete',
       sql`(${t.email} IS NULL AND ${t.passwordHash} IS NULL) OR (${t.email} IS NOT NULL AND ${t.passwordHash} IS NOT NULL)`,
@@ -145,7 +112,6 @@ export const consumer = pgTable(
       'consumer_key_credential_complete',
       sql`(${t.keySelector} IS NULL AND ${t.keyVerifierHash} IS NULL) OR (${t.keySelector} IS NOT NULL AND ${t.keyVerifierHash} IS NOT NULL)`,
     ),
-    // An account nobody can ever sign in to is a bug, not a state.
     check(
       'consumer_has_a_credential',
       sql`${t.passwordHash} IS NOT NULL OR ${t.keyVerifierHash} IS NOT NULL`,
@@ -153,10 +119,6 @@ export const consumer = pgTable(
   ],
 );
 
-/**
- * An internal division tickets are routed to; the unit SECTOR scope bounds.
- * Disabled, never deleted: tickets and employees reference it.
- */
 export const sector = pgTable(
   'sector',
   {
@@ -171,11 +133,8 @@ export const sector = pgTable(
   (t) => [unique('sector_name_unique').on(t.name)],
 );
 
-/**
- * A staff member. Employees hold no password: they sign in through Gov.br,
- * which proves identity but grants nothing, so the row must exist beforehand
- * and is matched on the verified CPF. `gov_sub` is bound on first login.
- */
+// No password: staff sign in through Gov.br and are matched on the verified
+// CPF. `gov_sub` is bound on first login.
 export const employee = pgTable(
   'employee',
   {
@@ -203,10 +162,7 @@ export const employee = pgTable(
   ],
 );
 
-/**
- * A kind of problem a chamado is filed under. Its default sector and priority
- * are suggestions staff apply, not rules that fire by themselves.
- */
+// The default sector and priority are suggestions for staff, not automatic rules.
 export const category = pgTable(
   'category',
   {
@@ -235,27 +191,21 @@ export const category = pgTable(
   ],
 );
 
-/**
- * The chamado. Reclamação, denúncia and caso are one aggregate, because the
- * flows never open one from another. An atendimento is not a row: whoever
- * works it is `assignee_id`, and what happened to it is `ticket_event`.
- */
+// The chamado (reclamação, denúncia, caso). Whoever works it is the assignee;
+// what happened to it is ticket_event.
 export const ticket = pgTable(
   'ticket',
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
     type: varchar('type', { length: 16, enum: values(TicketType) }).notNull(),
-    // Required at intake: it is what grades and routes the chamado.
     categoryId: uuid('category_id').notNull(),
     problem: varchar('problem', { length: 255 }).notNull(),
     details: text('details'),
     status: varchar('status', { length: 24, enum: values(TicketStatus) }).notNull(),
     priority: varchar('priority', { length: 16, enum: values(TicketPriority) }),
-    // Never null: an anonymous consumer still holds a row.
     consumerId: uuid('consumer_id').notNull(),
-    // The código de acompanhamento: an identifier, not a credential. Holding
-    // one must not by itself authorise reading the chamado.
+    // An identifier, not a credential: holding it must not grant reading the chamado.
     trackingCode: varchar('tracking_code', { length: 32 }).notNull(),
     sectorId: uuid('sector_id'),
     assigneeId: uuid('assignee_id'),
@@ -288,8 +238,6 @@ export const ticket = pgTable(
     check('ticket_status_valid', oneOf(t.status, TicketStatus.options)),
     check('ticket_priority_valid', nullOrOneOf(t.priority, TicketPriority.options)),
     check('ticket_resolution_path_valid', nullOrOneOf(t.resolutionPath, ResolutionPath.options)),
-    // Which transitions are legal is a service rule; that a terminal state
-    // carries its timestamp is not.
     check(
       'ticket_closed_has_timestamp',
       sql`(${t.status} = 'CLOSED') = (${t.closedAt} IS NOT NULL)`,
@@ -305,11 +253,7 @@ export const ticket = pgTable(
   ],
 );
 
-/**
- * The andamento: append-only, because a history that could be edited would
- * not be evidence of anything. Consumers and employees are separate tables, so
- * no single foreign key fits `actor_id`; `actor_kind` disambiguates it.
- */
+// The andamento. Append-only: a history that could be edited proves nothing.
 export const ticketEvent = pgTable(
   'ticket_event',
   {
@@ -335,10 +279,7 @@ export const ticketEvent = pgTable(
   ],
 );
 
-/**
- * A conversa. One per chamado per type, so what was said during mediation
- * stays a set of rows rather than a date range.
- */
+// One per chamado per type, so what was said during mediation stays separable.
 export const conversation = pgTable(
   'conversation',
   {
@@ -387,12 +328,9 @@ export const message = pgTable(
   ],
 );
 
-/**
- * Metadata only: the bytes live behind the storage port under `storage_key`.
- * A file belongs to the chamado ("Anexar mídia") or to a message, never both.
- * `sha256` is for integrity, not deduplication: access follows the owner, so
- * two consumers filing the same photo must not share a row.
- */
+// Metadata for a file in storage. It belongs to the chamado or to a message,
+// never both. A PENDING row reserves room against the per-chamado limits until
+// its upload URL expires; sha256 is filled in after the upload is confirmed.
 export const attachment = pgTable(
   'attachment',
   {
@@ -400,12 +338,13 @@ export const attachment = pgTable(
     version: bigint('version', { mode: 'number' }).notNull(),
     ticketId: uuid('ticket_id'),
     messageId: uuid('message_id'),
+    status: varchar('status', { length: 16, enum: values(AttachmentStatus) }).notNull(),
+    uploadExpiresAt: timestamptz('upload_expires_at'),
     storageKey: varchar('storage_key', { length: 255 }).notNull(),
-    // As supplied by the uploader, cleaned: a label, never a path.
     filename: varchar('filename', { length: 255 }).notNull(),
     contentType: varchar('content_type', { length: 255 }).notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
-    sha256: char('sha256', { length: 64 }).notNull(),
+    sha256: char('sha256', { length: 64 }),
     uploadedByKind: varchar('uploaded_by_kind', { length: 16, enum: values(ActorKind) }).notNull(),
     uploadedById: uuid('uploaded_by_id'),
     uploadedAt: timestamptz('uploaded_at').notNull(),
@@ -426,8 +365,13 @@ export const attachment = pgTable(
       'attachment_has_exactly_one_owner',
       sql`(${t.ticketId} IS NULL) <> (${t.messageId} IS NULL)`,
     ),
+    check('attachment_status_valid', oneOf(t.status, AttachmentStatus.options)),
+    check(
+      'attachment_pending_expires',
+      sql`(${t.status} = 'PENDING') = (${t.uploadExpiresAt} IS NOT NULL)`,
+    ),
     check('attachment_size_positive', sql`${t.sizeBytes} > 0`),
-    check('attachment_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('attachment_sha256_hex', sql`${t.sha256} IS NULL OR ${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check('attachment_uploaded_by_kind_valid', oneOf(t.uploadedByKind, ActorKind.options)),
     check(
       'attachment_uploaded_by_id_matches_kind',
@@ -435,6 +379,7 @@ export const attachment = pgTable(
     ),
     index('attachment_ticket_id_index').on(t.ticketId),
     index('attachment_message_id_index').on(t.messageId),
+    index('attachment_status_upload_expires_at_index').on(t.status, t.uploadExpiresAt),
   ],
 );
 

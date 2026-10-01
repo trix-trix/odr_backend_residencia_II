@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
-import { type AttachmentLimits, attachmentLimits } from './core/domain/attachment-limits';
-import { ATTACHMENT_MEDIA_TYPES, fromMimeType } from './core/domain/attachment-media-type';
+import { MEDIA_TYPES, mediaTypeFor } from './modules/attachments/media-type';
+
+// Every setting the API reads, checked at startup. Bad configuration stops the
+// process with all problems listed. Document new variables in .env.example.
 
 const UNITS: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
 
-/** Sizes as `10MB`, `64KB` or a byte count. Units are binary, as Spring's DataSize was. */
-const dataSize = z.string().transform((value, context) => {
+/** `10MB`, `64KB` or a byte count, in binary units. */
+const size = z.string().transform((value, context) => {
   const match = /^(\d+)\s*(B|KB|MB|GB)?$/i.exec(value.trim());
   if (!match) {
     context.addIssue({ code: 'custom', message: `Not a size: ${value}` });
@@ -15,17 +17,18 @@ const dataSize = z.string().transform((value, context) => {
   return Number(match[1]) * (UNITS[(match[2] ?? 'B').toUpperCase()] ?? 1);
 });
 
-const optionalText = z
+const optional = z
   .string()
   .optional()
-  .transform((value) => (value?.trim() ? value.trim() : undefined));
+  .transform((value) => value?.trim() || undefined);
+
+const seconds = (fallback: number) => z.coerce.number().int().nonnegative().default(fallback);
 
 const Environment = z.object({
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  // Behind a TLS-terminating proxy, so the request is seen as HTTPS and the
-  // Secure session cookie is still issued.
+  // Behind a TLS-terminating proxy, or the Secure session cookie is never issued.
   TRUST_PROXY: z.stringbool().default(false),
 
   DATABASE_URL: z.string().min(1),
@@ -35,89 +38,44 @@ const Environment = z.object({
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   SESSION_COOKIE_SECURE: z.stringbool().default(true),
   SESSION_NAMESPACE: z.string().min(1).default('residencia:session'),
-  SESSION_TIMEOUT_SECONDS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(30 * 60),
+  SESSION_TIMEOUT_SECONDS: seconds(30 * 60),
 
-  BOOTSTRAP_ADMIN_CPF: optionalText,
-  BOOTSTRAP_ADMIN_NAME: optionalText,
+  BOOTSTRAP_ADMIN_CPF: optional,
+  BOOTSTRAP_ADMIN_NAME: optional,
 
   GOVBR_ISSUER: z.url().default('https://sso.acesso.gov.br'),
-  GOVBR_CLIENT_ID: optionalText,
-  GOVBR_CLIENT_SECRET: optionalText,
-  GOVBR_REDIRECT_URI: optionalText.pipe(z.url().optional()),
+  GOVBR_CLIENT_ID: optional,
+  GOVBR_CLIENT_SECRET: optional,
+  GOVBR_REDIRECT_URI: optional.pipe(z.url().optional()),
   GOVBR_SCOPE: z.string().default('openid email profile'),
-  // Gov.br also issues the CPF as the subject, which is the fallback.
   GOVBR_CPF_CLAIM: z.string().default('cpf'),
   GOVBR_POST_LOGIN_REDIRECT: z.string().default('/'),
 
-  // Anything but these two fails startup rather than accepting uploads with
-  // nowhere to put them.
   STORAGE_TYPE: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_ROOT: z.string().default('data/attachments'),
-  // Defaults, not agreed product rules; see TODO.md.
-  STORAGE_MAX_FILE_SIZE: dataSize.default(10 * 1024 ** 2),
-  STORAGE_MAX_FILES_PER_TICKET: z.coerce.number().int().positive().default(20),
-  STORAGE_MAX_TOTAL_SIZE_PER_TICKET: dataSize.default(50 * 1024 ** 2),
-  STORAGE_ALLOWED_TYPES: z
-    .string()
-    .default(ATTACHMENT_MEDIA_TYPES.map((type) => type.mimeType).join(',')),
-  STORAGE_S3_BUCKET: optionalText,
+  STORAGE_S3_BUCKET: optional,
   STORAGE_S3_REGION: z.string().default('us-east-1'),
-  STORAGE_S3_ENDPOINT: optionalText,
+  STORAGE_S3_ENDPOINT: optional,
   STORAGE_S3_PATH_STYLE: z.stringbool().default(false),
-  STORAGE_S3_ACCESS_KEY: optionalText,
-  STORAGE_S3_SECRET_KEY: optionalText,
+  STORAGE_S3_ACCESS_KEY: optional,
+  STORAGE_S3_SECRET_KEY: optional,
+
+  // Placeholders, not agreed product rules; see TODO.md.
+  ATTACHMENT_MAX_FILE_SIZE: size.default(10 * 1024 ** 2),
+  ATTACHMENT_MAX_FILES_PER_TICKET: z.coerce.number().int().positive().default(20),
+  ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET: size.default(50 * 1024 ** 2),
+  ATTACHMENT_ALLOWED_TYPES: z.string().default(MEDIA_TYPES.map((type) => type.mimeType).join(',')),
+  ATTACHMENT_UPLOAD_URL_TTL_SECONDS: seconds(5 * 60),
+  ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS: seconds(60),
+  // Upload URLs one account may request per minute.
+  ATTACHMENT_UPLOAD_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  // Sweeping expired uploads and hashing new ones; 0 turns it off.
+  ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
 });
 
-export interface GovBrConfig {
-  readonly issuer: string;
-  readonly clientId: string;
-  readonly clientSecret: string | undefined;
-  readonly redirectUri: string;
-  readonly scope: string;
-  readonly cpfClaim: string;
-  readonly postLoginRedirect: string;
-}
+type Env = z.infer<typeof Environment>;
 
-export type StorageConfig =
-  | { readonly type: 'local'; readonly root: string }
-  | {
-      readonly type: 's3';
-      readonly bucket: string;
-      readonly region: string;
-      readonly endpoint: string | undefined;
-      readonly pathStyle: boolean;
-      readonly credentials: { accessKeyId: string; secretAccessKey: string } | undefined;
-    };
-
-export interface Config {
-  readonly host: string;
-  readonly port: number;
-  readonly logLevel: string;
-  readonly trustProxy: boolean;
-  readonly databaseUrl: string;
-  readonly migrateOnStart: boolean;
-  readonly redisUrl: string;
-  readonly session: {
-    readonly secret: string;
-    readonly cookieSecure: boolean;
-    /** Redis keys are `<namespace>:sessions:<id>`, apart from future WebSocket signalling. */
-    readonly namespace: string;
-    /** Inactivity timeout: every request pushes expiry this far out. */
-    readonly timeoutSeconds: number;
-  };
-  readonly bootstrapAdmin: { readonly cpf: string; readonly name: string | undefined } | undefined;
-  /** Absent when no Gov.br client is configured, and then staff cannot sign in at all. */
-  readonly govBr: GovBrConfig | undefined;
-  readonly storage: StorageConfig;
-  readonly attachments: AttachmentLimits;
-}
-
-/** Reads and checks configuration, failing with every problem at once. */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const parsed = Environment.safeParse(env);
   if (!parsed.success) {
     const problems = parsed.error.issues.map(
@@ -145,27 +103,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       : undefined,
     govBr: govBrConfig(e),
     storage: storageConfig(e),
-    attachments: attachmentLimits({
-      maxFileBytes: e.STORAGE_MAX_FILE_SIZE,
-      maxFilesPerTicket: e.STORAGE_MAX_FILES_PER_TICKET,
-      maxBytesPerTicket: e.STORAGE_MAX_TOTAL_SIZE_PER_TICKET,
-      allowedTypes: e.STORAGE_ALLOWED_TYPES.split(',').map((mimeType) => {
-        const type = fromMimeType(mimeType);
-        if (!type) {
-          const supported = ATTACHMENT_MEDIA_TYPES.map((known) => known.mimeType).join(', ');
-          throw new Error(
-            `Cannot recognise attachment type ${mimeType.trim()}; supported: ${supported}`,
-          );
-        }
-        return type;
-      }),
-    }),
+    attachments: attachmentConfig(e),
   };
 }
 
-type Env = z.infer<typeof Environment>;
+export type Config = ReturnType<typeof loadConfig>;
+export type GovBrConfig = NonNullable<Config['govBr']>;
+export type StorageConfig = Config['storage'];
 
-function govBrConfig(e: Env): GovBrConfig | undefined {
+function govBrConfig(e: Env) {
   if (!e.GOVBR_CLIENT_ID) {
     return undefined;
   }
@@ -183,9 +129,9 @@ function govBrConfig(e: Env): GovBrConfig | undefined {
   };
 }
 
-function storageConfig(e: Env): StorageConfig {
+function storageConfig(e: Env) {
   if (e.STORAGE_TYPE === 'local') {
-    return { type: 'local', root: e.STORAGE_LOCAL_ROOT };
+    return { type: 'local' as const, root: e.STORAGE_LOCAL_ROOT };
   }
   if (!e.STORAGE_S3_BUCKET) {
     throw new Error('STORAGE_S3_BUCKET is required when STORAGE_TYPE is s3');
@@ -194,16 +140,49 @@ function storageConfig(e: Env): StorageConfig {
     throw new Error('Set both STORAGE_S3_ACCESS_KEY and STORAGE_S3_SECRET_KEY, or neither');
   }
   return {
-    type: 's3',
+    type: 's3' as const,
     bucket: e.STORAGE_S3_BUCKET,
     region: e.STORAGE_S3_REGION,
     endpoint: e.STORAGE_S3_ENDPOINT,
     pathStyle: e.STORAGE_S3_PATH_STYLE,
-    // Without keys the SDK's default chain applies: environment, profile, or
-    // an instance or container role, which is what a deployment on AWS wants.
+    // Without keys the SDK's default chain applies (environment, profile, role).
     credentials:
       e.STORAGE_S3_ACCESS_KEY && e.STORAGE_S3_SECRET_KEY
         ? { accessKeyId: e.STORAGE_S3_ACCESS_KEY, secretAccessKey: e.STORAGE_S3_SECRET_KEY }
         : undefined,
+  };
+}
+
+function attachmentConfig(e: Env) {
+  const allowedTypes = new Set(
+    e.ATTACHMENT_ALLOWED_TYPES.split(',').map((mimeType) => {
+      const type = mediaTypeFor(mimeType);
+      if (!type) {
+        const supported = MEDIA_TYPES.map((known) => known.mimeType).join(', ');
+        throw new Error(
+          `Cannot recognise attachment type ${mimeType.trim()}; supported: ${supported}`,
+        );
+      }
+      return type;
+    }),
+  );
+  if (e.ATTACHMENT_MAX_FILE_SIZE <= 0 || e.ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET <= 0) {
+    throw new Error('Attachment sizes must be positive');
+  }
+  if (e.ATTACHMENT_MAX_FILE_SIZE > e.ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET) {
+    throw new Error('A single file may not be allowed to exceed the per-chamado total');
+  }
+  if (e.ATTACHMENT_UPLOAD_URL_TTL_SECONDS < 1 || e.ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS < 1) {
+    throw new Error('Storage URL lifetimes must be at least one second');
+  }
+  return {
+    maxFileBytes: e.ATTACHMENT_MAX_FILE_SIZE,
+    maxFilesPerTicket: e.ATTACHMENT_MAX_FILES_PER_TICKET,
+    maxBytesPerTicket: e.ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET,
+    allowedTypes,
+    uploadUrlTtlSeconds: e.ATTACHMENT_UPLOAD_URL_TTL_SECONDS,
+    downloadUrlTtlSeconds: e.ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS,
+    uploadRateLimit: e.ATTACHMENT_UPLOAD_RATE_LIMIT,
+    maintenanceIntervalSeconds: e.ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS,
   };
 }

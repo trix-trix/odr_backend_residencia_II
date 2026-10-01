@@ -1,7 +1,6 @@
 import pg from 'pg';
 
-import { connectDatabase } from '../../src/db/client';
-import { runMigrations } from '../../src/db/migrator';
+import { connectDatabase, runMigrations } from '../../src/db';
 import { TEST_DATABASE_URL } from './environment';
 
 /**

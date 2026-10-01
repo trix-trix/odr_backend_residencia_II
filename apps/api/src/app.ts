@@ -1,54 +1,43 @@
-import fastifyCookie from '@fastify/cookie';
-import fastifyMultipart from '@fastify/multipart';
-import fastifySession from '@fastify/session';
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import sensible from '@fastify/sensible';
+import { sql } from 'drizzle-orm';
+import Fastify, { type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import secureJson from 'secure-json-parse';
 
-import { registerAccessControl } from './adapters/http/access';
-import { attachmentRoutes } from './adapters/http/attachment-routes';
-import { authRoutes } from './adapters/http/auth-routes';
-import { registerErrorHandling } from './adapters/http/errors';
-import { govBrRoutes } from './adapters/http/govbr-routes';
-import { healthRoutes } from './adapters/http/health-routes';
-import type { GovBrClient } from './adapters/security/govbr';
-import { Argon2PasswordHasher } from './adapters/security/argon2-password-hasher';
-import { RedisSessionStore, type SessionRedis } from './adapters/security/redis-session-store';
-import { SESSION_COOKIE } from './adapters/security/session';
 import type { Config } from './config';
-import type { PasswordHasher } from './core/ports/password-hasher';
-import type { StoragePort } from './core/ports/storage';
-import { Attachments } from './core/services/attachments';
-import { ConsumerAccounts } from './core/services/consumer-accounts';
-import { EmployeeAccess } from './core/services/employee-access';
-import type { Database } from './db/client';
+import type { Database } from './db';
+import { attachmentRoutes } from './modules/attachments/routes';
+import type { GovBrClient } from './modules/auth/govbr';
+import { authRoutes } from './modules/auth/routes';
+import auth from './plugins/auth';
+import db, { type Redis } from './plugins/db';
+import errors from './plugins/errors';
+import session from './plugins/session';
+import storagePlugin from './plugins/storage';
+import type { Storage } from './storage/types';
 
-export interface AppDependencies {
-  readonly config: Config;
-  readonly db: Database;
-  readonly redis: SessionRedis & { ping(): Promise<unknown> };
-  readonly storage: StoragePort;
-  /** Null when no Gov.br client is configured: staff login is then not installed. */
-  readonly govBr: GovBrClient | null;
-  readonly passwords?: PasswordHasher;
-  readonly logger?: FastifyServerOptions['logger'];
+export interface AppOptions {
+  config: Config;
+  db: Database;
+  redis: Redis;
+  storage: Storage;
+  /** Null without a Gov.br client; staff login is then not installed. */
+  govBr: GovBrClient | null;
+  logger?: FastifyServerOptions['logger'];
 }
 
-/**
- * The HTTP application, wired but not listening. Tests build it with their own
- * dependencies; `main.ts` builds it with the configured ones.
- */
-export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
-  const { config, db, redis, storage } = deps;
+/** The app, wired but not listening. Tests build it with their own dependencies. */
+export async function buildApp(options: AppOptions) {
+  const { config } = options;
   const app = Fastify({
-    logger: deps.logger ?? { level: config.logLevel },
+    logger: options.logger ?? { level: config.logLevel },
     trustProxy: config.trustProxy,
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // An empty JSON body reads as no body, so a client that sets the content
-  // type on every request can still call routes that take none.
+  // An empty JSON body reads as no body, so clients that always send the
+  // content type can still call routes that take none.
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
     try {
@@ -58,48 +47,33 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   });
 
-  await app.register(fastifyCookie);
-  await app.register(fastifySession, {
-    secret: config.session.secret,
-    cookieName: SESSION_COOKIE,
-    store: new RedisSessionStore(redis, config.session.namespace, config.session.timeoutSeconds),
-    // A visitor gets no session until something needs one, such as a CSRF token.
-    saveUninitialized: false,
-    // Every request rewrites the session, which resets its expiry in Redis.
-    rolling: true,
-    // No Max-Age: the cookie lasts the browser session, and Redis expiry
-    // enforces the inactivity timeout.
-    cookie: { httpOnly: true, sameSite: 'lax', secure: config.session.cookieSecure, path: '/' },
-  });
-  await app.register(fastifyMultipart, {
-    // One byte past the limit, so the service sees an oversized file and says
-    // precisely why, while anything larger stops at the transport.
-    limits: { fileSize: config.attachments.maxFileBytes + 1, files: 1, fields: 10, parts: 20 },
-  });
-
-  registerAccessControl(app);
-  registerErrorHandling(app);
+  // Spring Security's default headers; routes may set their own Cache-Control.
   app.addHook('onSend', async (_request, reply) => {
-    // Spring Security's default response headers; routes may set their own.
     if (!reply.hasHeader('cache-control')) {
       reply.header('Cache-Control', 'no-cache, no-store, max-age=0, must-revalidate');
-      reply.header('Pragma', 'no-cache');
-      reply.header('Expires', '0');
     }
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
-    reply.header('X-XSS-Protection', '0');
   });
 
-  const passwords = deps.passwords ?? new Argon2PasswordHasher();
-  const employees = new EmployeeAccess(db);
-  await app.register(healthRoutes, { db, pingRedis: () => redis.ping() });
-  await app.register(authRoutes, { accounts: new ConsumerAccounts(db, passwords) });
-  await app.register(attachmentRoutes, {
-    attachments: new Attachments(db, storage, config.attachments, app.log),
+  await app.register(sensible);
+  await app.register(errors);
+  await app.register(db, { config, db: options.db, redis: options.redis });
+  await app.register(session);
+  await app.register(auth);
+  await app.register(storagePlugin, { storage: options.storage });
+
+  app.get('/health', { config: { access: 'public' } }, async (request, reply) => {
+    try {
+      await Promise.all([app.db.execute(sql`SELECT 1`), app.redis.ping()]);
+      return { status: 'UP' };
+    } catch (error) {
+      request.log.error({ err: error }, 'Health check failed');
+      return reply.code(503).send({ status: 'DOWN' });
+    }
   });
-  if (deps.govBr) {
-    await app.register(govBrRoutes, { govBr: deps.govBr, employees });
-  }
+  await app.register(authRoutes, { govBr: options.govBr });
+  await app.register(attachmentRoutes);
+
   return app;
 }

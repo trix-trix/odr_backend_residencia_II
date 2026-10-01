@@ -96,7 +96,7 @@ WebSocket signaling later, using separate keys/channels.
   recovered or reissued.
 - [x] Specify what “gov” means: staff sign in through Gov.br OIDC, which
   authenticates but authorizes nothing, since any citizen can hold an account
-  there. `EmployeeAccess.resolveGovLogin` fails the login unless an `employee` row already
+  there. `resolveGovLogin` fails the login unless an `employee` row already
   exists, matched on the verified CPF claim and never on the self-asserted
   email; the subject binds to the row on first login, and authorities always
   come from the employee's role.
@@ -164,18 +164,24 @@ WebSocket signaling later, using separate keys/channels.
   `attachment` carries filename, content type, size, SHA-256 and a `storage_key`,
   and the database enforces that each belongs to exactly one owner, a ticket or
   a message.
-- [x] Implement attachment storage on local disk: `StoragePort` with
-  `LocalFileStorage`, upload/list/download contracts for ticket and message
+- [x] Implement attachment storage on local disk, with upload/list/download contracts for ticket and message
   files, type recognition from content, filename sanitising, per-file and
   per-chamado limits under a ticket row lock, and read access through
   `canReadTicket` (owner, assignee, or `TICKET_VIEW_ALL` within scope).
-- [x] Add the S3/MinIO `StoragePort` adapter: `S3FileStorage` behind
+- [x] Add the S3-compatible store behind
   `STORAGE_TYPE=s3`, MinIO in Compose under the `s3` profile, and a
   contract test both adapters pass (the S3 run needs `TEST_S3_ENDPOINT`).
-- [ ] Run the S3 adapter against AWS itself, and decide on bucket encryption,
-  versioning or object lock, and retention; only MinIO has been exercised.
-- [ ] Sweep stored objects that have no `attachment` row, which a crash between
-  storing bytes and inserting the row can leave behind.
+- [x] Upload directly to storage through presigned URLs signed for the key,
+  content type and exact size, with a confirmation step that checks size and
+  recognises the type from the first bytes, per-chamado reservations under a
+  row lock, a per-account rate limit on upload URLs, and download redirects to
+  short-lived URLs. The local store imitates presigned URLs through signed API
+  routes, so clients follow one flow.
+- [x] Sweep stored objects nobody confirmed: expired reservations and their
+  objects are deleted by a background job, which also hashes confirmed files.
+- [ ] Run the S3 path against Cloudflare R2 and AWS, and write the bucket CORS
+  rule the frontend needs. Only MinIO has been exercised.
+- [ ] Decide on bucket encryption, versioning or object lock, and retention.
 - [ ] Decide whether attachments can be deleted or withdrawn, by whom, and
   whether a deleted file leaves a trace in the andamento. Nothing deletes one.
 - [ ] Confirm the attachment limits and accepted types. The shipped defaults

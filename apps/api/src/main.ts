@@ -1,12 +1,11 @@
 import { createClient } from 'redis';
 
-import { GovBrClient } from './adapters/security/govbr';
-import { createStorage } from './adapters/storage';
 import { buildApp } from './app';
 import { loadConfig } from './config';
-import { provisionBootstrapAdmin } from './core/services/bootstrap-admin';
-import { connectDatabase } from './db/client';
-import { runMigrations } from './db/migrator';
+import { connectDatabase, runMigrations } from './db';
+import { createGovBrClient } from './modules/auth/govbr';
+import { provisionBootstrapAdmin } from './modules/auth/staff';
+import { createStorage } from './plugins/storage';
 
 const config = loadConfig();
 
@@ -21,8 +20,8 @@ const app = await buildApp({
   config,
   db: database.db,
   redis,
-  storage: await createStorage(config.storage),
-  govBr: config.govBr ? await GovBrClient.discover(config.govBr) : null,
+  storage: await createStorage(config),
+  govBr: config.govBr ? await createGovBrClient(config.govBr) : null,
   logger:
     process.stdout.isTTY && process.env['NODE_ENV'] !== 'production'
       ? { level: config.logLevel, transport: { target: 'pino-pretty' } }
@@ -32,32 +31,19 @@ const app = await buildApp({
 if (!config.govBr) {
   app.log.warn('No Gov.br client is configured, so staff cannot sign in');
 }
-// Staff rows must exist before a Gov.br login can match one, so without this
-// nothing could create the first administrator.
 if (config.bootstrapAdmin) {
-  const created = await provisionBootstrapAdmin(
-    database.db,
-    config.bootstrapAdmin.cpf,
-    config.bootstrapAdmin.name,
-  );
+  const { cpf, name } = config.bootstrapAdmin;
+  const created = await provisionBootstrapAdmin(database.db, cpf, name);
   if (created) {
-    app.log.info(
-      { employeeId: created.id },
-      'Provisioned the bootstrap administrator; sign in through Gov.br with that CPF',
-    );
+    app.log.info({ employeeId: created.id }, 'Provisioned the bootstrap administrator');
   }
 }
 
-let closing = false;
-async function shutdown(signal: string): Promise<void> {
-  if (closing) {
-    return;
-  }
-  closing = true;
+const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'Shutting down');
   await app.close();
   await Promise.allSettled([redis.quit(), database.close()]);
-}
+};
 process.once('SIGINT', (signal) => void shutdown(signal));
 process.once('SIGTERM', (signal) => void shutdown(signal));
 

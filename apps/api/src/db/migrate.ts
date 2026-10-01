@@ -1,6 +1,5 @@
-/** `pnpm db:migrate`: applies pending migrations to DATABASE_URL and exits. */
-import { connectDatabase } from './client';
-import { runMigrations } from './migrator';
+// `pnpm db:migrate`: apply pending migrations to DATABASE_URL and exit.
+import { connectDatabase, runMigrations } from './index';
 
 const url = process.env['DATABASE_URL'];
 if (!url) {

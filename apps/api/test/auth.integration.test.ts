@@ -1,11 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { Argon2PasswordHasher } from '../src/adapters/security/argon2-password-hasher';
-import { AccountConflictError } from '../src/core/errors';
-import { ConsumerAccounts } from '../src/core/services/consumer-accounts';
-import { EmployeeAccess } from '../src/core/services/employee-access';
 import { consumer, employee } from '../src/db/schema';
+import { registerConsumer } from '../src/modules/auth/accounts';
+import { verifyPassword } from '../src/modules/auth/password';
+import { resolveGovLogin } from '../src/modules/auth/staff';
 import { insertEmployee } from './support/fixtures';
 import { Browser, type Harness, clearDatabase, startHarness } from './support/harness';
 
@@ -19,7 +18,6 @@ const PASSWORD = 'a-long-test-password';
  */
 describe('authentication', () => {
   let harness: Harness;
-  let accounts: ConsumerAccounts;
   const browsers: Browser[] = [];
 
   const browser = () => {
@@ -40,7 +38,6 @@ describe('authentication', () => {
 
   beforeAll(async () => {
     harness = await startHarness();
-    accounts = new ConsumerAccounts(harness.db, new Argon2PasswordHasher());
   });
 
   beforeEach(async () => {
@@ -140,7 +137,7 @@ describe('authentication', () => {
       .where(eq(consumer.email, 'consumer@example.com'));
     expect(persisted!.passwordHash).not.toBe(PASSWORD);
     expect(persisted!.passwordHash).toMatch(/^\$argon2id\$/);
-    expect(await new Argon2PasswordHasher().verify(PASSWORD, persisted!.passwordHash)).toBe(true);
+    expect(await verifyPassword(PASSWORD, persisted!.passwordHash)).toBe(true);
     expect(persisted!.version).toBe(0);
 
     // Registering does not sign in.
@@ -171,7 +168,11 @@ describe('authentication', () => {
   });
 
   it('rotates the session and CSRF token at login and keeps no credential in Redis', async () => {
-    const registered = await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    const registered = await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const visitor = browser();
     await visitor.csrf();
     const beforeLogin = visitor.sessionId!;
@@ -210,7 +211,11 @@ describe('authentication', () => {
   });
 
   it('requires a fresh CSRF token to log out, and ends the session in Redis', async () => {
-    await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const visitor = browser();
     await visitor.csrf();
     expect((await login(visitor, 'consumer@example.com', PASSWORD)).statusCode).toBe(200);
@@ -230,9 +235,17 @@ describe('authentication', () => {
   });
 
   it('answers wrong credentials and disabled accounts alike, and never signs them in', async () => {
-    const disabled = await accounts.register('Disabled', 'disabled@example.com', PASSWORD);
+    const disabled = await registerConsumer(harness.db, {
+      name: 'Disabled',
+      email: 'disabled@example.com',
+      password: PASSWORD,
+    });
     await harness.db.update(consumer).set({ enabled: false }).where(eq(consumer.id, disabled.id));
-    await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const visitor = browser();
     await visitor.csrf();
 
@@ -249,7 +262,11 @@ describe('authentication', () => {
   });
 
   it('keeps consumers out of admin routes and lets an administrator in', async () => {
-    await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const signedIn = browser();
     await signedIn.csrf();
     expect((await login(signedIn, 'consumer@example.com', PASSWORD)).statusCode).toBe(200);
@@ -324,31 +341,34 @@ describe('authentication', () => {
   });
 
   it('lets a Gov.br login reach only a provisioned employee, binding the subject once', async () => {
-    const staffAccess = new EmployeeAccess(harness.db);
     const provisioned = await insertEmployee(harness.db, { cpf: '12345678901', code: 'MEDIATOR' });
 
     // A citizen with no employee row is authenticated by Gov.br but is not staff.
-    expect(await staffAccess.resolveGovLogin('99999999999', '99999999999')).toBeNull();
+    expect(await resolveGovLogin(harness.db, '99999999999', '99999999999')).toBeNull();
 
     // Formatting differences in the CPF claim must not block the match.
-    const linked = await staffAccess.resolveGovLogin('123.456.789-01', 'gov-subject-1');
+    const linked = await resolveGovLogin(harness.db, '123.456.789-01', 'gov-subject-1');
     expect(linked?.id).toBe(provisioned.id);
     expect(linked?.govSub).toBe('gov-subject-1');
     expect(linked?.version).toBe(1);
 
     // Once bound, the subject alone resolves the employee.
-    expect((await staffAccess.resolveGovLogin(null, 'gov-subject-1'))?.id).toBe(provisioned.id);
+    expect((await resolveGovLogin(harness.db, null, 'gov-subject-1'))?.id).toBe(provisioned.id);
 
     // A disabled employee cannot sign in even with a valid federated identity.
     await harness.db
       .update(employee)
       .set({ enabled: false })
       .where(eq(employee.id, provisioned.id));
-    expect(await staffAccess.resolveGovLogin('12345678901', 'gov-subject-1')).toBeNull();
+    expect(await resolveGovLogin(harness.db, '12345678901', 'gov-subject-1')).toBeNull();
   });
 
   it('cannot authenticate with an expired Redis session', async () => {
-    await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const visitor = browser();
     await visitor.csrf();
     expect((await login(visitor, 'consumer@example.com', PASSWORD)).statusCode).toBe(200);
@@ -358,7 +378,11 @@ describe('authentication', () => {
   });
 
   it('treats a session written in an older shape as signed out', async () => {
-    await accounts.register('Consumer', 'consumer@example.com', PASSWORD);
+    await registerConsumer(harness.db, {
+      name: 'Consumer',
+      email: 'consumer@example.com',
+      password: PASSWORD,
+    });
     const visitor = browser();
     await visitor.csrf();
     await login(visitor, 'consumer@example.com', PASSWORD);
@@ -372,13 +396,19 @@ describe('authentication', () => {
 
   it('creates one account from concurrent registrations and reports the rest as conflicts', async () => {
     const results = await Promise.allSettled(
-      Array.from({ length: 4 }, () => accounts.register('Consumer', 'race@example.com', PASSWORD)),
+      Array.from({ length: 4 }, () =>
+        registerConsumer(harness.db, {
+          name: 'Consumer',
+          email: 'race@example.com',
+          password: PASSWORD,
+        }),
+      ),
     );
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     for (const result of results) {
       if (result.status === 'rejected') {
-        expect(result.reason).toBeInstanceOf(AccountConflictError);
+        expect(result.reason).toMatchObject({ statusCode: 409 });
       }
     }
     expect(await harness.db.$count(consumer)).toBe(1);

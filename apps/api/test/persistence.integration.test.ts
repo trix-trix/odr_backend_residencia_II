@@ -4,9 +4,9 @@ import { RoleCode } from '@residencia/contracts';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { SEEDED_ROLES, seededMask } from '../src/core/domain/role';
-import { TrackingCode } from '../src/core/domain/tracking-code';
-import { type DatabaseHandle, connectDatabase } from '../src/db/client';
+import { connectDatabase } from '../src/db';
+import { SEEDED_ROLES, seededMask } from '../src/modules/permissions/permissions';
+import { isTrackingCode } from '../src/modules/tickets/tracking-code';
 import {
   type Category,
   type Consumer,
@@ -40,7 +40,7 @@ import { clearDatabase } from './support/harness';
  * hold the line.
  */
 describe('persistence', () => {
-  let database: DatabaseHandle;
+  let database: ReturnType<typeof connectDatabase>;
   let consumer: Consumer;
   let sector: Sector;
   let defaults: Category;
@@ -64,6 +64,7 @@ describe('persistence', () => {
       version: 0,
       ticketId,
       messageId,
+      status: 'READY' as const,
       storageKey: `tickets/${randomUUID()}`,
       filename,
       contentType: 'application/octet-stream',
@@ -121,7 +122,7 @@ describe('persistence', () => {
       version: 0,
     });
     expect(found!.details).toContain('fatura');
-    expect(TrackingCode.isWellFormed(found!.trackingCode)).toBe(true);
+    expect(isTrackingCode(found!.trackingCode)).toBe(true);
   });
 
   it('carries the sector and priority staff apply to an arriving chamado, applying neither itself', async () => {
@@ -269,6 +270,25 @@ describe('persistence', () => {
           .values(attachmentRow(filed.id, reply.id, 'twice.pdf')),
       ),
     ).toBe('attachment_has_exactly_one_owner');
+  });
+
+  it('makes a pending upload carry its expiry, and only a pending one', async () => {
+    const filed = await file();
+
+    expect(
+      await violatedConstraint(
+        db()
+          .insert(attachment)
+          .values({ ...attachmentRow(filed.id, null, 'a.pdf'), status: 'PENDING' }),
+      ),
+    ).toBe('attachment_pending_expires');
+    expect(
+      await violatedConstraint(
+        db()
+          .insert(attachment)
+          .values({ ...attachmentRow(filed.id, null, 'b.pdf'), uploadExpiresAt: new Date() }),
+      ),
+    ).toBe('attachment_pending_expires');
   });
 
   it('makes a closed chamado say when it closed', async () => {

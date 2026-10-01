@@ -93,57 +93,56 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 
 ## Code layout and conventions
 
-- `apps/api/src/main.ts`: entry point; reads configuration, migrates, wires and
-  listens. `app.ts` builds the Fastify instance from injected dependencies, so
-  tests build it with their own.
-- `src/config.ts`: every environment variable, parsed with Zod at startup.
-  Invalid configuration stops startup listing every problem; add new settings
-  here and to `apps/api/.env.example`, never read `process.env` elsewhere.
-- `src/db/schema.ts`: the Drizzle schema, the single source migrations are
-  generated from. Identifiers are application-assigned UUIDs, timestamps are
-  `timestamptz` read as `Date`, and every table carries a `version` that an
-  update must match and increment (see `EmployeeAccess.resolveGovLogin`), so
-  concurrent writers cannot silently overwrite each other. Tables reference
-  each other by id; messages, events and attachments are their own tables.
-  Rows that must hold regardless of caller are `CHECK` constraints declared
-  beside their columns, and allowed-value lists come from the contracts enums.
+`apps/api/src` is organized by feature, the way Fastify apps usually are:
+
+- `app.ts` registers plugins and modules; `main.ts` reads configuration,
+  migrates and listens. `buildApp` takes its database, Redis, storage and
+  Gov.br client as arguments, so tests build it with their own.
+- `config.ts`: every environment variable, parsed with Zod at startup; the
+  `Config` type is inferred from it. Add new settings here and to
+  `apps/api/.env.example`, and never read `process.env` elsewhere.
+- `db/schema.ts`: the Drizzle schema, the single source migrations are
+  generated from. Ids are application-assigned UUIDs; every table has a
+  `version` that updates must match and increment (see `resolveGovLogin`).
+  Tables reference each other by id. Rules that must hold whoever writes a row
+  are `CHECK` constraints beside their columns, with allowed-value lists built
+  from the contracts enums. `db/index.ts` holds the client and migration runner.
 - `apps/api/drizzle/`: generated SQL migrations and drizzle-kit's snapshots.
   Change the schema, then `pnpm --filter @residencia/api db:generate --name
-  <change>`; hand-write data migrations with `drizzle-kit generate --custom`.
-  Never edit a migration that has been applied to a shared database.
-- `src/core/domain`: pure domain rules (permissions and their bits, seeded
-  roles, access keys, tracking codes, attachment type recognition and filename
-  sanitising). No I/O.
-- `src/core/services`: business operations. Services take a core `Actor`,
-  never a session principal, and throw the errors in `src/core/errors.ts`.
-  `canReadTicket` in `ticket-access-policy.ts` is the only place `AccessScope`
-  is enforced so far: reuse it for ticket reads rather than writing a second rule.
-- `src/core/ports`: `StoragePort` (where attachment bytes live) and
-  `PasswordHasher`. Persistence is Drizzle directly, not repository interfaces.
-- `src/adapters/storage`: `LocalFileStorage` (`STORAGE_TYPE=local`, the
-  default) and `S3FileStorage` (`s3`, AWS or MinIO). Both must pass the shared
-  contract in `test/adapters/storage/storage-contract.ts`.
-- `src/adapters/security`: the session principal (`AccountPrincipal`, a Zod
-  schema validated on every read), the Redis session store, CSRF and session
-  helpers, Argon2id password hashing and the Gov.br OIDC client.
-- `src/adapters/http`: routes as Fastify plugins, the access hook
-  (`access.ts`), upload spooling and centralized error mapping (`errors.ts`).
-- `packages/contracts/src`: request and response schemas and the enums. A
-  response the API sends is declared here; the serializer strips anything the
-  schema omits. Never derive these from the database schema: that would publish
-  columns such as `password_hash` to the frontend.
-- `apps/api/test`: Vitest, mirroring `src/`; see Validation below.
+  <change>`, and review the SQL (a NOT NULL column on a table with rows needs a
+  backfill). Never edit a migration applied to a shared database.
+- `plugins/`: cross-cutting Fastify plugins. `db` decorates `app.db`,
+  `app.redis` and `app.config`; `session` (cookie, Redis store, CSRF, `signIn`,
+  `signOut`); `auth` (the access hook and `request.account`); `errors`;
+  `rate-limit`; `storage` (decorates `app.storage`).
+- `modules/<feature>/`: a feature's routes plus plain functions holding its
+  logic: `auth`, `permissions`, `tickets`, `attachments`. Functions take what
+  they need (`db`, or `Pick<FastifyInstance, …>`) and an `Account`; no service
+  classes, no single-implementation interfaces. `canReadTicket` in
+  `modules/tickets/access.ts` is the only place scope is enforced so far: reuse
+  it for ticket reads rather than writing a second rule.
+- `storage/`: the `Storage` interface and its local and S3-compatible
+  implementations. Both must pass `test/storage/storage-contract.ts`.
+- `lib/`: small generic helpers.
+- `packages/contracts/src`: request and response schemas and the enums. Every
+  response is declared there; the serializer strips anything a schema omits.
+  Never derive them from the database schema, which would publish columns such
+  as `password_hash`.
 
-Keep route handlers to HTTP concerns, services to business operations, and
-mapping rows to responses in the HTTP adapter. ES modules throughout, with
-extensionless relative imports (`moduleResolution: "bundler"`): `tsc` only
-type-checks, `tsdown` builds each package into `dist/` (the API as a bundle
-with `main.js` and `migrate.js` entries, its dependencies left external), and
-tsx, Vitest and drizzle-kit resolve the paths in development. Code cannot
-assume where it sits on disk at runtime, since the bundle moves it: resolve
-files by searching upward, as `migrationsFolder()` does. Two-space indentation, single quotes, 100 columns: Prettier owns formatting, and
-ESLint runs `typescript-eslint`'s strict type-checked rules. Do not introduce
-another ORM or query builder incidentally.
+Throw `httpErrors` from `@fastify/sensible` (`httpErrors.notFound('…')`);
+the error plugin turns any 4xx into an `ApiError` with that message and hides
+anything else behind a logged 500. Comments are lean: only where the reason is
+not obvious from the code, such as a security decision or a database rule.
+
+ES modules throughout, with extensionless relative imports
+(`moduleResolution: "bundler"`): `tsc` only type-checks, `tsdown` builds each
+package into `dist/` (the API as a bundle with `main.js` and `migrate.js`
+entries, dependencies external), and tsx, Vitest and drizzle-kit resolve the
+paths in development. Code cannot assume where it sits on disk at runtime,
+since the bundle moves it: resolve files by searching upward, as
+`migrationsFolder()` does. Two-space indentation, single quotes, 100 columns:
+Prettier owns formatting, and ESLint runs `typescript-eslint`'s strict
+type-checked rules. Do not introduce another ORM or query builder incidentally.
 
 ## HTTP behavior
 
@@ -160,7 +159,13 @@ what exists. A route needing a capability declares
 `access: { permission: '…' }`; anything under `/api/admin/` needs
 `INSTALLATION_CONFIGURE` whatever it declares, matched on the route pattern so
 an encoded path cannot slip past. The access hook checks CSRF first on every
-unsafe method, then authentication, then permission.
+unsafe method, then authentication, then permission. `access: 'signed-url'`
+exempts a route from both session and CSRF and is only for storage URLs, whose
+signature is the authorization.
+
+Attachment bytes never pass through the API: clients get a presigned upload
+URL, PUT to storage, then confirm; downloads redirect to a short-lived URL.
+See the README's Attachments API before changing that flow.
 
 Sessions are `@fastify/session` with a Redis store, cookie `SESSION`, keys
 `residencia:session:sessions:<id>`, separate from future WebSocket signalling.
@@ -181,7 +186,7 @@ There are three ways in, and none of them can produce staff access:
   identity, returns an `AccessKey` **once**, and signs them in. POST
   `/api/auth/key` signs them back in later.
 - **Employee** — Gov.br only, through OIDC authorization code with PKCE
-  (`adapters/security/govbr.ts`). Employees have no `password_hash` column.
+  (`modules/auth/govbr.ts`). Employees have no `password_hash` column.
 
 The access key is split into a selector and a verifier because a stored value
 must be both hashed and findable: a per-row salted hash cannot be looked up
@@ -221,8 +226,8 @@ immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
 
 `Permission` bit positions are persisted, so they are a database contract.
 Never renumber a constant and never reuse a retired one; gaps are intentional.
-`PERMISSION_BITS` in `core/domain/permission.ts` is checked against the
-contracts enum at compile time, `test/core/domain/permission.test.ts` pins every
+`PERMISSION_BITS` in `modules/permissions/permissions.ts` is checked against the
+contracts enum at compile time, `test/modules/permissions/permissions.test.ts` pins every
 bit, and the persistence tests compare the rows `drizzle/0001_seed_roles.sql`
 seeds with `SEEDED_ROLES`. The column is a signed BIGINT, so bits 0–62 are
 usable; past that the mask needs a different carrier, not a wider guess.
@@ -301,8 +306,9 @@ every migration. Tests clear every table but `role` and use the Redis namespace
 database. Requests go through `app.inject` with a cookie-keeping `Browser`
 (`test/support/harness.ts`), so sessions really round-trip through Redis and no
 login is mocked; staff sign in through a test-only route that establishes the
-session the Gov.br callback would. Add focused behavior tests for substantive
-changes.
+session the Gov.br callback would. The harness turns attachment maintenance off;
+tests call `sweepExpiredUploads` and `hashUploadedFiles` directly. Add focused
+behavior tests for substantive changes.
 
 For documentation-only edits, review accuracy and whitespace; a full build
 is unnecessary. Report checks actually run and distinguish existing blockers
@@ -317,8 +323,9 @@ tree when this guide was last revised, not permanent architectural requirements.
   login, roles, the chamado schema and attachments, with every Java test ported.
   The Java tree has been removed.
 - Migrations restarted with the port: `0000_baseline` equals the Java build's
-  Flyway V7 schema without the unused `company` table, and `0001_seed_roles`
-  seeds the three staff roles. A Flyway-created database cannot be migrated in
+  Flyway V7 schema without the unused `company` table, `0001_seed_roles` seeds
+  the three staff roles, and `0002_presigned_uploads` adds the attachment
+  upload status. A Flyway-created database cannot be migrated in
   place. A single-row installation identity is expected to replace Company, but
   nothing models Company, filiais, or installation configuration yet.
 - Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
@@ -329,8 +336,10 @@ tree when this guide was last revised, not permanent architectural requirements.
   nothing enforces state transitions or ownership there; `TicketStatus` lists
   the states the diagram draws, not a validated machine. The Java build's
   unused sector DTOs and `Collaborator` class were not ported.
-- Attachments have a service and HTTP contract (see README). An orphan-object
-  sweep, deletion and anonymous access by tracking code do not exist.
+- Attachments upload through presigned URLs with a confirmation step, an
+  expiry sweep and background hashing (see README). The S3 path is tested
+  against MinIO only, not R2 or AWS. Deletion and anonymous access by tracking
+  code do not exist.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.

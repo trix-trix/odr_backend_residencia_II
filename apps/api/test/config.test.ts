@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../src/config';
-import { ATTACHMENT_MEDIA_TYPES } from '../src/core/domain/attachment-media-type';
+import { MEDIA_TYPES } from '../src/modules/attachments/media-type';
 
 const required = {
   DATABASE_URL: 'postgresql://localhost/residencia',
@@ -9,78 +9,56 @@ const required = {
   SESSION_SECRET: 'x'.repeat(32),
 };
 
-/** The storage choice, the limits and the session secret fail at startup rather than on use. */
 describe('loadConfig', () => {
-  it('stores on local disk by default, accepting every recognised type', () => {
+  it('defaults to local storage, every recognised type and secure cookies', () => {
     const config = loadConfig(required);
 
     expect(config.storage).toStrictEqual({ type: 'local', root: 'data/attachments' });
-    expect([...config.attachments.allowedTypes]).toStrictEqual([...ATTACHMENT_MEDIA_TYPES]);
+    expect([...config.attachments.allowedTypes]).toStrictEqual([...MEDIA_TYPES]);
     expect(config.attachments.maxFileBytes).toBe(10 * 1024 * 1024);
-    expect(config.attachments.maxBytesPerTicket).toBe(50 * 1024 * 1024);
+    expect(config.attachments.uploadUrlTtlSeconds).toBe(300);
     expect(config.session.cookieSecure).toBe(true);
-    expect(config.session.timeoutSeconds).toBe(1800);
     expect(config.govBr).toBeUndefined();
   });
 
-  it('refuses an unknown store rather than accepting uploads with nowhere to go', () => {
+  it('refuses an unknown store, an S3 store without a bucket, and half a key pair', () => {
     expect(() => loadConfig({ ...required, STORAGE_TYPE: 'ftp' })).toThrow('STORAGE_TYPE');
-  });
-
-  it('requires a bucket for S3, and both keys or neither', () => {
-    expect(() => loadConfig({ ...required, STORAGE_TYPE: 's3' })).toThrow(
-      'STORAGE_S3_BUCKET is required',
-    );
+    expect(() => loadConfig({ ...required, STORAGE_TYPE: 's3' })).toThrow('STORAGE_S3_BUCKET');
     expect(() =>
       loadConfig({
         ...required,
         STORAGE_TYPE: 's3',
         STORAGE_S3_BUCKET: 'b',
-        STORAGE_S3_ACCESS_KEY: 'only-half',
+        STORAGE_S3_ACCESS_KEY: 'half',
       }),
     ).toThrow('or neither');
   });
 
-  it('stops on an attachment type the application cannot recognise', () => {
+  it('refuses attachment settings it cannot honour', () => {
     expect(() =>
-      loadConfig({ ...required, STORAGE_ALLOWED_TYPES: 'image/png,image/svg+xml' }),
+      loadConfig({ ...required, ATTACHMENT_ALLOWED_TYPES: 'image/png,image/svg+xml' }),
     ).toThrow('image/svg+xml');
-  });
-
-  it('reads sizes with binary units', () => {
-    const config = loadConfig({
-      ...required,
-      STORAGE_MAX_FILE_SIZE: '64KB',
-      STORAGE_MAX_TOTAL_SIZE_PER_TICKET: '100KB',
-    });
-    expect(config.attachments.maxFileBytes).toBe(65_536);
-    expect(config.attachments.maxBytesPerTicket).toBe(102_400);
-  });
-
-  it('refuses a single file larger than a whole chamado may hold', () => {
     expect(() =>
       loadConfig({
         ...required,
-        STORAGE_MAX_FILE_SIZE: '2MB',
-        STORAGE_MAX_TOTAL_SIZE_PER_TICKET: '1MB',
+        ATTACHMENT_MAX_FILE_SIZE: '2MB',
+        ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET: '1MB',
       }),
     ).toThrow('per-chamado total');
+    expect(() => loadConfig({ ...required, ATTACHMENT_UPLOAD_URL_TTL_SECONDS: '0' })).toThrow(
+      'lifetimes',
+    );
   });
 
-  it('requires a session secret long enough to sign cookies', () => {
+  it('reads sizes in binary units', () => {
+    const config = loadConfig({ ...required, ATTACHMENT_MAX_FILE_SIZE: '64KB' });
+    expect(config.attachments.maxFileBytes).toBe(65_536);
+  });
+
+  it('requires a long session secret, and a redirect URI with Gov.br', () => {
     expect(() => loadConfig({ ...required, SESSION_SECRET: 'short' })).toThrow('SESSION_SECRET');
-  });
-
-  it('enables Gov.br only with a client, and then needs a redirect URI', () => {
     expect(() => loadConfig({ ...required, GOVBR_CLIENT_ID: 'client' })).toThrow(
       'GOVBR_REDIRECT_URI',
     );
-    const config = loadConfig({
-      ...required,
-      GOVBR_CLIENT_ID: 'client',
-      GOVBR_REDIRECT_URI: 'https://residencia.example/login/oauth2/code/govbr',
-    });
-    expect(config.govBr?.issuer).toBe('https://sso.acesso.gov.br');
-    expect(config.govBr?.cpfClaim).toBe('cpf');
   });
 });

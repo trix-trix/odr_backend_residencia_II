@@ -1,0 +1,100 @@
+import { randomUUID } from 'node:crypto';
+
+import type { RoleCode } from '@residencia/contracts';
+import { describe, expect, it } from 'vitest';
+
+import type { Account } from '../../../src/modules/auth/account';
+import { SEEDED_ROLES } from '../../../src/modules/permissions/permissions';
+import { canReadTicket } from '../../../src/modules/tickets/access';
+import { generateTrackingCode, isTrackingCode } from '../../../src/modules/tickets/tracking-code';
+
+const sector = randomUUID();
+const otherSector = randomUUID();
+
+const consumer = (): Account => ({
+  kind: 'CONSUMER',
+  id: randomUUID(),
+  name: null,
+  email: null,
+  anonymous: true,
+});
+
+const staff = (code: RoleCode, sectorId: string | null): Account => ({
+  kind: 'EMPLOYEE',
+  id: randomUUID(),
+  name: 'Staff',
+  cpf: '52998224725',
+  roleId: randomUUID(),
+  roleCode: code,
+  roleName: code,
+  scope: SEEDED_ROLES[code].scope,
+  sectorId,
+  permissions: [...SEEDED_ROLES[code].permissions],
+});
+
+const ticket = (consumerId: string, sectorId: string | null, assigneeId: string | null = null) => ({
+  consumerId,
+  sectorId,
+  assigneeId,
+});
+
+describe('canReadTicket', () => {
+  it('lets a consumer read only what they filed', () => {
+    const owner = consumer();
+    expect(canReadTicket(owner, ticket(owner.id, sector))).toBe(true);
+    expect(canReadTicket(consumer(), ticket(owner.id, sector))).toBe(false);
+  });
+
+  it('lets a mediator read what they are assigned and nothing else in their sector', () => {
+    const mediator = staff('MEDIATOR', sector);
+    expect(canReadTicket(mediator, ticket(randomUUID(), sector, mediator.id))).toBe(true);
+    expect(canReadTicket(mediator, ticket(randomUUID(), sector))).toBe(false);
+  });
+
+  it('lets a manager read their own sector, and not a chamado still in triage', () => {
+    const manager = staff('MANAGER', sector);
+    expect(canReadTicket(manager, ticket(randomUUID(), sector))).toBe(true);
+    expect(canReadTicket(manager, ticket(randomUUID(), otherSector))).toBe(false);
+    expect(canReadTicket(manager, ticket(randomUUID(), null))).toBe(false);
+  });
+
+  it('lets an administrator read everything', () => {
+    const admin = staff('ADMIN', null);
+    expect(canReadTicket(admin, ticket(randomUUID(), otherSector))).toBe(true);
+    expect(canReadTicket(admin, ticket(randomUUID(), null))).toBe(true);
+  });
+
+  it('grants nothing to an employee whose id happens to equal the consumer’s', () => {
+    const employee = staff('MEDIATOR', sector);
+    expect(canReadTicket(employee, ticket(employee.id, otherSector))).toBe(false);
+  });
+});
+
+describe('tracking codes', () => {
+  it('are grouped and avoid characters that are misread for each other', () => {
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const code = generateTrackingCode();
+      expect(code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+      expect(code).not.toMatch(/[ILOU01]/);
+    }
+  });
+
+  it('do not repeat across a reasonable number of tickets', () => {
+    const codes = new Set(Array.from({ length: 2_000 }, generateTrackingCode));
+    expect(codes.size).toBe(2_000);
+  });
+
+  it('accept only their own shape', () => {
+    expect(isTrackingCode(generateTrackingCode())).toBe(true);
+    for (const value of [
+      null,
+      '',
+      'ABCD-EFGH',
+      'ABCD-EFGH-JKMN-PQRS',
+      'abcd-efgh-jkmn',
+      'ABC0-EFGH-JKMN',
+    ]) {
+      expect(isTrackingCode(value)).toBe(false);
+    }
+  });
+});

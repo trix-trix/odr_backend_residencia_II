@@ -8,12 +8,13 @@ import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fas
 import { createClient } from 'redis';
 import { z } from 'zod';
 
-import { employeePrincipal } from '../../src/adapters/security/principal';
-import { SESSION_COOKIE, establishSession } from '../../src/adapters/security/session';
-import { LocalFileStorage } from '../../src/adapters/storage/local-file-storage';
 import { buildApp } from '../../src/app';
 import { type Config, loadConfig } from '../../src/config';
-import { type Database, connectDatabase } from '../../src/db/client';
+import { type Database, connectDatabase } from '../../src/db';
+import { staffAccount } from '../../src/modules/auth/account';
+import { SESSION_COOKIE, signIn } from '../../src/plugins/session';
+import { createStorage } from '../../src/plugins/storage';
+import type { Storage } from '../../src/storage/types';
 import {
   attachment,
   category,
@@ -39,21 +40,21 @@ export interface Harness {
   readonly config: Config;
   readonly db: Database;
   readonly redis: Redis;
-  readonly storage: LocalFileStorage;
+  readonly storage: Storage;
+  /** Where the local store keeps files. */
+  readonly storageRoot: string;
   /** The Redis key a session id is stored under. */
   sessionKey(sessionId: string): string;
   close(): Promise<void>;
 }
 
 /**
- * The application wired to the test database, test Redis namespace and a
- * scratch directory for attachments, with the limits shrunk to 64KB a file,
- * three files and 100KB a chamado so the limit tests reach them quickly.
+ * The app against the test database, a test Redis namespace and a scratch
+ * directory, with limits shrunk (64KB a file, three files and 100KB a chamado,
+ * ten upload URLs a minute) and background maintenance off; tests run it.
  *
- * It adds two routes the real application lacks: a probe under /api/admin, and
- * a way to sign a persisted employee in. Staff can only sign in through
- * Gov.br, which a test cannot reach, so that route stands in for the callback
- * and establishes the very session the callback would.
+ * Adds two routes: a probe under /api/admin, and a stand-in for the Gov.br
+ * callback that signs a persisted employee in with the same session.
  */
 export async function startHarness(): Promise<Harness> {
   const storageRoot = mkdtempSync(path.join(tmpdir(), 'residencia-test-attachments-'));
@@ -64,15 +65,17 @@ export async function startHarness(): Promise<Harness> {
     SESSION_COOKIE_SECURE: 'false',
     SESSION_NAMESPACE: TEST_SESSION_NAMESPACE,
     STORAGE_LOCAL_ROOT: storageRoot,
-    STORAGE_MAX_FILE_SIZE: '64KB',
-    STORAGE_MAX_FILES_PER_TICKET: '3',
-    STORAGE_MAX_TOTAL_SIZE_PER_TICKET: '100KB',
+    ATTACHMENT_MAX_FILE_SIZE: '64KB',
+    ATTACHMENT_MAX_FILES_PER_TICKET: '3',
+    ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET: '100KB',
+    ATTACHMENT_UPLOAD_RATE_LIMIT: '10',
+    ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
     LOG_LEVEL: 'silent',
   });
   const database = connectDatabase(TEST_DATABASE_URL);
   const redis = connectRedis();
   await redis.connect();
-  const storage = new LocalFileStorage(storageRoot);
+  const storage = await createStorage(config);
 
   const app = await buildApp({
     config,
@@ -96,7 +99,7 @@ export async function startHarness(): Promise<Harness> {
       if (!found) {
         return reply.code(404).send();
       }
-      await establishSession(request, employeePrincipal(found.employee, found.role));
+      await signIn(request, staffAccount(found.employee, found.role));
       return reply.code(204).send();
     },
   );
@@ -108,6 +111,7 @@ export async function startHarness(): Promise<Harness> {
     db: database.db,
     redis,
     storage,
+    storageRoot,
     sessionKey: (sessionId) => `${TEST_SESSION_NAMESPACE}:sessions:${sessionId}`,
     async close() {
       await app.close();
@@ -136,8 +140,8 @@ export async function clearDatabase(db: Database): Promise<void> {
 }
 
 /** Removes every stored attachment, leaving the root in place. */
-export function clearStorage(storage: LocalFileStorage): void {
-  rmSync(path.join(storage.root, 'tickets'), { recursive: true, force: true });
+export function clearStorage(root: string): void {
+  rmSync(path.join(root, 'tickets'), { recursive: true, force: true });
 }
 
 /**
@@ -196,36 +200,4 @@ export class Browser {
   get sessionId(): string | undefined {
     return this.cookie?.slice(0, this.cookie.lastIndexOf('.'));
   }
-}
-
-export interface Part {
-  readonly name: string;
-  readonly filename?: string;
-  readonly contentType?: string;
-  readonly content: Buffer | string;
-}
-
-/** A multipart/form-data body, built by hand so tests control every byte. */
-export function multipart(parts: readonly Part[]): {
-  payload: Buffer;
-  headers: Record<string, string>;
-} {
-  const boundary = `----residencia-test-${Math.random().toString(16).slice(2)}`;
-  const chunks: Buffer[] = [];
-  for (const part of parts) {
-    let head = `--${boundary}\r\nContent-Disposition: form-data; name="${part.name}"`;
-    if (part.filename !== undefined) {
-      head += `; filename="${part.filename}"`;
-    }
-    head += '\r\n';
-    if (part.contentType) {
-      head += `Content-Type: ${part.contentType}\r\n`;
-    }
-    chunks.push(Buffer.from(`${head}\r\n`), Buffer.from(part.content), Buffer.from('\r\n'));
-  }
-  chunks.push(Buffer.from(`--${boundary}--\r\n`));
-  return {
-    payload: Buffer.concat(chunks),
-    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
-  };
 }

@@ -3,10 +3,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ActorKind, ConversationType, RoleCode, TicketPriority } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
 
-import { AccessKey } from '../../src/core/domain/access-key';
-import { accessKeyColumns } from '../../src/core/domain/consumer';
-import { TrackingCode } from '../../src/core/domain/tracking-code';
-import type { Database } from '../../src/db/client';
+import type { Database } from '../../src/db';
+import { generateAccessKey, hashVerifier } from '../../src/modules/auth/access-key';
+import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
 import {
   type Category,
   type Consumer,
@@ -64,7 +63,8 @@ export async function insertAnonymousConsumer(db: Database): Promise<Consumer> {
     .values({
       id: randomUUID(),
       version: 0,
-      ...accessKeyColumns(AccessKey.generate()),
+      keySelector: generateAccessKey().selector,
+      keyVerifierHash: hashVerifier(generateAccessKey().verifier),
       enabled: true,
       ...timestamps(),
     })
@@ -105,7 +105,7 @@ export function newTicket(
     problem: 'Cobrado duas vezes pelo mesmo serviço',
     details: 'A fatura de agosto trouxe a mesma cobrança duas vezes.',
     status: 'SUBMITTED',
-    trackingCode: TrackingCode.generate(),
+    trackingCode: generateTrackingCode(),
     ...timestamps(),
     ...values,
   };
