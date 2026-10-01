@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# esbuild ships its binary through a postinstall script; tsx, drizzle-kit and
+# vitest all need it. Nothing else is allowed to run install scripts.
+onlyBuiltDependencies:
+  - esbuild

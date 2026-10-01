@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+dist/
+.turbo/
+coverage/
+apps/api/drizzle/meta/
+# The Java implementation, kept until it is removed.
+/src/
+# Prose is wrapped by hand.
+*.md
+compose.yaml
