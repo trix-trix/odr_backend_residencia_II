@@ -1,42 +1,103 @@
-# ODRCOM Residencia Backend
+# ODRCOM Residencia
 
-Java 21 / Spring Boot backend for one company per database, organized by
-sectors. `Call.type` is `RECLAMACAO` or `DENUNCIA`. No table carries a
+Backend for one company per database, organized by sectors. A chamado is a
+`Ticket` whose `type` is `RECLAMACAO` or `DENUNCIA`. No table carries a
 `companyId` and no query filters by tenant. Installation branding, filiais, and
 sector management are planned; see [TODO.md](TODO.md) and
 [AGENTS.md](AGENTS.md).
 
+## Repository layout
+
+A [pnpm](https://pnpm.io) workspace driven by [Turborepo](https://turborepo.com):
+
+| Path | What it is |
+| --- | --- |
+| `apps/api` | The HTTP API: [Fastify](https://fastify.dev), [Drizzle](https://orm.drizzle.team) over PostgreSQL, sessions in Redis. |
+| `apps/web` | Reserved for the frontend, which another team owns. Empty. |
+| `packages/contracts` | [Zod](https://zod.dev) schemas for every request and response, shared by the API and its clients. |
+| `packages/tsconfig` | The TypeScript settings every package extends. |
+
+Imports are written without file extensions (TypeScript's `bundler`
+resolution). `tsc` only type-checks; [tsdown](https://tsdown.dev) builds each
+package, and tsx, Vitest and drizzle-kit resolve the paths in development.
+
+The API validates requests and serializes responses with the schemas in
+`@residencia/contracts`, so a client importing them gets exactly the shapes the
+server enforces. Response schemas also strip any field they do not declare, so
+a column such as `password_hash` cannot leak by being added to a row.
+
+The Java/Spring Boot implementation this replaced is still in `src/`,
+`pom.xml` and the Maven wrapper as reference until it is removed. Nothing
+builds or runs it.
+
 ## Run locally
 
-Install JDK 21 and Docker with Compose, then run:
+Install Node 24 (see `.nvmrc`), pnpm 10 (`corepack enable` provides it) and
+Docker with Compose, then:
 
 ```sh
-SESSION_COOKIE_SECURE=false ./mvnw spring-boot:run
+pnpm install
+docker compose up -d postgres redis
+pnpm compose:env      # writes apps/api/.env from the ports Compose assigned
+pnpm dev              # builds the contracts and runs the API with reload
 ```
 
-Spring Boot uses `compose.yaml` to start/connect to PostgreSQL and Redis.
-The API defaults to port 8080. Compose assigns dynamic host ports; inspect them
-with `docker compose port postgres 5432` and `docker compose port redis 6379`.
-Google GenAI chat remains disabled.
+The API listens on port 8080. Compose publishes PostgreSQL and Redis on
+whatever host ports are free, so `pnpm compose:env` asks Compose where they
+landed, creates the `residencia` and `residencia_test` databases if they are
+missing, and writes the URLs plus a generated `SESSION_SECRET` to
+`apps/api/.env`. Rerun it if the containers are recreated. It keeps an existing
+secret, so rerunning does not sign anyone out. The file also sets
+`SESSION_COOKIE_SECURE=false`, which is only for local HTTP.
 
-For an existing database/Redis deployment, disable Compose integration with
-`SPRING_DOCKER_COMPOSE_ENABLED=false` and supply `SPRING_DATASOURCE_URL`,
-`SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`,
-`SPRING_DATA_REDIS_HOST`, and `SPRING_DATA_REDIS_PORT` (plus Redis authentication
-and TLS settings where applicable). Flyway applies the schema migrations.
-The historical V1 company table is retained but unused. V2 created `app_user`,
-V3 creates `role` and seeds the cargos, and V4 replaces `app_user` with
-separate `consumer` and `employee` tables. V4 refuses to run on a database that
-already holds staff rows: employees are now matched on a CPF `app_user` never
-stored, so they must be re-provisioned rather than migrated silently. V5 creates
-`sector` and `category`, V6 `ticket` and `ticket_event`, and V7 `conversation`,
-`message` and `attachment`.
+The API applies pending migrations at startup (`DATABASE_MIGRATE_ON_START`,
+default `true`). `pnpm --filter @residencia/api db:migrate` applies them
+without starting the server.
+
+Every variable the API reads is listed with its default in
+[`apps/api/.env.example`](apps/api/.env.example). Configuration is checked at
+startup and the API refuses to start with every problem listed: a missing
+`SESSION_SECRET`, an unknown `STORAGE_TYPE`, an attachment type it cannot
+recognise.
+
+| Command (from the root) | What it does |
+| --- | --- |
+| `pnpm dev` | Watch mode for the contracts and the API. |
+| `pnpm build` | Builds every package to `dist/` with tsdown; the API becomes a bundle. Run it with `pnpm --filter @residencia/api start`, and apply migrations without starting it with `node dist/migrate.js`. |
+| `pnpm test` | Unit and integration tests; see [Tests](#tests). |
+| `pnpm typecheck` | `tsc` everywhere; it only checks, and never emits. |
+| `pnpm lint` | ESLint with `typescript-eslint`'s strict type-checked rules. |
+| `pnpm format` / `pnpm format:check` | Prettier. |
+
+## Database and migrations
+
+`apps/api/src/db/schema.ts` is the single source of the schema. Migrations are
+generated from it:
+
+```sh
+pnpm --filter @residencia/api db:generate --name <what-changed>
+pnpm --filter @residencia/api db:check      # schema and migrations agree
+```
+
+Rules that must hold whoever writes a row are `CHECK` constraints declared next
+to their columns, and `drizzle-kit` generates and diffs them like any other
+change. Allowed-value lists (`ticket.status`, `role.scope`, …) are built from
+the enums in `@residencia/contracts`, so adding a value there produces the
+migration that widens the constraint.
+
+The first migration is a baseline equal to the schema the Java build's Flyway
+V1–V7 produced, without V1's unused `company` table. The second seeds the three
+staff roles. A database created by Flyway cannot be carried over in place;
+local databases start fresh as `residencia` and `residencia_test`.
+
+Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
+which can declare `CHECK` constraints but rejected every hand-written one as a
+failed migration. See [TODO.md](TODO.md).
 
 ## Authentication API
 
-Auth uses Spring Security with server-side sessions stored in Redis via
-[Spring Session](https://docs.spring.io/spring-boot/reference/web/spring-session.html).
-There are no bearer tokens or HTTP Basic login. All request bodies below are JSON.
+Server-side sessions in Redis, carried by the `SESSION` cookie. There are no
+bearer tokens. All request bodies below are JSON.
 
 There are three ways in, and none of them can produce staff access:
 
@@ -54,23 +115,26 @@ There are three ways in, and none of them can produce staff access:
 | `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
-| `POST /api/auth/logout` | Requires CSRF; invalidates the Redis session, clears the cookie, and returns `204`. |
-| `GET /oauth2/authorization/govbr` | Staff login, and only installed once a Gov.br client is configured. Without a registration the endpoint does not exist and staff cannot sign in at all. |
+| `POST /api/auth/logout` | Requires CSRF; ends the Redis session, clears the cookie, and returns `204`. |
+| `GET /oauth2/authorization/govbr` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff cannot sign in at all. |
+| `GET /health` | Public. `{"status":"UP"}` when PostgreSQL and Redis answer, `503` otherwise. Replaces Spring's `/actuator/health`. |
 
-Registration trims names/emails and normalizes emails to lowercase. Passwords
-must be 12–128 characters and are stored as salted PBKDF2 hashes. No password or
-hash is returned in responses or retained in the authenticated Redis principal.
-Email uniqueness is enforced by PostgreSQL, including concurrent registrations.
+Registration trims names and emails and lowercases emails. Passwords must be
+12–128 characters and are stored as salted PBKDF2-HMAC-SHA256 hashes (310,000
+iterations, recorded in each hash so the cost can be raised later). An unknown
+email costs the same work as a wrong password. No password or hash is returned
+in responses or kept in the Redis session. Email uniqueness is enforced by
+PostgreSQL, including concurrent registrations.
 
 ### Anonymous consumers and the access key
 
 An anonymous consumer is a real, persisted account whose every identity column
 is null; it holds only an access key. The key is presented as
 `selector.verifier`. The selector is stored in the clear and indexed, and only
-the verifier — 256 bits from a `SecureRandom` — is hashed, with a single
-SHA-256 rather than a slow KDF: a stored credential must be both hashed and
-findable, and there is no offline guessing attack against a random 256-bit
-secret for PBKDF2 to defend against.
+the verifier — 256 random bits — is hashed, with a single SHA-256 rather than a
+slow KDF: a stored credential must be both hashed and findable, and there is no
+offline guessing attack against a random 256-bit secret for PBKDF2 to defend
+against.
 
 Only that hash is persisted, so **a lost key cannot be recovered or reissued**,
 and no contact detail exists to reset it through. Say so wherever the key is
@@ -87,12 +151,19 @@ on the verified CPF claim — never on email, which is self-asserted and mutable
 The Gov.br subject is bound to the row on first login, and authorities always
 come from the employee's role, never from the provider.
 
+The flow is OpenID Connect authorization code with PKCE, state and nonce. Set
+`GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET` and `GOVBR_REDIRECT_URI` (use
+`https://sso.staging.acesso.gov.br` as `GOVBR_ISSUER` while testing). The
+callback is `GET /login/oauth2/code/govbr`, Spring Security's default, so a
+client already registered with Gov.br keeps its redirect URI. A successful
+login redirects to `GOVBR_POST_LOGIN_REDIRECT`; a refused one answers `401`
+with an `ApiError`.
+
 Because staff rows must pre-exist, nothing in the running application can create
 the first administrator. Set `BOOTSTRAP_ADMIN_CPF` (and optionally
 `BOOTSTRAP_ADMIN_NAME`) to provision one at startup; it only ever creates, and
-never raises an existing employee's role. Gov.br login is wired and unit-tested
-through a mocked OIDC user, but has never run against the real provider, and the
-confiability level (selo) is not checked.
+never raises an existing employee's role. Gov.br login has never run against
+the real provider, and the confiability level (selo) is not checked.
 
 ### Roles and permissions
 
@@ -136,75 +207,67 @@ depends on bit positions. Those positions are a database contract: they are
 never renumbered or reused, and gaps are intentional.
 
 Authorization is written against permissions, not cargos, because an
-installation-defined role has no compile-time name: `/api/admin/**` requires
-`PERM_INSTALLATION_CONFIGURE`, not a role name. Other routes require
-authentication unless explicitly allowlisted. `scope` bounds which records a
-permission reaches — `STAFF_MANAGE` at `SECTOR` manages staff in the actor's own
-sector, the same permission at `INSTALLATION` manages anyone — but no service
-enforces it yet. Role CRUD and administrative endpoints are not implemented, and
-neither is the guard that must stop an edit leaving the installation with no
-enabled `INSTALLATION_CONFIGURE` holder.
+installation-defined role has no compile-time name: everything under
+`/api/admin/` requires `INSTALLATION_CONFIGURE`, whatever the route declares.
+Other routes require authentication unless explicitly marked public, and so do
+paths no route matches, so a visitor cannot probe which exist. `scope` bounds
+which records a permission reaches — `STAFF_MANAGE` at `SECTOR` manages staff in
+the actor's own sector, the same permission at `INSTALLATION` manages anyone —
+but only ticket reads enforce it so far. Role CRUD and administrative endpoints
+are not implemented, and neither is the guard that must stop an edit leaving the
+installation with no enabled `INSTALLATION_CONFIGURE` holder.
 
 Validation failures return `400`, invalid credentials (including disabled
-accounts) `401`, access/CSRF failures `403`, and duplicate registration `409`.
-Errors have `message` and `fieldErrors` fields. Auth errors do not redirect to
-a login page.
+accounts) `401`, access and CSRF failures `403`, missing or unreadable records
+`404`, and duplicate registration and state conflicts `409`. Every error is an
+`ApiError`: `{"message": "…", "fieldErrors": {"field": "first problem"}}`. Auth
+errors never redirect.
 
 ### Browser sequence
 
-1. Fetch `/api/auth/session` to decide whether to show the anonymous or signed-in UI.
+1. Fetch `/api/auth/session` to decide whether to show the visitor or signed-in UI.
 2. Fetch `/api/auth/csrf`, retain the returned token, and keep the `SESSION` cookie.
 3. Send the token in the returned header (`X-CSRF-TOKEN`) for every POST/PUT/PATCH/DELETE,
-   including registration, login, logout, and future anonymous writes. CSRF stays
-   enabled for anonymous writes too.
+   including registration, login, logout, and anonymous writes.
 4. After a successful login — by password, access key or anonymous registration —
-   fetch `/api/auth/csrf` again: the old token is invalidated.
+   fetch `/api/auth/csrf` again: the old token is invalidated with the old session.
 5. After logout, discard user state and fetch a fresh CSRF token before another write.
 
-For example, after obtaining a CSRF token:
+Browser requests must send cookies (`credentials: "include"` when needed). The
+setup assumes a same-origin frontend or development proxy; cross-origin
+deployments need an explicit CORS and cookie policy. A route that takes no body
+also accepts an empty one sent with `Content-Type: application/json`.
 
-```json
-{
-  "name": "Example Consumer",
-  "email": "consumer@example.com",
-  "password": "a-long-example-password"
-}
-```
-
-Send this body to `/api/auth/register`; then send just `email` and `password`
-to `/api/auth/login`. Browser requests must retain cookies (`credentials: "include"`
-when needed). The initial setup assumes a same-origin frontend or development
-proxy; cross-origin deployments need an explicit origin/CORS and cookie policy.
-See Spring Security's [CSRF guidance](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html).
-
-Cookies are HttpOnly, SameSite=Lax, and Secure by default. Use HTTPS for deployed
-instances; `SESSION_COOKIE_SECURE=false` is only for local HTTP. Sessions expire
-after 30 minutes of inactivity (`spring.session.timeout`). On Boot 4.1, Redis
-session configuration uses `spring.session.data.redis.*`; the namespace is
-`residencia:session`. Future WebSocket signaling should use separate keys/channels.
-Each installation needs its own database and isolated Redis storage/namespace.
+Cookies are HttpOnly, SameSite=Lax, and Secure by default. Deployed instances
+must be served over HTTPS; behind a TLS-terminating proxy set
+`TRUST_PROXY=true`, or the session plugin sees plain HTTP and never issues the
+Secure cookie. Sessions expire after 30 minutes of inactivity
+(`SESSION_TIMEOUT_SECONDS`): every request pushes the Redis key's expiry out
+again. Keys live under `residencia:session:sessions:<id>`
+(`SESSION_NAMESPACE`); future WebSocket signaling should use separate keys and
+channels. Each installation needs its own database and Redis namespace.
 
 An unauthenticated visitor has no account at all and is never assigned a shared
-guest identity; holding a session/CSRF cookie grants no access to private data.
-That is distinct from an *anonymous consumer*, who does have a persisted account.
-Anonymous Call creation and tracking-code authorization are future work; no
-general Call routes have been made public.
+guest identity; holding a session or CSRF cookie grants no access to private
+data. That is distinct from an *anonymous consumer*, who does have a persisted
+account. Anonymous chamado creation and tracking-code authorization are future
+work.
 
-This slice does not include password recovery/verification, rate limiting, or
-live session revocation following account/role changes.
-Existing sessions retain the login identity/permission snapshot until logout or
-expiry, so editing a role does not affect anyone already logged in;
-account-management work must include revocation.
+Sessions hold a snapshot of the account taken at login, checked against a
+schema whenever it is read back: a session whose shape no longer matches (after
+a deploy that changes it) counts as signed out rather than being trusted, so no
+Redis flush is needed. Editing a role does not reach anyone already signed in
+until their session ends; account management must add revocation. Password
+recovery, email verification and rate limiting are not implemented.
 
 ## The chamado
 
 A chamado is a `Ticket`. The user flows name the same object *reclamação* or
 *denúncia* when it is filed and *caso* once it is being worked, and never open
-one from another, so it is one aggregate and `TicketType` carries the
-distinction.
+one from another, so it is one aggregate and its `type` carries the distinction.
 
 An *atendimento* is not a row. The staff member working a chamado is its
-`assigneeId`, so "Meus atendimentos" is a query over assignment, and every
+`assignee_id`, so "Meus atendimentos" is a query over assignment, and every
 routing, reply and status change is appended to `ticket_event` — the andamento
 that "Status/andamento" and "Visualizar andamento" read. Mediation is a phase of
 the same ticket rather than its own aggregate, because on this platform the
@@ -212,16 +275,16 @@ staff member who works a chamado is the mediator; accepting, refusing, agreeing
 and formalising are event kinds, and a refusal stays distinct from a mediation
 that ran and reached no agreement.
 
-Every ticket is filed under a `Category`, which is what lets an arriving chamado
+Every ticket is filed under a `category`, which is what lets an arriving chamado
 be graded and routed: a category names the sector that normally handles its kind
 of problem and how urgently it is normally treated. Both are defaults for staff
 to apply, not rules that fire on their own.
 
-A conversation is a `Conversation` — the diagram's *conversa*, not the Redis
-security session — and a ticket holds at most one per type, `ATTENDANCE` or
-`MEDIATION`, so what was said during mediation stays a set of rows rather than a
-date range. Messages are their own table, because a thread grows without bound
-and Spring Data JDBC loads an aggregate whole.
+A conversation is a `conversation` row — the diagram's *conversa*, not the
+Redis security session — and a ticket holds at most one per type, `ATTENDANCE`
+or `MEDIATION`, so what was said during mediation stays a set of rows rather
+than a date range. Messages are their own table, because a thread grows without
+bound.
 
 Attachments are rows carrying filename, content type, size, SHA-256 and a
 storage key, and the database enforces that each belongs to exactly one owner:
@@ -229,10 +292,10 @@ the ticket, for "Anexar mídia" at intake, or a message, for a file sent in a
 reply. Attachments are the one part with a service and HTTP layer; see
 [Attachments API](#attachments-api).
 
-Otherwise this is the model, its migrations and its repositories. There is no
-service or HTTP layer over tickets, conversations or messages, so nothing
-enforces state transitions or ownership there. `TicketStatus` lists the states
-the flows draw; it is not a validated machine.
+Otherwise this is the schema. There is no service or HTTP layer over tickets,
+conversations or messages, so nothing enforces state transitions or ownership
+there. `TicketStatus` lists the states the flows draw; it is not a validated
+machine.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
@@ -259,7 +322,7 @@ All routes require a session.
 {
   "id": "…", "ticketId": "…", "messageId": null,
   "filename": "fatura.pdf", "contentType": "application/pdf", "sizeBytes": 48213,
-  "sha256": "…", "uploadedByKind": "CONSUMER", "uploadedAt": "2026-09-28T17:00:00Z"
+  "sha256": "…", "uploadedByKind": "CONSUMER", "uploadedAt": "2026-09-28T17:00:00.000Z"
 }
 ```
 
@@ -293,20 +356,19 @@ one. The filename is only a label, and it is cleaned before storage:
 Storage keys are `tickets/{ticketId}/{attachmentId}`, built from identifiers
 only and never exposed.
 
-**Limits** are defaults, set under `residencia.storage`:
+**Limits** are defaults, not agreed rules:
 
-| Setting | Default |
+| Variable | Default |
 | --- | --- |
-| `max-file-size` | 10MB per file |
-| `max-files-per-ticket` | 20 files per chamado |
-| `max-total-size-per-ticket` | 50MB per chamado |
-| `allowed-types` | all four recognised types |
+| `STORAGE_MAX_FILE_SIZE` | `10MB` per file |
+| `STORAGE_MAX_FILES_PER_TICKET` | `20` files per chamado |
+| `STORAGE_MAX_TOTAL_SIZE_PER_TICKET` | `50MB` per chamado |
+| `STORAGE_ALLOWED_TYPES` | all four recognised types |
 
 The per-chamado totals count files filed at intake and files sent in every
-conversation on the chamado. They are checked under a row lock on the chamado,
-so concurrent uploads cannot overshoot them. `spring.servlet.multipart` must
-stay at or above `max-file-size`. Listing a type the application cannot
-recognise stops startup.
+conversation on the chamado. They are checked again under a row lock on the
+chamado, so concurrent uploads cannot overshoot them. Listing a type the
+application cannot recognise stops startup.
 
 **Downloads** carry `Content-Disposition: attachment`,
 `Content-Security-Policy: default-src 'none'; sandbox`,
@@ -318,7 +380,7 @@ that previews images should fetch the bytes and display them from a blob URL.
 
 | Status | When |
 | --- | --- |
-| `400` | Empty file or missing `file` part |
+| `400` | Empty file, missing `file` part, not a multipart request, or a malformed id |
 | `403` | Readable, but not the caller's to attach to |
 | `404` | Missing, or not readable by the caller |
 | `409` | Closed chamado or conversation, or a per-chamado limit reached |
@@ -326,31 +388,27 @@ that previews images should fetch the bytes and display them from a blob URL.
 | `415` | Type not accepted |
 | `500` | Storage failure; the message never names a path |
 
-**Storage.** `residencia.storage.type` (`STORAGE_TYPE`) selects where bytes
-go. An unknown value stops startup.
+**Storage.** `STORAGE_TYPE` selects where bytes go. Any other value than the
+two below stops startup.
 
-- `local` (default) writes under `residencia.storage.local.root`
-  (`STORAGE_LOCAL_ROOT`, default `data/attachments`, git-ignored). Each file is
-  written to a temporary file and moved into place, so it is never visible
-  half-written.
+- `local` (default) writes under `STORAGE_LOCAL_ROOT` (default
+  `data/attachments`, git-ignored). Each file is written to a temporary file
+  and hard-linked into place, so it is never visible half-written and an
+  existing file is never replaced.
 - `s3` stores objects in one private bucket on AWS S3 or any S3-compatible
-  store such as MinIO. Uploads are spooled to a temporary file first, so the SDK
-  can retry them. They are sent with `If-None-Match: *`, so an existing object
-  is never replaced. Startup fails if the bucket is missing or unreachable.
-  Reads always go through the application, which applies the access rules and
+  store such as MinIO. Uploads are buffered before sending, so the SDK can
+  retry them. They are sent with `If-None-Match: *`, so an existing object is
+  never replaced. Startup fails if the bucket is missing or unreachable. Reads
+  always go through the application, which applies the access rules and
   download headers; no presigned URL is handed out.
 
-| `residencia.storage.s3.*` | Meaning |
+| Variable | Meaning |
 | --- | --- |
-| `bucket` | Required. One per installation; it must already exist. |
-| `region` | Default `us-east-1`. |
-| `endpoint` | Blank for AWS; the store's URL for MinIO. |
-| `path-style-access` | `true` for MinIO. |
-| `access-key`, `secret-key` | Both or neither. Leave blank on AWS to use the default credential chain (environment, profile, instance or container role). |
-
-From the environment, drop the dashes: `RESIDENCIA_STORAGE_S3_BUCKET`,
-`RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS`, `RESIDENCIA_STORAGE_S3_ACCESSKEY`.
-Keep keys out of source control.
+| `STORAGE_S3_BUCKET` | Required. One per installation; it must already exist. |
+| `STORAGE_S3_REGION` | Default `us-east-1`. |
+| `STORAGE_S3_ENDPOINT` | Blank for AWS; the store's URL for MinIO. |
+| `STORAGE_S3_PATH_STYLE` | `true` for MinIO. |
+| `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` | Both or neither. Leave blank on AWS to use the default credential chain (environment, profile, instance or container role). |
 
 Bytes are stored before the row is inserted and outside the transaction. If the
 insert fails, the stored object is deleted. A crash in between leaves an
@@ -363,12 +421,13 @@ docker compose --profile s3 up -d minio
 docker compose port minio 9000   # e.g. 0.0.0.0:32770
 docker compose exec minio mc alias set local http://localhost:9000 residencia residencia-secret
 docker compose exec minio mc mb local/residencia-attachments
-SESSION_COOKIE_SECURE=false STORAGE_TYPE=s3 \
-RESIDENCIA_STORAGE_S3_BUCKET=residencia-attachments \
-RESIDENCIA_STORAGE_S3_ENDPOINT=http://localhost:32770 \
-RESIDENCIA_STORAGE_S3_PATHSTYLEACCESS=true \
-RESIDENCIA_STORAGE_S3_ACCESSKEY=residencia \
-RESIDENCIA_STORAGE_S3_SECRETKEY=residencia-secret ./mvnw spring-boot:run
+# then, in apps/api/.env:
+STORAGE_TYPE=s3
+STORAGE_S3_BUCKET=residencia-attachments
+STORAGE_S3_ENDPOINT=http://localhost:32770
+STORAGE_S3_PATH_STYLE=true
+STORAGE_S3_ACCESS_KEY=residencia
+STORAGE_S3_SECRET_KEY=residencia-secret
 ```
 
 MinIO no longer publishes community images to Docker Hub or Quay, so Compose
@@ -377,45 +436,40 @@ the container is removed.
 
 ## Tests
 
-Tests use actual PostgreSQL migrations and Redis sessions. Start the supplied
-services and inspect their dynamically allocated ports:
-
 ```sh
 docker compose up -d postgres redis
-docker compose port postgres 5432
-docker compose port redis 6379
+pnpm compose:env
+pnpm test
 ```
 
-Set the reported ports when running tests, for example:
+Tests live in `apps/api/test`, mirroring `src/`, in two Vitest projects:
 
-```sh
-TEST_DATABASE_URL=jdbc:postgresql://localhost:32769/mydatabase \
-TEST_REDIS_PORT=32768 ./mvnw verify
-```
+- **unit** (`*.test.ts`) needs nothing running, except the S3 adapter's
+  contract test, which runs only when `TEST_S3_ENDPOINT` is set.
+- **integration** (`*.integration.test.ts`) runs against real PostgreSQL and
+  Redis, one file at a time. A global setup creates the test database if it is
+  missing and applies every migration, so the tests see exactly the schema
+  production gets.
 
-The S3 adapter's tests run only when `TEST_S3_ENDPOINT` is set, so the suite
-does not require MinIO. Start it with `docker compose --profile s3 up -d minio`
-and add, for example, `TEST_S3_ENDPOINT=http://localhost:32770`. The test
-bucket (`TEST_S3_BUCKET`, default `residencia-test-attachments`) is created if
-missing. `TEST_S3_ACCESS_KEY` and `TEST_S3_SECRET_KEY` default to the Compose
-credentials. Both storage adapters pass the same contract test, so run the S3
-tests before changing either one.
+`pnpm compose:env` writes `TEST_DATABASE_URL`, `TEST_REDIS_URL` and, when
+MinIO runs, `TEST_S3_ENDPOINT`. Without them the defaults are
+`postgresql://myuser:secret@localhost:5432/residencia_test` and
+`redis://localhost:6379`. The S3 bucket (`TEST_S3_BUCKET`, default
+`residencia-test-attachments`) is created if missing, and `TEST_S3_ACCESS_KEY`
+and `TEST_S3_SECRET_KEY` default to the Compose credentials. Both storage
+adapters pass the same contract test.
 
-Optional overrides: `TEST_DATABASE_USERNAME`, `TEST_DATABASE_PASSWORD`,
-`TEST_REDIS_HOST`. Defaults are `myuser`, `secret`, and `localhost`. Without port
-overrides the test profile uses 5432/6379. The test profile disables Compose
-auto-start and uses schema `residencia_auth_test` and Redis namespace
-`residencia:test:session`. Tests clear accounts in that schema; use development
-services and run one suite at a time per test schema/namespace.
+Integration tests clear every table but `role` in the test database and use the
+Redis namespace `residencia:test:session`, so run one suite at a time per
+database. Requests go through Fastify's `inject` with a cookie-keeping test
+browser, so sessions really round-trip through Redis; nothing mocks a login.
+Staff cannot reach Gov.br in a test, so a test-only route establishes the same
+session the Gov.br callback does.
 
-Coverage includes unauthenticated boundaries, CSRF, registration validation and
+Coverage includes visitor boundaries, CSRF, registration validation and
 uniqueness races, credential failures, disabled-account login, Redis session
-serialization/rotation/expiry/logout, and permission-based admin route
-authorization. It also covers anonymous access-key issuance and reuse, a Gov.br
-login reaching only a provisioned employee, and the pinned `Permission` bit
-positions and seeded role masks.
-
-The serialized principal changed with the account split, and the ticket
-permissions were renamed from `CALL_*` to `TICKET_*` with their bit positions
-unchanged, so deploying this requires flushing the `residencia:session`
-namespace.
+rotation, expiry, logout and stale shapes, permission-based admin routes,
+access-key issuance and reuse, a Gov.br login reaching only a provisioned
+employee, the pinned `Permission` bits and the seeded role rows, every schema
+constraint the chamado relies on, and the attachment contract including
+concurrent uploads against the per-chamado limit.

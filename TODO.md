@@ -23,12 +23,24 @@ WebSocket signaling later, using separate keys/channels.
 
 - [x] Honor intentional Company removal, remove obsolete CRUD references, and
   remove `companyId` from sector DTOs. Preserve migration history.
-- [x] Compile with the Maven wrapper targeting Java 21 and run context/auth tests
-  against PostgreSQL and Redis (verified on the available JDK 26 runtime).
-- [ ] Run the suite on JDK 21 as well; this environment currently provides JDK 26.
-- [x] Establish database-backed test configuration and verify Flyway migrations
-  against PostgreSQL, using an isolated test schema and Redis namespace.
-- [ ] Document a verified local startup procedure and required configuration.
+- [x] Port the backend from Java/Spring Boot to Node and TypeScript: a pnpm and
+  Turborepo monorepo with the API in `apps/api` (Fastify, Zod, Drizzle) and the
+  request/response schemas shared from `packages/contracts`. Every HTTP contract,
+  status code and stored rule carried over, and the Java tests were ported.
+- [x] Choose the persistence layer. Prisma 8 was trialled first: its release
+  candidate rejected every hand-written CHECK constraint as a failed migration,
+  because it compares the expression text with PostgreSQL's rewritten form, and
+  its packages needed a version override to build. Drizzle round-trips them.
+- [x] Replace Flyway V1–V7 with one Drizzle baseline matching the V7 schema, minus
+  the unused `company` table, plus a migration seeding the three staff roles.
+- [ ] Remove the Java tree (`src/`, `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/`). It
+  stays only as reference until someone deletes it.
+- [x] Establish database-backed tests against real PostgreSQL and Redis, using
+  an isolated test database (`residencia_test`) and Redis namespace.
+- [x] Document a verified local startup procedure and required configuration
+  (README and `apps/api/.env.example`).
+- [ ] Add CI running lint, typecheck, `drizzle-kit check` and the test suite
+  against PostgreSQL and Redis services.
 
 ## 2. Settle contracts and domain decisions
 
@@ -50,7 +62,7 @@ WebSocket signaling later, using separate keys/channels.
   `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
   `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
   into `MEDIATOR`. Consumers reference no role: their capabilities are
-  `Consumer.PERMISSIONS`, fixed in code, so no administrator edit can widen
+  `CONSUMER_PERMISSIONS`, fixed in code, so no administrator edit can widen
   them. Public signup creates only a consumer.
 - [ ] Add a role CRUD surface so administrators can define custom cargos,
   with guards: seeded roles are not deletable, and no edit may leave the
@@ -58,7 +70,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Enforce `AccessScope` in services, so a Gerente's staff and call
   permissions reach only their own sector.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
-  and the relationship between `Employee` and `Collaborator`. There is no company
+  and whether anything of the Java scaffolding's `Collaborator` (id, CPF, name;
+  not ported) is needed beyond `Employee`. There is no company
   membership or separate company role in this single-company deployment.
 - [ ] Define allowed transitions between `TicketStatus` values, including
   assignment, negotiation, mediation referral, resolution, survey and closure.
@@ -75,7 +88,7 @@ WebSocket signaling later, using separate keys/channels.
   CSRF protection, session rotation, logout, and current-user/session endpoints.
 - [x] Split accounts into `Consumer` and `Employee` aggregates: consumers sign
   in with a password or an access key, employees only through Gov.br and hold
-  no password column at all. V4 drops `app_user`.
+  no password column at all.
 - [x] Implement anonymous consumer accounts. `POST /api/auth/anonymous` mints a
   consumer whose identity columns are all null, returns an `AccessKey` once and
   signs them in; `POST /api/auth/key` signs them back in. The key is stored as
@@ -83,13 +96,15 @@ WebSocket signaling later, using separate keys/channels.
   recovered or reissued.
 - [x] Specify what “gov” means: staff sign in through Gov.br OIDC, which
   authenticates but authorizes nothing, since any citizen can hold an account
-  there. `GovBrOidcUserService` fails the login unless an `employee` row already
+  there. `EmployeeAccess.resolveGovLogin` fails the login unless an `employee` row already
   exists, matched on the verified CPF claim and never on the self-asserted
   email; the subject binds to the row on first login, and authorities always
   come from the employee's role.
 - [ ] Run Gov.br login against the real provider and decide whether to require a
   confiability level (selo). It has only been exercised through a mocked OIDC
-  user, and no client is configured, so staff cannot sign in at all yet.
+  user (Java) and a stand-in session route (Node), and no client is configured,
+  so staff cannot sign in at all yet. The Node callback answers a refused login
+  with a 401 JSON error rather than redirecting; confirm what the frontend wants.
 - [ ] Implement password recovery and email verification for identified
   consumers. Employees need neither, holding no password.
 - [ ] Specify anonymous tracking-code access and reply authorization, and whether
@@ -116,26 +131,24 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Provision privileged accounts without public role escalation or default
   credentials. Because staff rows must pre-exist a Gov.br login, nothing in the
   running application can create the first administrator:
-  `residencia.bootstrap.admin-cpf` provisions one at startup. It only ever
+  `BOOTSTRAP_ADMIN_CPF` provisions one at startup. It only ever
   creates, and never raises an existing employee's role.
 - [ ] Implement login and registration abuse controls (throttling, lockout).
 - [ ] Support administrator user creation, role/permission assignment, details,
   permission edits, and deactivation; revoke existing sessions when accounts
   are disabled or permissions change (current sessions retain the login snapshot).
-- [x] Add sector persistence: `sector` exists in V5 and `employee.sector_id`
-  finally references it.
+- [x] Add sector persistence: `sector` exists and `employee.sector_id`
+  references it.
 - [ ] Add the sector service and HTTP contracts needed for routing, and define
   hierarchy within this installation. The scaffolding's undefined `Integer
   hierarchy` was dropped rather than carried: escalation order, reporting tree
   and filial membership are different answers and the column stated none of them.
 - [x] Add account persistence with normalized unique email, password hash,
-  enabled status, timestamps, and optimistic locking. V2 created `app_user`,
-  V3 added `role` and seeded the cargos, and V4 replaced `app_user` with
-  `consumer` and `employee`. V4 refuses to run where staff rows exist, because
-  `app_user` never stored the CPF they are now matched on.
-- [x] Add migrations for sectors and the ticket relationships: V5 creates
-  `sector` and `category`, V6 `ticket` and `ticket_event`, V7 `conversation`,
-  `message` and `attachment`.
+  enabled status, timestamps, and optimistic locking (`version`, matched and
+  incremented on update).
+- [x] Add migrations for sectors and the ticket relationships: `sector`,
+  `category`, `ticket`, `ticket_event`, `conversation`, `message` and
+  `attachment`, all in the Drizzle baseline.
 
 ## 4. Consumer complaint submission and tracking
 
@@ -155,9 +168,9 @@ WebSocket signaling later, using separate keys/channels.
   `LocalFileStorage`, upload/list/download contracts for ticket and message
   files, type recognition from content, filename sanitising, per-file and
   per-chamado limits under a ticket row lock, and read access through
-  `TicketAccessPolicy` (owner, assignee, or `TICKET_VIEW_ALL` within scope).
+  `canReadTicket` (owner, assignee, or `TICKET_VIEW_ALL` within scope).
 - [x] Add the S3/MinIO `StoragePort` adapter: `S3FileStorage` behind
-  `residencia.storage.type: s3`, MinIO in Compose under the `s3` profile, and a
+  `STORAGE_TYPE=s3`, MinIO in Compose under the `s3` profile, and a
   contract test both adapters pass (the S3 run needs `TEST_S3_ENDPOINT`).
 - [ ] Run the S3 adapter against AWS itself, and decide on bucket encryption,
   versioning or object lock, and retention; only MinIO has been exercised.
@@ -247,8 +260,9 @@ WebSocket signaling later, using separate keys/channels.
   receive moderated suggestion, reject/revise or accept and continue to category.
 - [ ] Implement the agreed consent/opt-out behavior and keep manual complaint
   submission available when assistance is declined or the provider fails.
-- [ ] Configure Google GenAI externally when this feature is enabled; the current
-  configuration deliberately disables chat. Define which data may be sent.
+- [ ] Choose and configure a model provider when this feature is enabled. The
+  Java build declared Google GenAI with chat disabled; the Node port carries no
+  AI dependency at all. Define which data may be sent.
 - [ ] Test acceptance, rejection, moderation, opt-out, and provider failure without
   requiring live model calls in the normal test suite.
 
@@ -275,4 +289,4 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Test unauthorized access across users, sectors, tracking codes, messages,
   attachments, and mediation cases; test invalid state transitions and inputs.
 - [ ] Verify migrations and persistence round trips for completed features, then
-  run `./mvnw verify` and document the API contracts and remaining limitations.
+  run `pnpm test` and document the API contracts and remaining limitations.
