@@ -26,6 +26,3 @@ data/
 .apt_generated
 .springBeans
 .sts4-cache
-
-# Maven output left in checkouts from before the TypeScript port.
-target/
