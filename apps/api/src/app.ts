@@ -12,7 +12,7 @@ import { registerErrorHandling } from './adapters/http/errors';
 import { govBrRoutes } from './adapters/http/govbr-routes';
 import { healthRoutes } from './adapters/http/health-routes';
 import type { GovBrClient } from './adapters/security/govbr';
-import { Pbkdf2PasswordHasher } from './adapters/security/pbkdf2-password-hasher';
+import { Argon2PasswordHasher } from './adapters/security/argon2-password-hasher';
 import { RedisSessionStore, type SessionRedis } from './adapters/security/redis-session-store';
 import { SESSION_COOKIE } from './adapters/security/session';
 import type { Config } from './config';
@@ -91,7 +91,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     reply.header('X-XSS-Protection', '0');
   });
 
-  const passwords = deps.passwords ?? new Pbkdf2PasswordHasher();
+  const passwords = deps.passwords ?? new Argon2PasswordHasher();
   const employees = new EmployeeAccess(db);
   await app.register(healthRoutes, { db, pingRedis: () => redis.ping() });
   await app.register(authRoutes, { accounts: new ConsumerAccounts(db, passwords) });

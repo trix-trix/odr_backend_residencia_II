@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { Pbkdf2PasswordHasher } from '../src/adapters/security/pbkdf2-password-hasher';
+import { Argon2PasswordHasher } from '../src/adapters/security/argon2-password-hasher';
 import { AccountConflictError } from '../src/core/errors';
 import { ConsumerAccounts } from '../src/core/services/consumer-accounts';
 import { EmployeeAccess } from '../src/core/services/employee-access';
@@ -40,7 +40,7 @@ describe('authentication', () => {
 
   beforeAll(async () => {
     harness = await startHarness();
-    accounts = new ConsumerAccounts(harness.db, new Pbkdf2PasswordHasher());
+    accounts = new ConsumerAccounts(harness.db, new Argon2PasswordHasher());
   });
 
   beforeEach(async () => {
@@ -139,7 +139,8 @@ describe('authentication', () => {
       .from(consumer)
       .where(eq(consumer.email, 'consumer@example.com'));
     expect(persisted!.passwordHash).not.toBe(PASSWORD);
-    expect(await new Pbkdf2PasswordHasher().verify(PASSWORD, persisted!.passwordHash)).toBe(true);
+    expect(persisted!.passwordHash).toMatch(/^\$argon2id\$/);
+    expect(await new Argon2PasswordHasher().verify(PASSWORD, persisted!.passwordHash)).toBe(true);
     expect(persisted!.version).toBe(0);
 
     // Registering does not sign in.

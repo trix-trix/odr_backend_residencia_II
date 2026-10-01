@@ -18,7 +18,7 @@ function sha256(value: string): string {
  *
  * The verifier carries 256 random bits, so there is no offline guessing attack
  * for a slow KDF to defend against. A single SHA-256 is the right cost here;
- * PBKDF2 exists for low-entropy passwords a person chose.
+ * Argon2 exists for low-entropy passwords a person chose.
  *
  * There is no recovery: a consumer who loses this key loses access to their
  * chamados, because no contact detail is attached to reset it.

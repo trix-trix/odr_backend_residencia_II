@@ -125,7 +125,7 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
   contract in `test/adapters/storage/storage-contract.ts`.
 - `src/adapters/security`: the session principal (`AccountPrincipal`, a Zod
   schema validated on every read), the Redis session store, CSRF and session
-  helpers, PBKDF2 hashing and the Gov.br OIDC client.
+  helpers, Argon2id password hashing and the Gov.br OIDC client.
 - `src/adapters/http`: routes as Fastify plugins, the access hook
   (`access.ts`), upload spooling and centralized error mapping (`errors.ts`).
 - `packages/contracts/src`: request and response schemas and the enums. A
@@ -176,7 +176,7 @@ Chamado submission and tracking are not implemented yet.
 There are three ways in, and none of them can produce staff access:
 
 - **Identified consumer** — POST `/api/auth/register` then `/api/auth/login`
-  with email and password (PBKDF2). Public registration creates only consumers.
+  with email and password (Argon2id). Public registration creates only consumers.
 - **Anonymous consumer** — POST `/api/auth/anonymous` mints a consumer with no
   identity, returns an `AccessKey` **once**, and signs them in. POST
   `/api/auth/key` signs them back in later.
@@ -186,8 +186,8 @@ There are three ways in, and none of them can produce staff access:
 The access key is split into a selector and a verifier because a stored value
 must be both hashed and findable: a per-row salted hash cannot be looked up
 without scanning the table. `consumer.key_selector` is the indexed clear half
-and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for PBKDF2
-there — the verifier is 256 bits from a `SecureRandom`, so there is no offline
+and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for Argon2
+there — the verifier is 256 bits from `crypto.randomBytes`, so there is no offline
 guessing attack for a slow KDF to defend against, and the lookup must stay
 cheap. Only the hash is persisted, so a lost key cannot be recovered or
 reissued; say so wherever one is shown. A malformed key, an unknown selector
@@ -250,7 +250,8 @@ anonymous writes too. Session cookies are HttpOnly, SameSite=Lax, Secure by
 default, with a 30-minute inactivity timeout; behind a TLS-terminating proxy
 `TRUST_PROXY=true` is required or the Secure cookie is never issued. Set
 `SESSION_COOKIE_SECURE=false` only for local HTTP development. Passwords are
-PBKDF2-HMAC-SHA256 hashes; return contract responses, never rows or principals.
+Argon2id hashes in PHC format through Node's built-in `crypto.argon2`, so Node
+24.7 or later is required; return contract responses, never rows or principals.
 
 ## Local setup and commands
 

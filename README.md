@@ -119,8 +119,10 @@ There are three ways in, and none of them can produce staff access:
 | `GET /health` | Public. `{"status":"UP"}` when PostgreSQL and Redis answer, `503` otherwise. Replaces Spring's `/actuator/health`. |
 
 Registration trims names and emails and lowercases emails. Passwords must be
-12–128 characters and are stored as salted PBKDF2-HMAC-SHA256 hashes (310,000
-iterations, recorded in each hash so the cost can be raised later). An unknown
+12–128 characters and are stored as Argon2id hashes in the standard PHC
+format (`$argon2id$v=19$m=19456,t=2,p=1$…`: OWASP's minimum cost, recorded in
+each hash so it can be raised later), using Node's built-in `crypto.argon2`
+with no native dependency. An unknown
 email costs the same work as a wrong password. No password or hash is returned
 in responses or kept in the Redis session. Email uniqueness is enforced by
 PostgreSQL, including concurrent registrations.
@@ -132,7 +134,7 @@ is null; it holds only an access key. The key is presented as
 `selector.verifier`. The selector is stored in the clear and indexed, and only
 the verifier — 256 random bits — is hashed, with a single SHA-256 rather than a
 slow KDF: a stored credential must be both hashed and findable, and there is no
-offline guessing attack against a random 256-bit secret for PBKDF2 to defend
+offline guessing attack against a random 256-bit secret for Argon2 to defend
 against.
 
 Only that hash is persisted, so **a lost key cannot be recovered or reissued**,

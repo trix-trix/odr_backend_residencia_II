@@ -99,7 +99,7 @@ describe('AccessKey', () => {
     const identified = {
       ...blank,
       email: 'consumer@example.com',
-      passwordHash: 'pbkdf2-sha256$1$a$b',
+      passwordHash: '$argon2id$v=19$m=64,t=2,p=1$c29tZXNhbHQ$aGFzaA',
     };
     expect(isAnonymous(identified)).toBe(false);
     expect(hasPasswordCredential(identified)).toBe(true);
