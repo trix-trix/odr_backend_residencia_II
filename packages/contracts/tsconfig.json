@@ -1,0 +1,4 @@
+{
+  "extends": "@residencia/tsconfig/library.json",
+  "include": ["src", "tsdown.config.ts"]
+}
