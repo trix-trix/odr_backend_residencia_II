@@ -33,8 +33,8 @@ WebSocket signaling later, using separate keys/channels.
   its packages needed a version override to build. Drizzle round-trips them.
 - [x] Replace Flyway V1–V7 with one Drizzle baseline matching the V7 schema, minus
   the unused `company` table, plus a migration seeding the three staff roles.
-- [ ] Remove the Java tree (`src/`, `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/`). It
-  stays only as reference until someone deletes it.
+- [x] Remove the Java tree (`src/`, `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/`); it
+  remains in git history before the port.
 - [x] Establish database-backed tests against real PostgreSQL and Redis, using
   an isolated test database (`residencia_test`) and Redis namespace.
 - [x] Document a verified local startup procedure and required configuration

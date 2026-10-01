@@ -26,9 +26,8 @@ The API validates requests and serializes responses with the schemas in
 server enforces. Response schemas also strip any field they do not declare, so
 a column such as `password_hash` cannot leak by being added to a row.
 
-The Java/Spring Boot implementation this replaced is still in `src/`,
-`pom.xml` and the Maven wrapper as reference until it is removed. Nothing
-builds or runs it.
+This replaced a Java/Spring Boot implementation, removed after the port; it
+remains in the git history before the TypeScript port commits.
 
 ## Run locally
 

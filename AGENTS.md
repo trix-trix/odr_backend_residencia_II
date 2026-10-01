@@ -12,10 +12,9 @@ reserved for the frontend another team owns. Read each `package.json` for
 authoritative versions. TypeScript is pinned to 6.0 because `typescript-eslint`
 does not support 7 yet.
 
-The project was ported from Java/Spring Boot. That tree (`src/`, `pom.xml`,
-`mvnw`, `.mvn/`) is still checked in as reference until someone removes it; do
-not build on it, edit it, or port further from it without checking the Node
-code first, which is authoritative. Dependency presence does not mean a feature
+The project was ported from Java/Spring Boot, and that tree has been removed;
+it survives only in git history before the port. The Node code is
+authoritative. Dependency presence does not mean a feature
 is implemented: the HTTP surface is authentication and attachments, and the
 rest of the chamado model is schema only.
 
@@ -315,7 +314,7 @@ tree when this guide was last revised, not permanent architectural requirements.
 
 - The Node port is complete for what the Java build implemented: auth, Gov.br
   login, roles, the chamado schema and attachments, with every Java test ported.
-  The Java tree is still checked in and should be deleted.
+  The Java tree has been removed.
 - Migrations restarted with the port: `0000_baseline` equals the Java build's
   Flyway V7 schema without the unused `company` table, and `0001_seed_roles`
   seeds the three staff roles. A Flyway-created database cannot be migrated in

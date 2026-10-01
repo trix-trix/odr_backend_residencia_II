@@ -27,7 +27,5 @@ data/
 .springBeans
 .sts4-cache
 
-# The Java build, until that tree is removed.
+# Maven output left in checkouts from before the TypeScript port.
 target/
-HELP.md
-.mvn/wrapper/maven-wrapper.jar
