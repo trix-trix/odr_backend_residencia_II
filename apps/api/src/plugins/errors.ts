@@ -4,6 +4,7 @@ import fp from 'fastify-plugin';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
 import { databaseErrorLog } from '../db';
+import { storageErrorLog } from '../storage/failure';
 
 export const apiError = (message: string, fieldErrors: Record<string, string> = {}): ApiError => ({
   message,
@@ -33,8 +34,12 @@ export default fp(
       if (status >= 400 && status < 500) {
         return reply.code(status).send(apiError(error.message));
       }
-      // A failed query's error carries its bound parameters, so it is logged as identifiers only.
-      request.log.error({ err: databaseErrorLog(error) ?? error }, 'Unhandled error');
+      // A failed query's error carries its bound parameters and a storage error its key or path,
+      // so each is logged as identifiers or class names only.
+      request.log.error(
+        { err: databaseErrorLog(error) ?? storageErrorLog(error) ?? error },
+        'Unhandled error',
+      );
       return reply.code(500).send(apiError('Internal server error'));
     });
 

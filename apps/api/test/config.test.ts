@@ -24,6 +24,28 @@ describe('loadConfig', () => {
     expect(config).not.toHaveProperty('bootstrapAdmin');
   });
 
+  it('derives the redis queue, topic and cache settings from one namespace', () => {
+    expect(loadConfig(required).redis).toStrictEqual({
+      cache: {
+        prefix: 'residencia:cache:',
+        defaultTtlSeconds: 1800,
+        ttlSeconds: { roles: 7200, sectors: 3600, 'installation-config': 3600 },
+      },
+      queue: { prefix: 'residencia:queue:', dlqSuffix: ':dlq', maxAttempts: 3 },
+      topic: { prefix: 'residencia:topic:' },
+    });
+
+    const custom = loadConfig({
+      ...required,
+      REDIS_NAMESPACE: 'x:y',
+      REDIS_QUEUE_MAX_ATTEMPTS: '5',
+      REDIS_CACHE_DEFAULT_TTL_SECONDS: '60',
+    }).redis;
+    expect(custom.queue).toMatchObject({ prefix: 'x:y:queue:', maxAttempts: 5 });
+    expect(custom.cache).toMatchObject({ prefix: 'x:y:cache:', defaultTtlSeconds: 60 });
+    expect(custom.topic.prefix).toBe('x:y:topic:');
+  });
+
   it('refuses an unknown store, an S3 store without a bucket, and half a key pair', () => {
     expect(() => loadConfig({ ...required, STORAGE_TYPE: 'ftp' })).toThrow('STORAGE_TYPE');
     expect(() => loadConfig({ ...required, STORAGE_TYPE: 's3' })).toThrow('STORAGE_S3_BUCKET');

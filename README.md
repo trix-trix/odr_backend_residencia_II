@@ -30,6 +30,7 @@ Inside `apps/api/src`, code is grouped by feature rather than by layer:
 | `db/` | The Drizzle schema, client and migration runner. |
 | `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
 | `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `categories`, `notifications`, `attachments`. |
+| `lib/redis/` | Redis queue, topic and cache (infrastructure, no callers yet). |
 | `storage/` | The local and S3-compatible stores behind one small interface. |
 
 The API validates requests and serializes responses with the schemas in
@@ -650,6 +651,19 @@ previews images should fetch the bytes and show them from a blob URL.
 | `415` | Type not accepted, declared or found |
 | `429` | Too many upload requests (see also the auth limits under Authentication) |
 
+### Audit log
+
+Confirming an upload logs `attachment uploaded` (`action: upload`, `result:
+CREATED`), issuing a download URL logs `attachment downloaded` (`result: OK`),
+and a failed start, confirmation or download logs `attachment rejected`
+(`result: REJECTED`, `statusCode`, and `reason`, the error's class name). Each
+line carries `audit: "attachment"`, `companyId`, `actorKind`, and `ticketId`,
+`attachmentId` and `sizeBytes` where known (`ticketId` is null for a file on a
+message). Never logged: filenames, storage keys, account ids, CPFs, exception
+messages or URLs. An error thrown by the store reaches the log as a
+`StorageFailure` naming only error classes. Confirming an already confirmed
+upload logs `uploaded` again.
+
 ### Storage
 
 `STORAGE_TYPE` selects where bytes go; any other value stops startup.
@@ -710,6 +724,24 @@ STORAGE_S3_SECRET_KEY=residencia-secret
 MinIO no longer publishes community images to Docker Hub or Quay, so Compose
 uses Chainguard's build of it. Its data lives in the container and is lost when
 the container is removed.
+
+## Redis queue, topic and cache
+
+`src/lib/redis/` holds three small factories over the node-redis client:
+`createQueue`, `createTopic` and `createCache`. They are infrastructure only:
+nothing enqueues, publishes or caches yet. Key prefixes derive from
+`REDIS_NAMESPACE` (default `residencia`): `<ns>:queue:<name>` (a list, LPUSH in,
+RPOP out, so FIFO), `<ns>:queue:<name>:dlq` (dead letters), `<ns>:topic:<name>`
+(pub/sub, raw JSON, no envelope) and `<ns>:cache:<name>::<key>` (JSON, TTL per
+name: roles 2h, sectors 1h, installation-config 1h, else
+`REDIS_CACHE_DEFAULT_TTL_SECONDS`; null is never cached).
+
+- Delivery is at most once: a message is removed before it is processed, so a
+  crash mid-work loses it. A failing worker is retried at once with no backoff,
+  up to `REDIS_QUEUE_MAX_ATTEMPTS`, then dead-lettered; a payload failing its
+  Zod schema goes straight to the dead-letter list. `requeueFromDlq` is manual.
+- Topics keep nothing: a subscriber sees only what is published while connected.
+  Subscribing and blocking pops each use a duplicate connection, closed by `close()`.
 
 ## Tests
 

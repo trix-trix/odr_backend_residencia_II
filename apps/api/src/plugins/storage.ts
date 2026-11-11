@@ -4,6 +4,7 @@ import fp from 'fastify-plugin';
 
 import type { Config } from '../config';
 import { createLocalStorage } from '../storage/local';
+import { guardStorage } from '../storage/failure';
 import { createS3Storage } from '../storage/s3';
 import type { Storage } from '../storage/types';
 
@@ -24,7 +25,7 @@ export async function createStorage(config: Config): Promise<Storage> {
 
 export default fp<{ storage: Storage }>(
   async (app, { storage }) => {
-    app.decorate('storage', storage);
+    app.decorate('storage', guardStorage(storage));
     if (storage.routes) {
       await app.register(storage.routes);
     }

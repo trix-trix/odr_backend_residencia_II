@@ -300,12 +300,13 @@ export async function getAttachment(deps: Deps, account: Account, attachmentId: 
   });
 }
 
-/** A short-lived URL that serves the file as a download, never rendered inline. */
+/** A short-lived URL that serves the file as a download, never rendered inline, and the file. */
 export async function downloadUrl(deps: Deps, account: Account, attachmentId: string) {
   const found = await getAttachment(deps, account, attachmentId);
-  return deps.storage.downloadUrl(
+  const url = await deps.storage.downloadUrl(
     found.storageKey,
     { filename: found.filename, contentType: found.contentType },
     deps.config.attachments.downloadUrlTtlSeconds,
   );
+  return { url, attachment: found };
 }

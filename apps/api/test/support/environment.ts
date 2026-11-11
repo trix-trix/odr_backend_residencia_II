@@ -10,6 +10,9 @@ export const TEST_REDIS_URL = process.env['TEST_REDIS_URL'] ?? 'redis://localhos
 /** Kept apart from development sessions, so tests never sign anyone out. */
 export const TEST_SESSION_NAMESPACE = 'residencia:test:session';
 
+/** Kept apart from development queues, topics and caches. */
+export const TEST_REDIS_NAMESPACE = 'residencia:test';
+
 /** Set only where MinIO runs; the S3 tests are skipped without it. */
 export const TEST_S3_ENDPOINT = process.env['TEST_S3_ENDPOINT'] || undefined;
 export const TEST_S3_BUCKET = process.env['TEST_S3_BUCKET'] || 'residencia-test-attachments';

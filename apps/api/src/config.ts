@@ -36,6 +36,14 @@ const Environment = z.object({
   DATABASE_URL: z.string().min(1),
   DATABASE_MIGRATE_ON_START: z.stringbool().default(true),
   REDIS_URL: z.string().min(1),
+  // Base of the cache, queue and topic key prefixes; tests use their own so they never touch real keys.
+  REDIS_NAMESPACE: z.string().min(1).default('residencia'),
+  REDIS_QUEUE_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
+  REDIS_CACHE_DEFAULT_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30 * 60),
 
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   SESSION_COOKIE_SECURE: z.stringbool().default(true),
@@ -109,6 +117,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     databaseUrl: e.DATABASE_URL,
     migrateOnStart: e.DATABASE_MIGRATE_ON_START,
     redisUrl: e.REDIS_URL,
+    redis: {
+      cache: {
+        prefix: `${e.REDIS_NAMESPACE}:cache:`,
+        defaultTtlSeconds: e.REDIS_CACHE_DEFAULT_TTL_SECONDS,
+        ttlSeconds: { roles: 2 * 3600, sectors: 3600, 'installation-config': 3600 } as Record<
+          string,
+          number
+        >,
+      },
+      queue: {
+        prefix: `${e.REDIS_NAMESPACE}:queue:`,
+        dlqSuffix: ':dlq',
+        maxAttempts: e.REDIS_QUEUE_MAX_ATTEMPTS,
+      },
+      topic: { prefix: `${e.REDIS_NAMESPACE}:topic:` },
+    },
     session: {
       secret: e.SESSION_SECRET,
       cookieSecure: e.SESSION_COOKIE_SECURE,

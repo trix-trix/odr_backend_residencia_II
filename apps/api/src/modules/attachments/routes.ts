@@ -12,6 +12,7 @@ import type { Attachment } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { rateLimit } from '../../plugins/rate-limit';
+import { audited } from './audit';
 import { scheduleMaintenance } from './maintenance';
 import {
   completeUpload,
@@ -71,11 +72,16 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
-      const result = await startTicketUpload(
-        depsOf(request),
-        accountOf(request),
-        request.params.ticketId,
-        request.body,
+      const deps = depsOf(request);
+      const account = accountOf(request);
+      const { ticketId } = request.params;
+      const result = await audited(
+        request,
+        account,
+        deps.companyId,
+        'upload',
+        { ticketId, sizeBytes: request.body.size },
+        () => startTicketUpload(deps, account, ticketId, request.body),
       );
       return reply.code(201).send(started(result));
     },
@@ -92,11 +98,16 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
-      const result = await startMessageUpload(
-        depsOf(request),
-        accountOf(request),
-        request.params.messageId,
-        request.body,
+      const deps = depsOf(request);
+      const account = accountOf(request);
+      const { messageId } = request.params;
+      const result = await audited(
+        request,
+        account,
+        deps.companyId,
+        'upload',
+        { sizeBytes: request.body.size },
+        () => startMessageUpload(deps, account, messageId, request.body),
       );
       return reply.code(201).send(started(result));
     },
@@ -105,10 +116,21 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/api/attachments/:attachmentId/complete',
     { schema: { params: attachmentParams, response: { 200: AttachmentResponse } } },
-    async (request) =>
-      toResponse(
-        await completeUpload(depsOf(request), accountOf(request), request.params.attachmentId),
-      ),
+    async (request) => {
+      const deps = depsOf(request);
+      const account = accountOf(request);
+      const { attachmentId } = request.params;
+      const completed = await audited(
+        request,
+        account,
+        deps.companyId,
+        'upload',
+        { attachmentId },
+        () => completeUpload(deps, account, attachmentId),
+        (file) => ({ ticketId: file.ticketId, attachmentId: file.id, sizeBytes: file.sizeBytes }),
+      );
+      return toResponse(completed);
+    },
   );
 
   app.get(
@@ -151,10 +173,21 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
-      const url = await downloadUrl(
-        depsOf(request),
-        accountOf(request),
-        request.params.attachmentId,
+      const deps = depsOf(request);
+      const account = accountOf(request);
+      const { attachmentId } = request.params;
+      const { url } = await audited(
+        request,
+        account,
+        deps.companyId,
+        'download',
+        { attachmentId },
+        () => downloadUrl(deps, account, attachmentId),
+        ({ attachment: file }) => ({
+          ticketId: file.ticketId,
+          attachmentId: file.id,
+          sizeBytes: file.sizeBytes,
+        }),
       );
       return reply.header('Cache-Control', 'no-store').redirect(url, 302);
     },

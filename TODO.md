@@ -382,6 +382,12 @@ WebSocket signaling later, using separate keys/channels.
 
 ## Integration follow-up
 
+- [x] Redis queue (with dead letters and retries), topic and cache exist as
+  infrastructure in `apps/api/src/lib/redis`, ported from the Java build, with no
+  callers. Delivery is at most once and retries have no backoff (README).
+- [x] Attachment audit logging (uploaded, downloaded, rejected) and storage errors
+  logged as class names only (README, Attachments API).
+
 - [x] Connect frontend company selection to `X-Company` and Gov.br `?company=`; company changes discard frontend caches through a full navigation.
 - [ ] Define platform administration separately from each company administrator and clarify the platform’s LGPD role.
 - [ ] Reconcile the target branch’s proposed separate EMPLOYEE/MEDIATOR cargos with the current confirmed single-cargo model before changing roles or mediation persistence.

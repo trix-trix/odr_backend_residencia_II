@@ -4,7 +4,12 @@ import path from 'node:path';
 
 import { COMPANY_HEADER_NAME, CSRF_HEADER_NAME } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
-import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyServerOptions,
+  InjectOptions,
+  LightMyRequestResponse,
+} from 'fastify';
 import { createClient } from 'redis';
 import { z } from 'zod';
 
@@ -32,7 +37,12 @@ import {
   ticket,
   ticketEvent,
 } from '../../src/db/schema';
-import { TEST_DATABASE_URL, TEST_REDIS_URL, TEST_SESSION_NAMESPACE } from './environment';
+import {
+  TEST_DATABASE_URL,
+  TEST_REDIS_NAMESPACE,
+  TEST_REDIS_URL,
+  TEST_SESSION_NAMESPACE,
+} from './environment';
 import { insertCompany } from './fixtures';
 
 /** The company every harness browser speaks for unless a test says otherwise. */
@@ -74,7 +84,7 @@ export interface Harness {
  */
 export async function startHarness(
   env: Record<string, string> = {},
-  extras: { govBr?: GovBrClient } = {},
+  extras: { govBr?: GovBrClient; logger?: FastifyServerOptions['logger'] } = {},
 ): Promise<Harness> {
   const storageRoot = mkdtempSync(path.join(tmpdir(), 'residencia-test-attachments-'));
   const config = loadConfig({
@@ -83,6 +93,7 @@ export async function startHarness(
     SESSION_SECRET: 'a test secret that is long enough to sign cookies',
     SESSION_COOKIE_SECURE: 'false',
     SESSION_NAMESPACE: TEST_SESSION_NAMESPACE,
+    REDIS_NAMESPACE: TEST_REDIS_NAMESPACE,
     STORAGE_LOCAL_ROOT: storageRoot,
     ATTACHMENT_MAX_FILE_SIZE: '64KB',
     ATTACHMENT_MAX_FILES_PER_TICKET: '3',
@@ -108,7 +119,7 @@ export async function startHarness(
     redis,
     storage,
     govBr: extras.govBr ?? null,
-    logger: false,
+    logger: extras.logger ?? false,
   });
   app.get('/api/admin/probe', () => ({ allowed: true }));
   app.get(

@@ -154,8 +154,9 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
   it for ticket reads rather than writing a second rule. Lists use its SQL form,
   `readableTicketsCondition`, kept in step with it by a test.
 - `storage/`: the `Storage` interface and its local and S3-compatible
-  implementations. Both must pass `test/storage/storage-contract.ts`.
-- `lib/`: small generic helpers.
+  implementations; `app.storage` is wrapped by `guardStorage` so its errors log as class names. Both must pass `test/storage/storage-contract.ts`.
+- `lib/`: small generic helpers; `lib/redis/` holds the queue, topic and cache
+  factories (infrastructure, no callers yet; prefixes from `REDIS_NAMESPACE`).
 - `packages/contracts/src`: request and response schemas and the enums. Every
   response is declared there; the serializer strips anything a schema omits.
   Never derive them from the database schema, which would publish columns such
