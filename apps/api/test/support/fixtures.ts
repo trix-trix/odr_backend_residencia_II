@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { ActorKind, ConversationType, RoleCode, TicketPriority } from '@residencia/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import type { Database } from '../../src/db';
 import { generateAccessKey, hashVerifier } from '../../src/modules/auth/access-key';
+import { seedRoles } from '../../src/modules/companies/companies';
 import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
 import {
   type Category,
+  type Company,
   type Consumer,
   type Conversation,
   type Employee,
@@ -15,6 +17,7 @@ import {
   type Sector,
   type Ticket,
   category,
+  company,
   consumer,
   conversation,
   employee,
@@ -29,16 +32,38 @@ const timestamps = () => {
   return { createdAt: now, updatedAt: now };
 };
 
-export async function insertSector(db: Database, name: string): Promise<Sector> {
+/** A company with its three seeded roles and no one else, as signup leaves it minus the admin. */
+export async function insertCompany(db: Database, slug = 'test-company'): Promise<Company> {
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(company)
+      .values({
+        id: randomUUID(),
+        version: 0,
+        slug,
+        legalName: `${slug} Ltda`,
+        tradeName: slug,
+        cpfCnpj: '11222333000181',
+        enabled: true,
+        ...timestamps(),
+      })
+      .returning();
+    await seedRoles(tx, created!.id);
+    return created!;
+  });
+}
+
+export async function insertSector(db: Database, companyId: string, name: string): Promise<Sector> {
   const [created] = await db
     .insert(sector)
-    .values({ id: randomUUID(), version: 0, name, enabled: true, ...timestamps() })
+    .values({ id: randomUUID(), version: 0, companyId, name, enabled: true, ...timestamps() })
     .returning();
   return created!;
 }
 
 export async function insertCategory(
   db: Database,
+  companyId: string,
   name: string,
   defaults: { sectorId?: string; priority?: TicketPriority } = {},
 ): Promise<Category> {
@@ -47,6 +72,7 @@ export async function insertCategory(
     .values({
       id: randomUUID(),
       version: 0,
+      companyId,
       name,
       defaultSectorId: defaults.sectorId ?? null,
       defaultPriority: defaults.priority ?? null,
@@ -57,12 +83,13 @@ export async function insertCategory(
   return created!;
 }
 
-export async function insertAnonymousConsumer(db: Database): Promise<Consumer> {
+export async function insertAnonymousConsumer(db: Database, companyId: string): Promise<Consumer> {
   const [created] = await db
     .insert(consumer)
     .values({
       id: randomUUID(),
       version: 0,
+      companyId,
       keySelector: generateAccessKey().selector,
       keyVerifierHash: hashVerifier(generateAccessKey().verifier),
       enabled: true,
@@ -74,14 +101,24 @@ export async function insertAnonymousConsumer(db: Database): Promise<Consumer> {
 
 export async function insertEmployee(
   db: Database,
-  values: { cpf: string; code: RoleCode; sectorId?: string | null; name?: string },
+  values: {
+    companyId: string;
+    cpf: string;
+    code: RoleCode;
+    sectorId?: string | null;
+    name?: string;
+  },
 ): Promise<Employee> {
-  const [seeded] = await db.select().from(role).where(eq(role.code, values.code));
+  const [seeded] = await db
+    .select()
+    .from(role)
+    .where(and(eq(role.companyId, values.companyId), eq(role.code, values.code)));
   const [created] = await db
     .insert(employee)
     .values({
       id: randomUUID(),
       version: 0,
+      companyId: values.companyId,
       name: values.name ?? `Staff ${values.code}`,
       cpf: values.cpf,
       roleId: seeded!.id,
@@ -95,7 +132,7 @@ export async function insertEmployee(
 
 /** A chamado's insert values, as intake would file it; tests override what they need. */
 export function newTicket(
-  values: Pick<typeof ticket.$inferInsert, 'consumerId' | 'categoryId'> &
+  values: Pick<typeof ticket.$inferInsert, 'companyId' | 'consumerId' | 'categoryId'> &
     Partial<typeof ticket.$inferInsert>,
 ): typeof ticket.$inferInsert {
   return {
@@ -121,18 +158,20 @@ export async function insertTicket(
 
 export async function insertConversation(
   db: Database,
+  companyId: string,
   ticketId: string,
   type: ConversationType,
 ): Promise<Conversation> {
   const [created] = await db
     .insert(conversation)
-    .values({ id: randomUUID(), version: 0, ticketId, type, openedAt: new Date() })
+    .values({ id: randomUUID(), version: 0, companyId, ticketId, type, openedAt: new Date() })
     .returning();
   return created!;
 }
 
 export async function insertMessage(
   db: Database,
+  companyId: string,
   conversationId: string,
   authorKind: ActorKind,
   authorId: string | null,
@@ -143,6 +182,7 @@ export async function insertMessage(
     .values({
       id: randomUUID(),
       version: 0,
+      companyId,
       conversationId,
       authorKind,
       authorId,

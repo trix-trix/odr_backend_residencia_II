@@ -28,51 +28,43 @@ behavior, not completed functionality or a finalized database/API design.
 The original is 26848 × 11840 pixels; if an image viewer cannot open it, inspect
 a reduced overview and readable crops of each flow without changing the original.
 
-**Confirmed product model:** a self-service platform serving several companies;
-each company registers and configures itself. The team decided this in a
-meeting, it is recorded in the v3.6 delivery document (section 3.1.0.1, outside
-the repository), and the user confirmed it on 2026-11-11. It replaces the earlier
-"one company per database" model. The code does not implement it: there is no
-`company` table and no `company_id` column, and no query filters by company, so
-`canReadTicket` and the `INSTALLATION` scope ignore the company (an `ADMIN` reads
-every ticket in the database).
+**Confirmed product model:** a hosted self-service with many companies in one
+database. This supersedes the earlier "one company per database, no `companyId`"
+decision (and its schema-per-tenant direction); do not restore it.
 
-The planned shape is `company` and `company_config`, with `company_id` on
-`sector`, `employee`, `ticket`, `category`, `survey`, `company_config` and
-`report_export`. Reaching it also means making the global uniques
-(`role_name_unique`, `role_code_unique`, `sector_name_unique`,
-`category_name_unique`) per company, seeding the three roles per company rather
-than once per database, and reviewing the CPF, Gov.br subject and email uniques
-that stop one person existing in two companies; `ticket_tracking_code_unique`
-may stay global.
+- **Isolation** is a shared schema with `company_id` on every company-owned
+  table (`role`, `consumer`, `sector`, `employee`, `category`, `ticket`,
+  `ticket_event`, `conversation`, `message`, `attachment`), enforced by
+  PostgreSQL row-level security, not by `WHERE company_id` in queries.
+  References are composite foreign keys, `(company_id, x_id)` to the parent's
+  `(company_id, id)`, so no row can point into another company even for a
+  writer that bypasses RLS. Uniques are per company; random values (access-key
+  selector, tracking code, storage key) stay global.
+- **A request names its company** with the `X-Company: <slug>` header
+  (`COMPANY_HEADER_NAME` in the contracts), resolved by `plugins/company.ts`
+  before the access hook. Gov.br start is a browser navigation and takes
+  `?company=<slug>` instead. Opt a route out with `config: { company: 'none' }`;
+  `signed-url` routes are exempt without it.
+- **Public self-signup creates companies** (`POST /api/companies`): the company,
+  its three seeded roles and its first administrator, in one transaction.
+- A session carries its `companyId` and counts as signed out under any other
+  company's header. One browser cookie serves one company at a time.
+- The `company` table holds `slug`, `legal_name`, `trade_name` and `cpf_cnpj`
+  (not unique: see TODO.md). Branding and configuration tables, filiais and
+  custom domains are not built.
 
-Still open, so do not invent them: **isolation** (a `company_id` column with
-PostgreSQL row-level security, as the document proposes, or a schema per company,
-the earlier direction here), **registration** (who creates a company, how the
-CNPJ is verified, how the first administrator signs in through Gov.br, and what
-`BOOTSTRAP_ADMIN_CPF` becomes), accounts across companies (global consumer or per
-company, an employee in several), a platform administrator distinct from each
-company's `ADMIN`, deactivating a company and its data, per-company settings
-(deadlines, channels, branding, global or per-company categories) and the
-platform's LGPD role. Settle isolation before adding any tenant column, so the
-choice is not made piecemeal: the expensive part of going multi-tenant is
-auditing every query.
-
-Company returns as a row holding legal data (`legal_name`, `trade_name`,
-`cpf_cnpj`) and configuration, with filiais as an internal subdivision — neither
-is implemented yet. Administrators manage the company's branding (logo, UI colors,
-texts, terms, channels).
+Administrators manage their company's branding (logo, UI colors, texts, terms,
+channels). “Empresa” in the diagram describes internal operations; here it is
+also the tenant.
 
 | Actor in the diagram | Intended capabilities |
 | --- | --- |
 | Consumidor não logado | Submit a complaint with category, details, and media; receive a tracking code; consult progress and reply; proceed through resolution, satisfaction survey, and closure. |
 | Consumidor logado | Login with email or “gov”; submit and follow personal complaints; converse/respond; use negotiation, mediation, or another resolution path; complete a satisfaction survey. An annotation proposes optional AI suggestions with moderation and an opt-out. |
-| Empresa | In the diagram, internal operations rather than an actor: the work below, performed by staff cargos. In the v3.6 document it is also the tenant and a `COMPANY` cargo, the manager: company configuration, the Denúncias sector, surveys, reports and export. |
-| Colaborador | A person of the company who files an internal conflict or denúncia, follows their own and answers the climate survey (logged in only). |
-| Funcionário | Suporte N1: access assigned attendances and conversations, respond, update cases, negotiate, forward to mediation, resolve and close, and follow resolution through survey and closure. |
-| Mediador | Suporte N2: review mediation cases, accept or record refusal, conduct messages, record agreement or absence of agreement, and formalize results. Separate cargo from Funcionário. |
-| Gerente | Supervises one sector: employee and mediator case work plus staff access control, call routing, and reporting within that sector. |
-| Administrador | Manage users, access, permissions, filtered cases and reports, categories, service flows, notifications, company settings, and branding. The diagram's company registration is superseded by self-service registration, whose rules are open (see the product model). |
+| Empresa | Describes internal operations rather than an actor: the work below, performed by staff cargos. |
+| Funcionário / Mediador | One cargo, not two. On this platform the staff member who works a case is the mediator: access assigned attendances and conversations, respond, update cases, review mediation cases, accept or record refusal, exchange messages, record agreement or absence of agreement, formalize results, and follow resolution through survey and closure. |
+| Gerente | Supervises one sector: mediator case work plus staff access control, call routing, and reporting within that sector. |
+| Administrador | Manage users, access, permissions, filtered cases and reports, categories, service flows, notifications, installation settings, and branding. Company registration in the diagram is superseded. |
 
 **Confirmed account model:** `Consumer` and `Employee` are separate aggregates,
 because they authenticate in unrelated ways. A consumer may be anonymous: every
@@ -90,10 +82,9 @@ An `atendimento` is not a row. The staff member working a chamado is its
 `assigneeId`, so “Meus atendimentos” is a query over assignment, and every
 routing, reply and status change is appended to `TicketEvent`, which is what
 “Status/andamento” and “Visualizar andamento” read. Mediation is a phase of the
-same ticket rather than its own aggregate, which made sense while one cargo
-worked and mediated a chamado; its accept, refuse, agree and formalise steps are
-event kinds. With `EMPLOYEE` and `MEDIATOR` separate again, the v3.6 document
-plans a `mediation` table, and which model holds is open. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
+same ticket rather than its own aggregate, because the staff member who works a
+chamado is the mediator; its accept, refuse, agree and formalise steps are event
+kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
 separable. Do not assume the `ticket` or `conversation` tables already implement any
 complete flow: this is the model and its persistence, with no service or HTTP
@@ -127,20 +118,28 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `db/schema.ts`: the Drizzle schema, the single source migrations are
   generated from. Ids are application-assigned UUIDs; every table has a
   `version` that updates must match and increment (see `resolveGovLogin`).
-  Tables reference each other by id. Rules that must hold whoever writes a row
-  are `CHECK` constraints beside their columns, with allowed-value lists built
-  from the contracts enums. `db/index.ts` holds the client and migration runner.
+  Tables reference each other by composite `(company_id, id)` keys. Rules that
+  must hold whoever writes a row are `CHECK` constraints beside their columns,
+  with allowed-value lists built from the contracts enums. `db/index.ts` holds
+  the client, the migration runner and `withCompany`. A new company-owned table
+  needs `company_id`, `UNIQUE (company_id, id)` if referenced, composite FKs,
+  and a migration that grants it to `residencia_app` and enables RLS with the
+  `company_isolation` policy (copy `drizzle/0004`; a test fails without it).
 - `apps/api/drizzle/`: generated SQL migrations and drizzle-kit's snapshots.
   Change the schema, then `pnpm --filter @residencia/api db:generate --name
   <change>`, and review the SQL (a NOT NULL column on a table with rows needs a
-  backfill). Never edit a migration applied to a shared database.
+  backfill). Never edit a migration applied to a shared database. RLS and
+  roles are custom SQL (`generate --custom`), which drizzle-kit does not model.
 - `plugins/`: cross-cutting Fastify plugins. `db` decorates `app.db`,
   `app.redis` and `app.config`; `session` (cookie, Redis store, CSRF, `signIn`,
-  `signOut`); `auth` (the access hook and `request.account`); `errors`;
-  `rate-limit`; `storage` (decorates `app.storage`).
+  `signOut`); `company` (`request.company` from `X-Company`); `auth` (the access
+  hook and `request.account`); `errors`; `rate-limit` (keyed by account, or by
+  IP with `keyBy: 'ip'`, which the credential and signup endpoints need so a
+  minted account cannot reset a limit); `storage` (decorates `app.storage`).
 - `modules/<feature>/`: a feature's routes plus plain functions holding its
-  logic: `auth`, `permissions`, `tickets`, `attachments`. Functions take what
-  they need (`db`, or `Pick<FastifyInstance, …>`) and an `Account`; no service
+  logic: `auth`, `companies`, `permissions`, `tickets`, `attachments`.
+  Functions take what they need (an `Executor`, or `Pick<FastifyInstance, …>`
+  plus a `companyId`) and an `Account`; no service
   classes, no single-implementation interfaces. `canReadTicket` in
   `modules/tickets/access.ts` is the only place scope is enforced so far: reuse
   it for ticket reads rather than writing a second rule.
@@ -168,6 +167,26 @@ Prettier owns formatting, and ESLint runs `typescript-eslint`'s strict
 type-checked rules. Do not introduce another ORM or query builder incidentally.
 
 ## HTTP behavior
+
+The access hooks run in this order: company resolution (`X-Company`; `404
+Company not found` if missing, malformed, unknown or disabled, whatever the
+path), CSRF on unsafe methods (`403`), authentication (`401`, which includes a
+session issued for another company), then permission (`403`). Company comes
+first so the 404 is uniform and maps no paths; a visitor naming a real company
+still gets `401` for unknown paths. `GET /health`, `GET /api/auth/csrf`, `POST
+/api/auth/logout`, `POST /api/companies`, the Gov.br start and callback and
+`signed-url` routes need no company.
+
+Every query on a company-owned table in the request path runs inside
+`withCompany(app.db, companyOf(request).id, (tx) => …)`, which is what makes
+RLS apply; still set `companyId` explicitly on inserts. Never take a company id
+from a request body or a path. Work that must survive an error being thrown
+(deleting a rejected upload before replying) needs its own `withCompany` call,
+since a throw rolls the transaction back. The only code that deliberately runs
+as the owner, across companies, is company lookup by slug or id, signup
+(`createCompany`), migrations and attachment maintenance (`sweepExpiredUploads`,
+`hashUploadedFiles`). Attachment storage keys are
+`companies/<companyId>/tickets/<ticketId>/<id>`.
 
 See [README.md](README.md) for the full contracts. Requests are validated by
 the route's Zod schemas; errors are `ApiError(message, fieldErrors)` from
@@ -227,11 +246,12 @@ already exists, matched on the verified CPF claim — never on email, which is
 self-asserted and mutable. The subject is bound to the row on first login.
 Authorities always come from the employee's role, never from the provider.
 
-Because staff rows must pre-exist, nothing in the running application can create
-the first administrator. `BOOTSTRAP_ADMIN_CPF` provisions one at startup; it
-only ever creates, and never raises an existing employee's role. Without
-`GOVBR_CLIENT_ID` the Gov.br routes are not installed and staff cannot sign in
-at all.
+Because staff rows must pre-exist, a company's first administrator is created by
+its signup (`createCompany`), which is the only code that creates staff.
+`BOOTSTRAP_ADMIN_CPF` is gone. Without `GOVBR_CLIENT_ID` the Gov.br routes are
+not installed and staff cannot sign in at all. The Gov.br login resolves the
+employee inside the company the login began for, so the same person can be
+staff in several.
 
 Consumers deliberately do not reference the role table. Their capabilities are
 `CONSUMER_PERMISSIONS`, fixed in code and not stored in the session, so no
@@ -239,25 +259,22 @@ administrator edit can widen them.
 
 ## Roles and permissions
 
-Roles are rows in `role`, not an enum, so an installation can define the cargos
-its own structure needs. Roles describe **staff only**. A role carries a
+Roles are rows in `role`, per company and not an enum, so a company can define
+the cargos its own structure needs. Signup creates the three seeded roles from
+`SEEDED_ROLES`. `AccessScope` `INSTALLATION` means the whole company. Roles
+describe **staff only**. A role carries a
 `permission_mask` of `Permission` bits, an `AccessScope`, an
 administrator-editable `name`, and — for the three seeded roles only — an
 immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
 `code`, never by `name`, which admins rename. Installation-defined roles have
-`code` NULL. The code seeds only those three. `EMPLOYEE` (suporte N1) was merged
-into `MEDIATOR` in the code, but the team has decided to keep the two cargos
-apart (see the actor table), so `EMPLOYEE` is to return as a seeded role; that
-change to `0001_seed_roles`, `SEEDED_ROLES`, `RoleCode` and the tests that pin
-the bits is not made yet. The v3.6 document also names `COLLABORATOR` (files
-internal denúncias) and `COMPANY` (the company manager); neither exists.
+`code` NULL. `EMPLOYEE` no longer exists: it merged into `MEDIATOR`.
 
 `Permission` bit positions are persisted, so they are a database contract.
 Never renumber a constant and never reuse a retired one; gaps are intentional.
 `PERMISSION_BITS` in `modules/permissions/permissions.ts` is checked against the
 contracts enum at compile time, `test/modules/permissions/permissions.test.ts` pins every
-bit, and the persistence tests compare the rows `drizzle/0001_seed_roles.sql`
-seeds with `SEEDED_ROLES`. The column is a signed BIGINT, so bits 0–62 are
+bit, and the persistence tests compare the roles a company is created with
+against `SEEDED_ROLES`. The column is a signed BIGINT, so bits 0–62 are
 usable; past that the mask needs a different carrier, not a wider guess.
 
 A permission states the verb and `AccessScope` bounds the object, so neither
@@ -329,12 +346,16 @@ Tests live in `apps/api/test` in two Vitest projects: `unit` (`*.test.ts`,
 nothing running except the S3 contract, which needs `TEST_S3_ENDPOINT`) and
 `integration` (`*.integration.test.ts`, real PostgreSQL and Redis, one file at
 a time). The integration setup creates `residencia_test` if missing and applies
-every migration. Tests clear every table but `role` and use the Redis namespace
+every migration. Tests clear every table, companies and roles included, and use the Redis namespace
 `residencia:test:session`; do not run concurrent suites against the same test
 database. Requests go through `app.inject` with a cookie-keeping `Browser`
-(`test/support/harness.ts`), so sessions really round-trip through Redis and no
-login is mocked; staff sign in through a test-only route that establishes the
-session the Gov.br callback would. The harness turns attachment maintenance off;
+(`test/support/harness.ts`), which creates a company and sends it as `X-Company`
+(`harness.browser()`; fixtures take a `companyId`), so sessions really
+round-trip through Redis and no login is mocked; staff sign in through a
+test-only route that establishes the session the Gov.br callback would, within
+the request's company. The test database user is a superuser and so bypasses
+RLS: only code inside `withCompany` is secured, and `tenancy.integration.test.ts`
+fails if that stops being true. The harness turns attachment maintenance off;
 tests call `sweepExpiredUploads` and `hashUploadedFiles` directly. Add focused
 behavior tests for substantive changes.
 
@@ -351,11 +372,14 @@ tree when this guide was last revised, not permanent architectural requirements.
   login, roles, the chamado schema and attachments, with every Java test ported.
   The Java tree has been removed.
 - Migrations restarted with the port: `0000_baseline` equals the Java build's
-  Flyway V7 schema without the unused `company` table, `0001_seed_roles` seeds
-  the three staff roles, and `0002_presigned_uploads` adds the attachment
-  upload status. A Flyway-created database cannot be migrated in
-  place. The multi-company model (`company`, `company_config`) is decided but
-  nothing models Company, filiais, or company configuration yet.
+  Flyway V7 schema without the unused `company` table, `0001_seed_roles` seeded
+  the three staff roles (global, and removed or adopted by 0003),
+  `0002_presigned_uploads` adds the attachment upload status,
+  `0003_multi_company` adds `company` and `company_id` everywhere (backfilling a
+  `default` company for databases with data), and
+  `0004_company_row_level_security` adds the `residencia_app` role and policies.
+  A Flyway-created database cannot be migrated in place. Company branding and
+  configuration, filiais and custom domains are not modelled yet.
 - Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
   which rejected every hand-written CHECK constraint as a failed migration. Do
   not swap the ORM without re-running that check.
@@ -372,7 +396,8 @@ tree when this guide was last revised, not permanent architectural requirements.
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.
 - Password recovery, privileged account provisioning, session revocation on
-  account changes, and throttling remain in the backlog.
+  account changes remain in the backlog. Only the four public credential endpoints
+  are throttled, per IP (`AUTH_*_RATE_LIMIT`); other throttling remains.
 - Roles are modeled and seeded, but there is no role CRUD surface, no scope
   enforcement outside ticket reads, and no lockout guard.
 - Gov.br login has never run against the real provider: no client is

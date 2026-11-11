@@ -19,6 +19,9 @@ describe('loadConfig', () => {
     expect(config.attachments.uploadUrlTtlSeconds).toBe(300);
     expect(config.session.cookieSecure).toBe(true);
     expect(config.govBr).toBeUndefined();
+    expect(config.companySignupRateLimit).toBe(3);
+    // Signup replaced the bootstrap administrator, so the setting is gone.
+    expect(config).not.toHaveProperty('bootstrapAdmin');
   });
 
   it('refuses an unknown store, an S3 store without a bucket, and half a key pair', () => {

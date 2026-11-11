@@ -4,11 +4,13 @@ import {
   CreateUploadRequest,
   CreateUploadResponse,
 } from '@residencia/contracts';
+import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import type { Attachment } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
+import { companyOf } from '../../plugins/company';
 import { rateLimit } from '../../plugins/rate-limit';
 import { scheduleMaintenance } from './maintenance';
 import {
@@ -42,6 +44,15 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
   const { uploadRateLimit, maintenanceIntervalSeconds } = app.config.attachments;
   scheduleMaintenance(app, maintenanceIntervalSeconds);
 
+  // The company is the request's, never a client-supplied id; the storage key and the
+  // row-level security of every query follow from it.
+  const depsOf = (request: FastifyRequest) => ({
+    db: app.db,
+    storage: app.storage,
+    config: app.config,
+    companyId: companyOf(request).id,
+  });
+
   const limitUploads = rateLimit(app, { name: 'uploads', max: uploadRateLimit, windowSeconds: 60 });
 
   const started = (result: Awaited<ReturnType<typeof startTicketUpload>>) => ({
@@ -61,7 +72,7 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const result = await startTicketUpload(
-        app,
+        depsOf(request),
         accountOf(request),
         request.params.ticketId,
         request.body,
@@ -82,7 +93,7 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const result = await startMessageUpload(
-        app,
+        depsOf(request),
         accountOf(request),
         request.params.messageId,
         request.body,
@@ -95,32 +106,36 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
     '/api/attachments/:attachmentId/complete',
     { schema: { params: attachmentParams, response: { 200: AttachmentResponse } } },
     async (request) =>
-      toResponse(await completeUpload(app, accountOf(request), request.params.attachmentId)),
+      toResponse(
+        await completeUpload(depsOf(request), accountOf(request), request.params.attachmentId),
+      ),
   );
 
   app.get(
     '/api/tickets/:ticketId/attachments',
     { schema: { params: ticketParams, response: { 200: AttachmentList } } },
     async (request) =>
-      (await listTicketAttachments(app, accountOf(request), request.params.ticketId)).map(
-        toResponse,
-      ),
+      (
+        await listTicketAttachments(depsOf(request), accountOf(request), request.params.ticketId)
+      ).map(toResponse),
   );
 
   app.get(
     '/api/messages/:messageId/attachments',
     { schema: { params: messageParams, response: { 200: AttachmentList } } },
     async (request) =>
-      (await listMessageAttachments(app, accountOf(request), request.params.messageId)).map(
-        toResponse,
-      ),
+      (
+        await listMessageAttachments(depsOf(request), accountOf(request), request.params.messageId)
+      ).map(toResponse),
   );
 
   app.get(
     '/api/attachments/:attachmentId',
     { schema: { params: attachmentParams, response: { 200: AttachmentResponse } } },
     async (request) =>
-      toResponse(await getAttachment(app, accountOf(request), request.params.attachmentId)),
+      toResponse(
+        await getAttachment(depsOf(request), accountOf(request), request.params.attachmentId),
+      ),
   );
 
   // A redirect to a short-lived storage URL, issued after the access check.
@@ -128,7 +143,11 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
     '/api/attachments/:attachmentId/content',
     { schema: { params: attachmentParams } },
     async (request, reply) => {
-      const url = await downloadUrl(app, accountOf(request), request.params.attachmentId);
+      const url = await downloadUrl(
+        depsOf(request),
+        accountOf(request),
+        request.params.attachmentId,
+      );
       return reply.header('Cache-Control', 'no-store').redirect(url, 302);
     },
   );

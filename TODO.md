@@ -10,15 +10,11 @@ For assignable research/decision cards, see [TRELLO_QUESTIONS.md](TRELLO_QUESTIO
 Track implementation here; record agreed answers and link their follow-up work
 from the corresponding question card.
 
-Confirmed (team decision in the v3.6 delivery document, section 3.1.0.1; user
-confirmation 2026-11-11): a self-service platform serving several companies, each
-registering and configuring itself, with sectors, filiais, and per-company
-branding. This replaces the earlier one-company-per-database model. The code does
-not implement it yet: there is no `company` table or `companyId` column. How
-companies are isolated (a `company_id` column with row-level security, or a
-schema per company) is still open; see the multi-company item in section 1.
-Confirmed: `EMPLOYEE` (suporte N1) and `MEDIATOR` (suporte N2) are separate
-cargos. The code still seeds only `MEDIATOR`, `MANAGER` and `ADMIN`.
+Confirmed: a hosted self-service with many companies in one database. Every
+company-owned table has a `company_id`, enforced by PostgreSQL row-level
+security; a request names its company with `X-Company: <slug>`; public signup
+creates companies. This supersedes the earlier one-company-per-database and
+schema-per-tenant decision. Sectors, filiais and company branding remain.
 Confirmed: `Consumer` and `Employee` are separate aggregates, because they
 authenticate in unrelated ways. There is no single user table, and roles
 describe staff only.
@@ -62,10 +58,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Define the differing workflow and access rules for the two ticket types.
   They share the model; the diagram shows no denúncia submission path.
 - [ ] Decide whether mediation needs its own aggregate after all. It is event
-  kinds on the ticket today, which held while the mediator was the assignee. With
-  `EMPLOYEE` and `MEDIATOR` separate again, and the v3.6 document planning a
-  `mediation` table, this is open: a mediation with its own participants or its
-  own lifecycle would earn a table.
+  kinds on the ticket today, which holds while the mediator is the assignee;
+  a mediation with its own participants or its own lifecycle would earn a table.
 - [x] Define auth roles as rows in `role` with a `Permission` bitmask and an
   `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
   `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
@@ -77,31 +71,10 @@ WebSocket signaling later, using separate keys/channels.
   installation without an enabled `INSTALLATION_CONFIGURE` holder.
 - [ ] Enforce `AccessScope` in services, so a Gerente's staff and call
   permissions reach only their own sector.
-- [ ] Reintroduce `EMPLOYEE` (suporte N1) as a seeded role apart from `MEDIATOR`
-  (suporte N2). The v3.6 document gives `EMPLOYEE` attending the sector's tickets,
-  negotiating, referring to mediation, resolving and closing, and `MEDIATOR`
-  accepting or refusing mediation, conducting messages, formalizing the agreement
-  and recording a result without agreement. It touches `0001_seed_roles`,
-  `SEEDED_ROLES`, `RoleCode` and the tests that pin the permission bits. Decide
-  where `COLLABORATOR` (files internal denúncias) and `COMPANY` (the company
-  manager), also named in the document, belong.
-- [ ] Settle the multi-company model before adding any tenant column, because the
-  expensive part is auditing every query. Decide isolation (`company_id` with
-  row-level security, or a schema per company), registration (who creates a
-  company, how the CNPJ is verified, how the first administrator signs in through
-  Gov.br, and what `BOOTSTRAP_ADMIN_CPF` becomes), accounts across companies, a
-  platform administrator distinct from each company's `ADMIN`, deactivating a
-  company, per-company settings, and the platform's LGPD role. Then add `company`
-  and `company_config`, put `company_id` on `sector`, `employee`, `ticket`,
-  `category`, `survey` and `report_export`, make the global uniques
-  (`role_name_unique`, `role_code_unique`, `sector_name_unique`,
-  `category_name_unique`) per company, seed the roles per company, review the CPF,
-  Gov.br subject and email uniques, and teach `canReadTicket` and the
-  `INSTALLATION` scope about the company.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
   and whether anything of the Java scaffolding's `Collaborator` (id, CPF, name;
-  not ported) is needed beyond `Employee`. Company membership and a `COMPANY`
-  role arrive with the multi-company item above.
+  not ported) is needed beyond `Employee`. An employee belongs to exactly one
+  company; a person staffing two has two `employee` rows.
 - [ ] Define allowed transitions between `TicketStatus` values, including
   assignment, negotiation, mediation referral, resolution, survey and closure.
   The enum lists the states the diagram draws and nothing guards the moves
@@ -153,23 +126,58 @@ WebSocket signaling later, using separate keys/channels.
 
 ## 3. Identity and sectors
 
+- [x] Multi-company: `company` table (slug, legal name, trade name, CPF/CNPJ),
+  `company_id` and composite foreign keys on every company-owned table, per
+  company uniqueness, PostgreSQL row-level security through `residencia_app` and
+  `withCompany`, the `X-Company` header, companyId in the session, Gov.br
+  `?company=`, company-prefixed storage keys, and public signup creating the
+  company, its seeded roles and its administrator. Isolation is tested against
+  a superuser connection, so the tests fail if RLS stops applying.
+- [ ] Decide how a company's CPF/CNPJ is verified. It is check-digit validated
+  but not unique and not proven: anyone can sign up as anyone, so a squatter can
+  register a real company's document (not blocked on purpose) and sign up with
+  that company's name. Options: a Receita Federal lookup, a verification step
+  before a company can be used by consumers, or a claim/dispute process. Also
+  decide the alphanumeric CNPJ, which the Receita begins issuing in July 2026
+  and which the digits-only column and validator reject.
+- [ ] Build company configuration and branding (logo, UI colors, texts, terms,
+  channels): the `company` row holds identity only, and no configuration table
+  exists.
+- [ ] Decide custom domains: `X-Company` is a slug the frontend must know; a
+  company at its own domain would need a domain-to-company mapping and a
+  decision on cookies (one `SESSION` cookie serves one company at a time).
+- [ ] Decide what disabling or deleting a company means (the header already
+  rejects a disabled one), whether signup needs email verification or a
+  captcha, and which slugs beyond the short reserved list in the contracts
+  should be refused.
+- [ ] Decide whether one person using several companies in one browser needs
+  concurrent sessions (a cookie per company) rather than the v1 limit of one.
+- [ ] Run the migrating database user with `CREATEROLE` in production, or
+  create `residencia_app` beforehand: migration 0004 creates it. Document the
+  production database roles and add CI that proves migrations run as a
+  non-superuser.
+- [ ] Add per-tenant limits and a way to operate across companies (support,
+  billing): all of it runs as the table owner today, outside RLS.
+
 - [x] Replace blanket `/api/**` access with explicit public auth endpoints,
   authenticated defaults, and an ADMIN boundary for `/api/admin/**`.
 - [ ] Add explicit anonymous Call submission/tracking routes when implemented;
   authorize individual cases using the agreed tracking-code rules.
 - [x] Provision privileged accounts without public role escalation or default
-  credentials. Because staff rows must pre-exist a Gov.br login, nothing in the
-  running application can create the first administrator:
-  `BOOTSTRAP_ADMIN_CPF` provisions one at startup. It only ever
-  creates, and never raises an existing employee's role.
-- [ ] Implement login and registration abuse controls (throttling, lockout).
+  credentials. Because staff rows must pre-exist a Gov.br login, a company's
+  first administrator is created by its signup (`POST /api/companies`), which
+  replaced `BOOTSTRAP_ADMIN_CPF`. Nothing else creates staff yet.
+- [x] Throttle the public credential endpoints (login, key, register, anonymous)
+  and company signup per IP. The key is the IP, never the account, since these
+  endpoints mint or accept accounts.
+- [ ] Add account lockout, and throttling beyond those endpoints.
 - [ ] Support administrator user creation, role/permission assignment, details,
   permission edits, and deactivation; revoke existing sessions when accounts
   are disabled or permissions change (current sessions retain the login snapshot).
 - [x] Add sector persistence: `sector` exists and `employee.sector_id`
   references it.
 - [ ] Add the sector service and HTTP contracts needed for routing, and define
-  hierarchy within a company. The scaffolding's undefined `Integer
+  hierarchy within this installation. The scaffolding's undefined `Integer
   hierarchy` was dropped rather than carried: escalation order, reporting tree
   and filial membership are different answers and the column stated none of them.
 - [x] Add account persistence with normalized unique email, password hash,
@@ -281,8 +289,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Provide administrator case lists with filters, details, and progress.
 - [ ] Implement company and administrator reporting with report selection,
   date ranges, filters, indicators, and exports scoped to the actor's permissions
-  within their company.
-- [ ] Add per-company branding settings (UI colors, logo, etc.) managed
+  within this installation.
+- [ ] Add installation-wide branding settings (UI colors, logo, etc.) managed
   by administrators and exposed through a defined frontend configuration API.
 - [ ] Implement administration of complaint categories, profiles/permissions,
   general settings, service flows, and notification configuration after their
@@ -325,3 +333,9 @@ WebSocket signaling later, using separate keys/channels.
   attachments, and mediation cases; test invalid state transitions and inputs.
 - [ ] Verify migrations and persistence round trips for completed features, then
   run `pnpm test` and document the API contracts and remaining limitations.
+
+## Integration follow-up
+
+- [ ] Connect frontend company selection to `X-Company` and Gov.br `?company=`; the frontend API client does not yet supply a company.
+- [ ] Define platform administration separately from each company administrator and clarify the platform’s LGPD role.
+- [ ] Reconcile the target branch’s proposed separate EMPLOYEE/MEDIATOR cargos with the current confirmed single-cargo model before changing roles or mediation persistence.

@@ -22,6 +22,20 @@
       "when": 1790871571577,
       "tag": "0002_presigned_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793826946411,
+      "tag": "0003_multi_company",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793826970382,
+      "tag": "0004_company_row_level_security",
+      "breakpoints": true
     }
   ]
 }

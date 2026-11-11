@@ -9,7 +9,7 @@ export interface Redis {
   set(
     key: string,
     value: string,
-    options: { expiration: { type: 'EX'; value: number } },
+    options: { expiration: { type: 'EX'; value: number }; condition?: 'NX' },
   ): Promise<unknown>;
   del(keys: string | string[]): Promise<number>;
   incr(key: string): Promise<number>;

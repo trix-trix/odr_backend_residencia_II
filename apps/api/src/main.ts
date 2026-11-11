@@ -4,7 +4,6 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { connectDatabase, runMigrations } from './db';
 import { createGovBrClient } from './modules/auth/govbr';
-import { provisionBootstrapAdmin } from './modules/auth/staff';
 import { createStorage } from './plugins/storage';
 
 const config = loadConfig();
@@ -30,13 +29,6 @@ const app = await buildApp({
 
 if (!config.govBr) {
   app.log.warn('No Gov.br client is configured, so staff cannot sign in');
-}
-if (config.bootstrapAdmin) {
-  const { cpf, name } = config.bootstrapAdmin;
-  const created = await provisionBootstrapAdmin(database.db, cpf, name);
-  if (created) {
-    app.log.info({ employeeId: created.id }, 'Provisioned the bootstrap administrator');
-  }
 }
 
 const shutdown = async (signal: string) => {

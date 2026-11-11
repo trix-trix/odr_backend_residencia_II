@@ -5,7 +5,7 @@ import type { CreateUploadRequest } from '@residencia/contracts';
 import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
-import type { Executor } from '../../db';
+import { type Executor, type Transaction, withCompany } from '../../db';
 import {
   type Attachment,
   type Ticket,
@@ -25,12 +25,18 @@ import { SNIFF_LENGTH, mediaTypeFor, sniff } from './media-type';
 // (complete). Reading follows the chamado: whoever may read it reads its files,
 // and anyone else is told they do not exist.
 
-type Deps = Pick<FastifyInstance, 'db' | 'storage' | 'config'>;
+type Deps = Pick<FastifyInstance, 'db' | 'storage' | 'config'> & { companyId: string };
+
+// Each database step runs in its own company-scoped transaction, as the statements did before
+// they were secured. Storage calls stay outside them, and so do the steps that must persist
+// when an error is then reported: a throw inside withCompany rolls everything back.
+const scoped = <T>(deps: Deps, fn: (tx: Transaction) => Promise<T>) =>
+  withCompany(deps.db, deps.companyId, fn);
 
 const notFound = () => httpErrors.notFound('Attachment not found');
 const closedTicket = () => httpErrors.conflict('This chamado is closed');
 
-async function readableTicket({ db }: Deps, account: Account, ticketId: string) {
+async function readableTicket(db: Executor, account: Account, ticketId: string) {
   const [found] = await db.select().from(ticket).where(eq(ticket.id, ticketId));
   if (!found || !canReadTicket(account, found)) {
     throw httpErrors.notFound('Chamado not found');
@@ -38,7 +44,7 @@ async function readableTicket({ db }: Deps, account: Account, ticketId: string) 
   return found;
 }
 
-async function readableMessage({ db }: Deps, account: Account, messageId: string) {
+async function readableMessage(db: Executor, account: Account, messageId: string) {
   const [found] = await db
     .select({ message, conversation, ticket })
     .from(message)
@@ -93,9 +99,10 @@ async function reserve(
   }
 
   const id = randomUUID();
-  const storageKey = `tickets/${owner.ticketId}/${id}`;
+  // Prefixed with the company, so a bucket listing or a storage policy can tell them apart.
+  const storageKey = `companies/${deps.companyId}/tickets/${owner.ticketId}/${id}`;
   const now = new Date();
-  const created = await deps.db.transaction(async (tx) => {
+  const created = await scoped(deps, async (tx) => {
     const [locked] = await tx
       .select()
       .from(ticket)
@@ -113,6 +120,7 @@ async function reserve(
       .values({
         id,
         version: 0,
+        companyId: deps.companyId,
         ticketId: owner.messageId === null ? owner.ticketId : null,
         messageId: owner.messageId,
         status: 'PENDING',
@@ -146,7 +154,7 @@ export async function startTicketUpload(
   ticketId: string,
   file: CreateUploadRequest,
 ) {
-  const found = await readableTicket(deps, account, ticketId);
+  const found = await scoped(deps, (tx) => readableTicket(tx, account, ticketId));
   if (account.kind !== 'CONSUMER' || !can(account, 'TICKET_SUBMIT')) {
     throw httpErrors.forbidden(
       'Only the consumer who filed a chamado attaches files to it; staff attach to a message',
@@ -165,7 +173,7 @@ export async function startMessageUpload(
   messageId: string,
   file: CreateUploadRequest,
 ) {
-  const found = await readableMessage(deps, account, messageId);
+  const found = await scoped(deps, (tx) => readableMessage(tx, account, messageId));
   if (found.message.authorKind !== account.kind || found.message.authorId !== account.id) {
     throw httpErrors.forbidden("Only a message's author attaches files to it");
   }
@@ -187,8 +195,10 @@ export async function startMessageUpload(
  * with the reservation. Safe to repeat once it succeeded.
  */
 export async function completeUpload(deps: Deps, account: Account, attachmentId: string) {
-  const { db, storage } = deps;
-  const [found] = await db.select().from(attachment).where(eq(attachment.id, attachmentId));
+  const { storage } = deps;
+  const [found] = await scoped(deps, (tx) =>
+    tx.select().from(attachment).where(eq(attachment.id, attachmentId)),
+  );
   if (found?.status === 'READY') {
     return getAttachment(deps, account, attachmentId);
   }
@@ -206,9 +216,11 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
 
   const discard = async (error: Error) => {
     await storage.remove(found.storageKey);
-    await db
-      .delete(attachment)
-      .where(and(eq(attachment.id, found.id), eq(attachment.status, 'PENDING')));
+    await scoped(deps, (tx) =>
+      tx
+        .delete(attachment)
+        .where(and(eq(attachment.id, found.id), eq(attachment.status, 'PENDING'))),
+    );
     return error;
   };
   if (stored.size !== found.sizeBytes) {
@@ -218,20 +230,22 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
   if (recognised?.mimeType !== found.contentType) {
     throw await discard(httpErrors.unsupportedMediaType('This file type is not accepted'));
   }
-  if ((await ownerTicket(deps, found))?.status === 'CLOSED') {
+  if ((await scoped(deps, (tx) => ownerTicket(tx, found)))?.status === 'CLOSED') {
     throw await discard(closedTicket());
   }
 
-  const [ready] = await db
-    .update(attachment)
-    .set({
-      status: 'READY',
-      uploadExpiresAt: null,
-      uploadedAt: new Date(),
-      version: sql`${attachment.version} + 1`,
-    })
-    .where(and(eq(attachment.id, found.id), eq(attachment.status, 'PENDING')))
-    .returning();
+  const [ready] = await scoped(deps, (tx) =>
+    tx
+      .update(attachment)
+      .set({
+        status: 'READY',
+        uploadExpiresAt: null,
+        uploadedAt: new Date(),
+        version: sql`${attachment.version} + 1`,
+      })
+      .where(and(eq(attachment.id, found.id), eq(attachment.status, 'PENDING')))
+      .returning(),
+  );
   if (!ready) {
     // Swept or completed concurrently.
     return getAttachment(deps, account, attachmentId);
@@ -239,7 +253,7 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
   return ready;
 }
 
-async function ownerTicket({ db }: Deps, file: Attachment): Promise<Ticket | undefined> {
+async function ownerTicket(db: Executor, file: Attachment): Promise<Ticket | undefined> {
   if (file.ticketId) {
     return (await db.select().from(ticket).where(eq(ticket.id, file.ticketId)))[0];
   }
@@ -254,30 +268,36 @@ async function ownerTicket({ db }: Deps, file: Attachment): Promise<Ticket | und
 
 /** Confirmed files filed with the chamado itself, oldest first. */
 export async function listTicketAttachments(deps: Deps, account: Account, ticketId: string) {
-  const found = await readableTicket(deps, account, ticketId);
-  return deps.db
-    .select()
-    .from(attachment)
-    .where(and(eq(attachment.ticketId, found.id), eq(attachment.status, 'READY')))
-    .orderBy(asc(attachment.uploadedAt));
+  return scoped(deps, async (tx) => {
+    const found = await readableTicket(tx, account, ticketId);
+    return tx
+      .select()
+      .from(attachment)
+      .where(and(eq(attachment.ticketId, found.id), eq(attachment.status, 'READY')))
+      .orderBy(asc(attachment.uploadedAt));
+  });
 }
 
 export async function listMessageAttachments(deps: Deps, account: Account, messageId: string) {
-  const found = await readableMessage(deps, account, messageId);
-  return deps.db
-    .select()
-    .from(attachment)
-    .where(and(eq(attachment.messageId, found.message.id), eq(attachment.status, 'READY')))
-    .orderBy(asc(attachment.uploadedAt));
+  return scoped(deps, async (tx) => {
+    const found = await readableMessage(tx, account, messageId);
+    return tx
+      .select()
+      .from(attachment)
+      .where(and(eq(attachment.messageId, found.message.id), eq(attachment.status, 'READY')))
+      .orderBy(asc(attachment.uploadedAt));
+  });
 }
 
 export async function getAttachment(deps: Deps, account: Account, attachmentId: string) {
-  const [found] = await deps.db.select().from(attachment).where(eq(attachment.id, attachmentId));
-  const owner = found?.status === 'READY' ? await ownerTicket(deps, found) : undefined;
-  if (!found || !owner || !canReadTicket(account, owner)) {
-    throw notFound();
-  }
-  return found;
+  return scoped(deps, async (tx) => {
+    const [found] = await tx.select().from(attachment).where(eq(attachment.id, attachmentId));
+    const owner = found?.status === 'READY' ? await ownerTicket(tx, found) : undefined;
+    if (!found || !owner || !canReadTicket(account, owner)) {
+      throw notFound();
+    }
+    return found;
+  });
 }
 
 /** A short-lived URL that serves the file as a download, never rendered inline. */

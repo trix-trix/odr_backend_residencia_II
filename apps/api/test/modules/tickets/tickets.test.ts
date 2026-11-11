@@ -8,12 +8,14 @@ import { SEEDED_ROLES } from '../../../src/modules/permissions/permissions';
 import { canReadTicket } from '../../../src/modules/tickets/access';
 import { generateTrackingCode, isTrackingCode } from '../../../src/modules/tickets/tracking-code';
 
+const companyId = randomUUID();
 const sector = randomUUID();
 const otherSector = randomUUID();
 
 const consumer = (): Account => ({
   kind: 'CONSUMER',
   id: randomUUID(),
+  companyId,
   name: null,
   email: null,
   anonymous: true,
@@ -22,6 +24,7 @@ const consumer = (): Account => ({
 const staff = (code: RoleCode, sectorId: string | null): Account => ({
   kind: 'EMPLOYEE',
   id: randomUUID(),
+  companyId,
   name: 'Staff',
   cpf: '52998224725',
   roleId: randomUUID(),

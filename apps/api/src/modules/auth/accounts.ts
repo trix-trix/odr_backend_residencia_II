@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { httpErrors } from '@fastify/sensible';
 import { eq } from 'drizzle-orm';
 
-import { type Database, isUniqueViolation } from '../../db';
+import { type Executor, isUniqueViolation } from '../../db';
 import { type Consumer, consumer } from '../../db/schema';
 import {
   type AccessKey,
@@ -20,12 +20,25 @@ const emailTaken = () => httpErrors.conflict('An account with this email already
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-async function insertConsumer(db: Database, values: Partial<typeof consumer.$inferInsert>) {
+// Row-level security already confines these to the company of the transaction they run in
+// (withCompany); the id is still written explicitly so the policy's check backs it up.
+async function insertConsumer(
+  db: Executor,
+  companyId: string,
+  values: Partial<typeof consumer.$inferInsert>,
+) {
   const now = new Date();
   try {
     const [created] = await db
       .insert(consumer)
-      .values({ id: randomUUID(), version: 0, createdAt: now, updatedAt: now, ...values })
+      .values({
+        id: randomUUID(),
+        version: 0,
+        companyId,
+        createdAt: now,
+        updatedAt: now,
+        ...values,
+      })
       .returning();
     if (!created) {
       throw new Error('Consumer insert returned no row');
@@ -40,21 +53,22 @@ async function insertConsumer(db: Database, values: Partial<typeof consumer.$inf
   }
 }
 
-async function findByEmail(db: Database, email: string) {
+async function findByEmail(db: Executor, email: string) {
   const [found] = await db.select().from(consumer).where(eq(consumer.email, email));
   return found;
 }
 
 /** Public registration only ever creates a consumer, and does not sign in. */
 export async function registerConsumer(
-  db: Database,
+  db: Executor,
+  companyId: string,
   input: { name: string; email: string; password: string },
 ): Promise<Consumer> {
   const email = normalizeEmail(input.email);
   if (await findByEmail(db, email)) {
     throw emailTaken();
   }
-  return insertConsumer(db, {
+  return insertConsumer(db, companyId, {
     name: input.name.trim(),
     email,
     passwordHash: await hashPassword(input.password),
@@ -63,17 +77,18 @@ export async function registerConsumer(
 
 /** The returned key is the only copy; only its hash is stored. */
 export async function registerAnonymous(
-  db: Database,
+  db: Executor,
+  companyId: string,
 ): Promise<{ consumer: Consumer; key: AccessKey }> {
   const key = generateAccessKey();
-  const created = await insertConsumer(db, {
+  const created = await insertConsumer(db, companyId, {
     keySelector: key.selector,
     keyVerifierHash: hashVerifier(key.verifier),
   });
   return { consumer: created, key };
 }
 
-export async function loginWithPassword(db: Database, email: string, password: string) {
+export async function loginWithPassword(db: Executor, email: string, password: string) {
   const found = await findByEmail(db, normalizeEmail(email));
   const matches = await verifyPassword(password, found?.passwordHash ?? null);
   if (!found || !matches || !found.enabled) {
@@ -82,7 +97,7 @@ export async function loginWithPassword(db: Database, email: string, password: s
   return found;
 }
 
-export async function loginWithKey(db: Database, presented: string) {
+export async function loginWithKey(db: Executor, presented: string) {
   const key = parseAccessKey(presented);
   const [found] = key
     ? await db.select().from(consumer).where(eq(consumer.keySelector, key.selector))

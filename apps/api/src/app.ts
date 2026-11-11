@@ -9,7 +9,9 @@ import type { Database } from './db';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
+import { companyRoutes } from './modules/companies/routes';
 import auth from './plugins/auth';
+import company from './plugins/company';
 import db, { type Redis } from './plugins/db';
 import errors from './plugins/errors';
 import session from './plugins/session';
@@ -60,10 +62,11 @@ export async function buildApp(options: AppOptions) {
   await app.register(errors);
   await app.register(db, { config, db: options.db, redis: options.redis });
   await app.register(session);
+  await app.register(company);
   await app.register(auth);
   await app.register(storagePlugin, { storage: options.storage });
 
-  app.get('/health', { config: { access: 'public' } }, async (request, reply) => {
+  app.get('/health', { config: { access: 'public', company: 'none' } }, async (request, reply) => {
     try {
       await Promise.all([app.db.execute(sql`SELECT 1`), app.redis.ping()]);
       return { status: 'UP' };
@@ -72,6 +75,7 @@ export async function buildApp(options: AppOptions) {
       return reply.code(503).send({ status: 'DOWN' });
     }
   });
+  await app.register(companyRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
 

@@ -5,6 +5,8 @@ import type { FastifyInstance } from 'fastify';
 
 import { attachment } from '../../db/schema';
 
+// Maintenance serves every company at once, so it runs as the connecting user, outside
+// row-level security (see withCompany). It takes nothing from a request.
 type Deps = Pick<FastifyInstance, 'db' | 'storage' | 'log'>;
 
 /** Deletes reservations whose upload URL expired, and whatever was uploaded for them. */

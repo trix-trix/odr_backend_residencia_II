@@ -2,6 +2,15 @@
 // CHECK constraints here, not service code. Constraint names are referenced by
 // tests, so keep them stable. Every table has a `version` that updates must
 // match and increment.
+//
+// Many companies share this schema. Every table but `company` carries a
+// `company_id`, and PostgreSQL row-level security (drizzle/0004, not modelled
+// here) confines the request path to one company's rows. References between
+// tables are composite, (company_id, x_id) -> parent (company_id, id), so a row
+// cannot point into another company even for a writer that bypasses RLS. A new
+// company-owned table needs the same: the column, a UNIQUE (company_id, id)
+// if anything references it, composite foreign keys, and a migration that
+// grants it to `residencia_app` and enables RLS with the isolation policy.
 import {
   AccessScope,
   ActorKind,
@@ -53,12 +62,39 @@ const normalizedEmail = (column: AnyPgColumn): SQL =>
 const actorIdMatchesKind = (kind: AnyPgColumn, id: AnyPgColumn): SQL =>
   sql`(${kind} = 'SYSTEM') = (${id} IS NULL)`;
 
+// A customer of the hosted service. Not row-secured: the request path looks it
+// up by slug before it knows which company it serves. `cpf_cnpj` is not unique,
+// because anyone can sign up and a squatter must not block the real company.
+export const company = pgTable(
+  'company',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    slug: varchar('slug', { length: 40 }).notNull(),
+    legalName: varchar('legal_name', { length: 200 }).notNull(),
+    tradeName: varchar('trade_name', { length: 200 }).notNull(),
+    cpfCnpj: varchar('cpf_cnpj', { length: 14 }).notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [
+    unique('company_slug_unique').on(t.slug),
+    check('company_slug_valid', sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'`),
+    check('company_cpf_cnpj_digits', sql`${t.cpfCnpj} ~ '^([0-9]{11}|[0-9]{14})$'`),
+  ],
+);
+
+const companyOwner = (name: string, column: AnyPgColumn) =>
+  foreignKey({ name, columns: [column], foreignColumns: [company.id] });
+
 // Staff cargos. Code finds the seeded ones by `code`; `name` is editable.
 export const role = pgTable(
   'role',
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     code: varchar('code', { length: 32, enum: values(RoleCode) }),
     name: varchar('name', { length: 80 }).notNull(),
     description: varchar('description', { length: 255 }),
@@ -72,8 +108,10 @@ export const role = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
   },
   (t) => [
-    unique('role_code_unique').on(t.code),
-    unique('role_name_unique').on(t.name),
+    unique('role_company_id_id_unique').on(t.companyId, t.id),
+    unique('role_code_unique').on(t.companyId, t.code),
+    unique('role_name_unique').on(t.companyId, t.name),
+    companyOwner('role_company_fk', t.companyId),
     check('role_code_valid', nullOrOneOf(t.code, RoleCode.options)),
     check('role_scope_valid', oneOf(t.scope, AccessScope.options)),
     check('role_permission_mask_non_negative', sql`${t.permissionMask} >= 0`),
@@ -88,6 +126,7 @@ export const consumer = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     name: varchar('name', { length: 120 }),
     cpf: varchar('cpf', { length: 11 }),
     email: varchar('email', { length: 254 }),
@@ -100,9 +139,12 @@ export const consumer = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
   },
   (t) => [
-    unique('consumer_email_unique').on(t.email),
-    unique('consumer_cpf_unique').on(t.cpf),
+    unique('consumer_company_id_id_unique').on(t.companyId, t.id),
+    unique('consumer_email_unique').on(t.companyId, t.email),
+    unique('consumer_cpf_unique').on(t.companyId, t.cpf),
+    // Global: the selector is looked up before the company is known to hold it.
     unique('consumer_key_selector_unique').on(t.keySelector),
+    companyOwner('consumer_company_fk', t.companyId),
     check('consumer_email_normalized', normalizedEmail(t.email)),
     check(
       'consumer_password_credential_complete',
@@ -124,13 +166,18 @@ export const sector = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     name: varchar('name', { length: 120 }).notNull(),
     description: varchar('description', { length: 255 }),
     enabled: boolean('enabled').notNull().default(true),
     createdAt: timestamptz('created_at').notNull(),
     updatedAt: timestamptz('updated_at').notNull(),
   },
-  (t) => [unique('sector_name_unique').on(t.name)],
+  (t) => [
+    unique('sector_company_id_id_unique').on(t.companyId, t.id),
+    unique('sector_name_unique').on(t.companyId, t.name),
+    companyOwner('sector_company_fk', t.companyId),
+  ],
 );
 
 // No password: staff sign in through Gov.br and are matched on the verified
@@ -140,6 +187,7 @@ export const employee = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     name: varchar('name', { length: 120 }).notNull(),
     cpf: varchar('cpf', { length: 11 }).notNull(),
     email: varchar('email', { length: 254 }),
@@ -151,12 +199,23 @@ export const employee = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
   },
   (t) => [
-    unique('employee_cpf_unique').on(t.cpf),
-    unique('employee_gov_sub_unique').on(t.govSub),
+    unique('employee_company_id_id_unique').on(t.companyId, t.id),
+    // Per company: one person may be staff in several.
+    unique('employee_cpf_unique').on(t.companyId, t.cpf),
+    unique('employee_gov_sub_unique').on(t.companyId, t.govSub),
+    companyOwner('employee_company_fk', t.companyId),
     check('employee_cpf_digits', sql`${t.cpf} ~ '^[0-9]{11}$'`),
     check('employee_email_normalized', normalizedEmail(t.email)),
-    foreignKey({ name: 'employee_role_fk', columns: [t.roleId], foreignColumns: [role.id] }),
-    foreignKey({ name: 'employee_sector_fk', columns: [t.sectorId], foreignColumns: [sector.id] }),
+    foreignKey({
+      name: 'employee_role_fk',
+      columns: [t.companyId, t.roleId],
+      foreignColumns: [role.companyId, role.id],
+    }),
+    foreignKey({
+      name: 'employee_sector_fk',
+      columns: [t.companyId, t.sectorId],
+      foreignColumns: [sector.companyId, sector.id],
+    }),
     index('employee_role_id_index').on(t.roleId),
     index('employee_sector_id_index').on(t.sectorId),
   ],
@@ -168,6 +227,7 @@ export const category = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     name: varchar('name', { length: 120 }).notNull(),
     description: varchar('description', { length: 255 }),
     defaultSectorId: uuid('default_sector_id'),
@@ -177,11 +237,13 @@ export const category = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
   },
   (t) => [
-    unique('category_name_unique').on(t.name),
+    unique('category_company_id_id_unique').on(t.companyId, t.id),
+    unique('category_name_unique').on(t.companyId, t.name),
+    companyOwner('category_company_fk', t.companyId),
     foreignKey({
       name: 'category_default_sector_fk',
-      columns: [t.defaultSectorId],
-      foreignColumns: [sector.id],
+      columns: [t.companyId, t.defaultSectorId],
+      foreignColumns: [sector.companyId, sector.id],
     }),
     check(
       'category_default_priority_valid',
@@ -198,6 +260,7 @@ export const ticket = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     type: varchar('type', { length: 16, enum: values(TicketType) }).notNull(),
     categoryId: uuid('category_id').notNull(),
     problem: varchar('problem', { length: 255 }).notNull(),
@@ -217,22 +280,29 @@ export const ticket = pgTable(
     closedAt: timestamptz('closed_at'),
   },
   (t) => [
+    unique('ticket_company_id_id_unique').on(t.companyId, t.id),
+    // Global, like every random value: no two companies hold the same code.
     unique('ticket_tracking_code_unique').on(t.trackingCode),
+    companyOwner('ticket_company_fk', t.companyId),
     foreignKey({
       name: 'ticket_category_fk',
-      columns: [t.categoryId],
-      foreignColumns: [category.id],
+      columns: [t.companyId, t.categoryId],
+      foreignColumns: [category.companyId, category.id],
     }),
     foreignKey({
       name: 'ticket_consumer_fk',
-      columns: [t.consumerId],
-      foreignColumns: [consumer.id],
+      columns: [t.companyId, t.consumerId],
+      foreignColumns: [consumer.companyId, consumer.id],
     }),
-    foreignKey({ name: 'ticket_sector_fk', columns: [t.sectorId], foreignColumns: [sector.id] }),
+    foreignKey({
+      name: 'ticket_sector_fk',
+      columns: [t.companyId, t.sectorId],
+      foreignColumns: [sector.companyId, sector.id],
+    }),
     foreignKey({
       name: 'ticket_assignee_fk',
-      columns: [t.assigneeId],
-      foreignColumns: [employee.id],
+      columns: [t.companyId, t.assigneeId],
+      foreignColumns: [employee.companyId, employee.id],
     }),
     check('ticket_type_valid', oneOf(t.type, TicketType.options)),
     check('ticket_status_valid', oneOf(t.status, TicketStatus.options)),
@@ -259,6 +329,7 @@ export const ticketEvent = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     ticketId: uuid('ticket_id').notNull(),
     kind: varchar('kind', { length: 32, enum: values(TicketEventKind) }).notNull(),
     actorKind: varchar('actor_kind', { length: 16, enum: values(ActorKind) }).notNull(),
@@ -267,10 +338,11 @@ export const ticketEvent = pgTable(
     occurredAt: timestamptz('occurred_at').notNull(),
   },
   (t) => [
+    companyOwner('ticket_event_company_fk', t.companyId),
     foreignKey({
       name: 'ticket_event_ticket_fk',
-      columns: [t.ticketId],
-      foreignColumns: [ticket.id],
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
     }),
     check('ticket_event_actor_kind_valid', oneOf(t.actorKind, ActorKind.options)),
     check('ticket_event_actor_id_matches_kind', actorIdMatchesKind(t.actorKind, t.actorId)),
@@ -285,16 +357,19 @@ export const conversation = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     ticketId: uuid('ticket_id').notNull(),
     type: varchar('type', { length: 16, enum: values(ConversationType) }).notNull(),
     openedAt: timestamptz('opened_at').notNull(),
     closedAt: timestamptz('closed_at'),
   },
   (t) => [
+    unique('conversation_company_id_id_unique').on(t.companyId, t.id),
+    companyOwner('conversation_company_fk', t.companyId),
     foreignKey({
       name: 'conversation_ticket_fk',
-      columns: [t.ticketId],
-      foreignColumns: [ticket.id],
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
     }),
     check('conversation_type_valid', oneOf(t.type, ConversationType.options)),
     unique('conversation_ticket_type_unique').on(t.ticketId, t.type),
@@ -310,6 +385,7 @@ export const message = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     conversationId: uuid('conversation_id').notNull(),
     authorKind: varchar('author_kind', { length: 16, enum: values(ActorKind) }).notNull(),
     authorId: uuid('author_id'),
@@ -317,10 +393,12 @@ export const message = pgTable(
     sentAt: timestamptz('sent_at').notNull(),
   },
   (t) => [
+    unique('message_company_id_id_unique').on(t.companyId, t.id),
+    companyOwner('message_company_fk', t.companyId),
     foreignKey({
       name: 'message_conversation_fk',
-      columns: [t.conversationId],
-      foreignColumns: [conversation.id],
+      columns: [t.companyId, t.conversationId],
+      foreignColumns: [conversation.companyId, conversation.id],
     }),
     check('message_author_kind_valid', oneOf(t.authorKind, ActorKind.options)),
     check('message_author_id_matches_kind', actorIdMatchesKind(t.authorKind, t.authorId)),
@@ -336,6 +414,7 @@ export const attachment = pgTable(
   {
     id: uuid('id').primaryKey(),
     version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
     ticketId: uuid('ticket_id'),
     messageId: uuid('message_id'),
     status: varchar('status', { length: 16, enum: values(AttachmentStatus) }).notNull(),
@@ -351,15 +430,16 @@ export const attachment = pgTable(
   },
   (t) => [
     unique('attachment_storage_key_unique').on(t.storageKey),
+    companyOwner('attachment_company_fk', t.companyId),
     foreignKey({
       name: 'attachment_ticket_fk',
-      columns: [t.ticketId],
-      foreignColumns: [ticket.id],
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
     }),
     foreignKey({
       name: 'attachment_message_fk',
-      columns: [t.messageId],
-      foreignColumns: [message.id],
+      columns: [t.companyId, t.messageId],
+      foreignColumns: [message.companyId, message.id],
     }),
     check(
       'attachment_has_exactly_one_owner',
@@ -383,6 +463,7 @@ export const attachment = pgTable(
   ],
 );
 
+export type Company = typeof company.$inferSelect;
 export type Role = typeof role.$inferSelect;
 export type Consumer = typeof consumer.$inferSelect;
 export type Employee = typeof employee.$inferSelect;

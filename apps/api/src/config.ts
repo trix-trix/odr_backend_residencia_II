@@ -40,9 +40,6 @@ const Environment = z.object({
   SESSION_NAMESPACE: z.string().min(1).default('residencia:session'),
   SESSION_TIMEOUT_SECONDS: seconds(30 * 60),
 
-  BOOTSTRAP_ADMIN_CPF: optional,
-  BOOTSTRAP_ADMIN_NAME: optional,
-
   GOVBR_ISSUER: z.url().default('https://sso.acesso.gov.br'),
   GOVBR_CLIENT_ID: optional,
   GOVBR_CLIENT_SECRET: optional,
@@ -69,6 +66,14 @@ const Environment = z.object({
   ATTACHMENT_DOWNLOAD_URL_TTL_SECONDS: seconds(60),
   // Upload URLs one account may request per minute.
   ATTACHMENT_UPLOAD_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  // Placeholders like the attachment limits. Requests per minute per IP on the public auth
+  // endpoints; anonymous minting writes a row each time, so it is the tightest.
+  AUTH_LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  AUTH_KEY_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  AUTH_ANONYMOUS_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  // Company signups per minute per IP. Each writes a company, three roles and an employee.
+  COMPANY_SIGNUP_RATE_LIMIT: z.coerce.number().int().positive().default(3),
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
   ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
 });
@@ -98,12 +103,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       namespace: e.SESSION_NAMESPACE,
       timeoutSeconds: e.SESSION_TIMEOUT_SECONDS,
     },
-    bootstrapAdmin: e.BOOTSTRAP_ADMIN_CPF
-      ? { cpf: e.BOOTSTRAP_ADMIN_CPF, name: e.BOOTSTRAP_ADMIN_NAME }
-      : undefined,
     govBr: govBrConfig(e),
     storage: storageConfig(e),
     attachments: attachmentConfig(e),
+    companySignupRateLimit: e.COMPANY_SIGNUP_RATE_LIMIT,
+    authRateLimits: {
+      login: e.AUTH_LOGIN_RATE_LIMIT,
+      key: e.AUTH_KEY_RATE_LIMIT,
+      register: e.AUTH_REGISTER_RATE_LIMIT,
+      anonymous: e.AUTH_ANONYMOUS_RATE_LIMIT,
+    },
   };
 }
 

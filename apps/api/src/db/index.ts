@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -8,8 +9,37 @@ import { Pool } from 'pg';
 import * as schema from './schema';
 
 export type Database = NodePgDatabase<typeof schema>;
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 /** A transaction, or the database itself. */
-export type Executor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Executor = Database | Transaction;
+
+// The role drizzle/0004 creates and secures the company-owned tables against.
+const APP_ROLE = 'residencia_app';
+
+/**
+ * Runs `fn` in a transaction that sees one company's rows and no one else's.
+ * Every query on a company-owned table in the request path goes through this.
+ *
+ * Row-level security applies to `residencia_app`, not to the connecting user,
+ * which owns the tables (and is a superuser in development), so the role is
+ * switched for the transaction. Outside it, queries run unrestricted: that is
+ * how signup, company lookup and attachment maintenance work across companies,
+ * and why they must never take a company id from a request body.
+ *
+ * Throwing rolls everything back, so work that must survive a failure (a row
+ * deleted before an error is reported) belongs in a transaction of its own.
+ */
+export function withCompany<T>(
+  db: Database,
+  companyId: string,
+  fn: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL ROLE ${sql.identifier(APP_ROLE)}`);
+    await tx.execute(sql`SELECT set_config('app.company_id', ${companyId}, true)`);
+    return fn(tx);
+  });
+}
 
 export function connectDatabase(url: string): { db: Database; close: () => Promise<void> } {
   const pool = new Pool({ connectionString: url });

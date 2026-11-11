@@ -1,12 +1,11 @@
 # ODRCOM Residencia
 
-Backend for a self-service platform that serves several companies, organized by
-sectors. A chamado is a `Ticket` whose `type` is `RECLAMACAO` or `DENUNCIA`. The
-team decided on the multi-company model, but the code does not implement it yet:
-no table carries a `companyId` and no query filters by company, so one database
-behaves as a single company today. Company registration and configuration,
-filiais, and sector management are planned, and how companies are isolated from
-one another is still open; see [TODO.md](TODO.md) and [AGENTS.md](AGENTS.md).
+Backend for a hosted, self-service product: many companies share one database,
+each organized by sectors. A chamado is a `Ticket` whose `type` is `RECLAMACAO`
+or `DENUNCIA`. Every company-owned table carries a `company_id`, and PostgreSQL
+row-level security confines each request to its own company's rows; see
+[Companies](#companies). Company branding, filiais, and sector management are
+planned; see [TODO.md](TODO.md) and [AGENTS.md](AGENTS.md).
 
 ## Repository layout
 
@@ -97,18 +96,87 @@ the enums in `@residencia/contracts`, so adding a value there produces the
 migration that widens the constraint.
 
 The first migration is a baseline equal to the schema the Java build's Flyway
-V1–V7 produced, without V1's unused `company` table. The second seeds the three
-staff roles. A database created by Flyway cannot be carried over in place;
-local databases start fresh as `residencia` and `residencia_test`.
+V1–V7 produced, without V1's unused `company` table. The second seeded the three
+staff roles (they are per company now, created at signup). `0003_multi_company`
+adds the `company` table and a `company_id` to every company-owned table, and
+`0004_company_row_level_security` creates the `residencia_app` role, its grants
+and the row-level security policies; the latter is custom SQL because
+drizzle-kit does not model roles or policies. A database that already held
+rows gets a `default` company that owns them, with placeholder legal data
+(`cpf_cnpj` all zeros) to correct and `default` as the `X-Company` slug; one
+holding only the seeded roles gets none and the global roles are removed. A
+Flyway-created database cannot be carried over in place; local databases start
+fresh as `residencia` and `residencia_test`.
 
 Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
 which can declare `CHECK` constraints but rejected every hand-written one as a
 failed migration. See [TODO.md](TODO.md).
 
+## Companies
+
+Many companies share one database and one deployment. Self-service signup
+creates them; there is no operator step.
+
+**Naming the company.** Every request except a few names its company in the
+`X-Company: <slug>` header (`COMPANY_HEADER_NAME` in `@residencia/contracts`).
+The slug is 3–40 lowercase letters, digits and inner hyphens. A missing,
+malformed, unknown or disabled slug is `404` with `Company not found`, the same
+for every path. The check runs first, then CSRF (`403`), then authentication
+(`401`), then permission (`403`), so a visitor who names a real company still
+gets `401` rather than learning which paths exist. These need no company:
+`GET /health`, `GET /api/auth/csrf`, `POST /api/auth/logout`,
+`POST /api/companies`, the Gov.br start and callback, and the storage URLs
+(their signature is the authorization).
+
+**One browser, one company at a time.** A session belongs to the company it was
+issued for. Presented under another company's header it counts as signed out,
+and signing in to a second company replaces the first session (there is one
+`SESSION` cookie). The frontend must send the header on every call and treat a
+`404 Company not found` as a wrong or disabled address.
+
+**Signup.** `POST /api/companies` is public, needs a CSRF token like every
+unsafe request, and is limited per IP (`COMPANY_SIGNUP_RATE_LIMIT`, 3 a minute).
+Body:
+
+```json
+{
+  "slug": "acme", "legalName": "Acme Comércio Ltda", "tradeName": "Acme",
+  "cpfCnpj": "11.222.333/0001-81",
+  "admin": { "name": "Ana Admin", "cpf": "529.982.247-25" }
+}
+```
+
+In one transaction it creates the company, its three seeded roles (`MEDIATOR`,
+`MANAGER`, `ADMIN`, from `SEEDED_ROLES`) and the administrator as an `ADMIN`
+employee. Documents are check-digit validated and stored as digits. Returns
+`201` with the company (`id`, `slug`, `legalName`, `tradeName`, `cpfCnpj`,
+`enabled`, `createdAt`), `400` for invalid fields (including reserved slugs such
+as `admin` and `www`) and `409` when the slug is taken. The administrator then
+signs in through Gov.br with `?company=<slug>`. The CPF/CNPJ is deliberately not
+unique: see TODO.md.
+
+**Isolation.** Every table but `company` has a `company_id`, and references are
+composite — `(company_id, x_id)` to the parent's `(company_id, id)` — so no row
+can point into another company even for a writer that bypasses row-level
+security. Uniqueness is per company (emails, CPFs, names, role codes), so one
+person can be staff in two companies; random values (access-key selector,
+tracking code, storage key) stay globally unique. Row-level security is
+enabled on every company-owned table with one policy, for the `residencia_app`
+role, comparing `company_id` with the `app.company_id` setting. The connecting
+user owns the tables and bypasses RLS (it is a superuser in Compose), so
+request-path code runs in `withCompany(db, companyId, fn)`
+(`apps/api/src/db/index.ts`): a transaction that does `SET LOCAL ROLE
+residencia_app` and sets `app.company_id`. Signup, company lookup, migrations
+and attachment maintenance run outside it, as the owner, across companies. The
+migration creates `residencia_app` (`NOLOGIN`), which needs `CREATEROLE` or a
+superuser, and grants it to the migrating user.
+
 ## Authentication API
 
 Server-side sessions in Redis, carried by the `SESSION` cookie. There are no
-bearer tokens. All request bodies below are JSON.
+bearer tokens. All request bodies below are JSON. Unless noted, every route
+below needs the `X-Company` header (see [Companies](#companies)), and accounts,
+emails and access keys exist within one company.
 
 There are three ways in, and none of them can produce staff access:
 
@@ -120,17 +188,19 @@ There are three ways in, and none of them can produce staff access:
 | Method and path | Behavior |
 | --- | --- |
 | `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null}` for a visitor with no session; otherwise includes the current account under `account`. Does not create a session by itself. |
-| `GET /api/auth/csrf` | Public. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
+| `GET /api/auth/csrf` | Public, no company needed. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
 | `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
 | `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
-| `POST /api/auth/logout` | Requires CSRF; ends the Redis session, clears the cookie, and returns `204`. |
-| `GET /oauth2/authorization/govbr` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff cannot sign in at all. |
-| `GET /health` | Public. `{"status":"UP"}` when PostgreSQL and Redis answer, `503` otherwise. Replaces Spring's `/actuator/health`. |
+| `POST /api/auth/logout` | Requires CSRF, no company needed; ends the Redis session, clears the cookie, and returns `204`. |
+| `GET /oauth2/authorization/govbr?company=<slug>` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff cannot sign in at all. A browser navigation cannot carry `X-Company`, so the company rides in the query: `400` without a valid one, `404` for an unknown or disabled one. |
+| `POST /api/companies` | Company signup; see [Companies](#companies). |
+| `GET /health` | Public, no company needed. `{"status":"UP"}` when PostgreSQL and Redis answer, `503` otherwise. Replaces Spring's `/actuator/health`. |
 
-Registration trims names and emails and lowercases emails. Passwords must be
+Registration trims names and emails and lowercases emails; an email is unique
+within a company, not across them. Passwords must be
 12–128 characters and are stored as Argon2id hashes in the standard PHC
 format (`$argon2id$v=19$m=19456,t=2,p=1$…`: OWASP's minimum cost, recorded in
 each hash so it can be raised later), using Node's built-in `crypto.argon2`
@@ -164,6 +234,12 @@ on the verified CPF claim — never on email, which is self-asserted and mutable
 The Gov.br subject is bound to the row on first login, and authorities always
 come from the employee's role, never from the provider.
 
+The login begins at `GET /oauth2/authorization/govbr?company=<slug>`, which
+remembers the company in the session while the browser visits Gov.br. The
+callback looks the employee up inside that company only, so one person who is
+staff in two companies signs in to whichever began the flow, and signs in with
+that company in the session.
+
 The flow is OpenID Connect authorization code with PKCE, state and nonce. Set
 `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET` and `GOVBR_REDIRECT_URI` (use
 `https://sso.staging.acesso.gov.br` as `GOVBR_ISSUER` while testing). The
@@ -172,23 +248,20 @@ client already registered with Gov.br keeps its redirect URI. A successful
 login redirects to `GOVBR_POST_LOGIN_REDIRECT`; a refused one answers `401`
 with an `ApiError`.
 
-Because staff rows must pre-exist, nothing in the running application can create
-the first administrator. Set `BOOTSTRAP_ADMIN_CPF` (and optionally
-`BOOTSTRAP_ADMIN_NAME`) to provision one at startup; it only ever creates, and
-never raises an existing employee's role. Gov.br login has never run against
+Because staff rows must pre-exist, a company's first administrator comes from
+its signup. Nothing else creates staff yet. Gov.br login has never run against
 the real provider, and the confiability level (selo) is not checked.
 
 ### Roles and permissions
 
-Roles are rows in `role`, so an installation can define its own cargos, and they
-describe **staff only**. Three are seeded with an immutable `code`: `MEDIATOR`
+Roles are rows in `role`, per company, so a company can define its own cargos,
+and they describe **staff only**. Three are created with every company, each
+with an immutable `code`: `MEDIATOR`
 (the common staff member, who works and mediates cases in their sector),
 `MANAGER` (Gerente, who supervises one sector and administers staff access in
-it), and `ADMIN`. The team has decided to keep `EMPLOYEE` (suporte N1: attends,
-negotiates, refers to mediation) apart from `MEDIATOR` (suporte N2: conducts the
-mediation), but only the three roles above are seeded today. A role's
-capabilities are a `Permission` bitmask; its `name` is administrator-editable, so
-look a seeded role up by `code`. Roles an installation creates have `code: null`.
+it), and `ADMIN`. A role's capabilities are a `Permission` bitmask; its `name` is
+administrator-editable, so look a seeded role up by `code`. Roles an installation
+creates have `code: null`.
 
 Consumers deliberately reference no role. Their capabilities are fixed in code,
 so no administrator edit can widen them.
@@ -234,7 +307,8 @@ installation with no enabled `INSTALLATION_CONFIGURE` holder.
 
 Validation failures return `400`, invalid credentials (including disabled
 accounts) `401`, access and CSRF failures `403`, missing or unreadable records
-`404`, and duplicate registration and state conflicts `409`. Every error is an
+`404` (including `Company not found`), and duplicate registration, taken
+company slugs and state conflicts `409`. Every error is an
 `ApiError`: `{"message": "…", "fieldErrors": {"field": "first problem"}}`. Auth
 errors never redirect.
 
@@ -260,7 +334,8 @@ Secure cookie. Sessions expire after 30 minutes of inactivity
 (`SESSION_TIMEOUT_SECONDS`): every request pushes the Redis key's expiry out
 again. Keys live under `residencia:session:sessions:<id>`
 (`SESSION_NAMESPACE`); future WebSocket signaling should use separate keys and
-channels. Each installation needs its own database and Redis namespace.
+channels. Companies share the database and the Redis namespace; a session
+carries its `companyId`.
 
 An unauthenticated visitor has no account at all and is never assigned a shared
 guest identity; holding a session or CSRF cookie grants no access to private
@@ -273,7 +348,14 @@ schema whenever it is read back: a session whose shape no longer matches (after
 a deploy that changes it) counts as signed out rather than being trusted, so no
 Redis flush is needed. Editing a role does not reach anyone already signed in
 until their session ends; account management must add revocation. Password
-recovery, email verification and rate limiting are not implemented.
+recovery and email verification are not implemented.
+
+The four public credential endpoints are rate-limited per client IP (`429` beyond,
+per minute): `AUTH_LOGIN_RATE_LIMIT` and `AUTH_KEY_RATE_LIMIT` (10),
+`AUTH_REGISTER_RATE_LIMIT` and `AUTH_ANONYMOUS_RATE_LIMIT` (5). Behind a proxy,
+`TRUST_PROXY=true` is needed or every caller shares the proxy's IP. A Gov.br
+login for an employee already bound to a different Gov.br subject is refused
+rather than rebinding it.
 
 ## The chamado
 
@@ -285,11 +367,10 @@ An *atendimento* is not a row. The staff member working a chamado is its
 `assignee_id`, so "Meus atendimentos" is a query over assignment, and every
 routing, reply and status change is appended to `ticket_event` — the andamento
 that "Status/andamento" and "Visualizar andamento" read. Mediation is a phase of
-the same ticket rather than its own aggregate, which held while one cargo worked
-and mediated a chamado; accepting, refusing, agreeing and formalising are event
-kinds, and a refusal stays distinct from a mediation that ran and reached no
-agreement. With `EMPLOYEE` and `MEDIATOR` to be separate again, whether
-mediation needs its own table is open.
+the same ticket rather than its own aggregate, because on this platform the
+staff member who works a chamado is the mediator; accepting, refusing, agreeing
+and formalising are event kinds, and a refusal stays distinct from a mediation
+that ran and reached no agreement.
 
 Every ticket is filed under a `category`, which is what lets an arriving chamado
 be graded and routed: a category names the sector that normally handles its kind
@@ -380,8 +461,7 @@ filed, anonymous or not. An employee reads what they are assigned, and with
 `TICKET_VIEW_ALL` whatever their scope reaches: their own sector at `SECTOR`,
 everything at `INSTALLATION`. `FILIAL` reaches only the employee's own sector
 for now. A chamado still in triage has no sector, so only installation scope
-reaches it. Installation scope spans the whole database, since nothing scopes
-reads by company yet. A tracking code grants nothing.
+reaches it. A tracking code grants nothing.
 
 **Who can write.** Only the consumer attaches to the chamado directly; staff
 send files through their own messages, and only a message's author attaches to
@@ -395,8 +475,8 @@ HTML, SVG and XML are never accepted. The filename is a label, cleaned before
 storage: path segments, control and bidi-override characters and characters
 Windows reserves are removed, it is cut to 150 characters, and its extension is
 made to match the type (`programa.exe` holding a PNG becomes
-`programa.exe.png`). Storage keys are `tickets/{ticketId}/{attachmentId}` and
-never exposed.
+`programa.exe.png`). Storage keys are
+`companies/{companyId}/tickets/{ticketId}/{attachmentId}` and never exposed.
 
 **Limits** are placeholders, not agreed rules:
 
@@ -424,7 +504,7 @@ previews images should fetch the bytes and show them from a blob URL.
 | `412` | At storage: something was already uploaded to that URL |
 | `413` | Declared size over the per-file limit |
 | `415` | Type not accepted, declared or found |
-| `429` | Too many upload requests |
+| `429` | Too many upload requests (see also the auth limits under Authentication) |
 
 ### Storage
 
@@ -512,17 +592,25 @@ MinIO runs, `TEST_S3_ENDPOINT`. Without them the defaults are
 and `TEST_S3_SECRET_KEY` default to the Compose credentials. Both storage
 adapters pass the same contract test.
 
-Integration tests clear every table but `role` in the test database and use the
-Redis namespace `residencia:test:session`, so run one suite at a time per
-database. Requests go through Fastify's `inject` with a cookie-keeping test
-browser, so sessions really round-trip through Redis; nothing mocks a login.
-Staff cannot reach Gov.br in a test, so a test-only route establishes the same
-session the Gov.br callback does.
+Integration tests clear every table in the test database, companies and roles
+included, and use the Redis namespace `residencia:test:session`, so run one
+suite at a time per database. The harness creates a company (`test-company`)
+and its test browser sends it as `X-Company`. Requests go through Fastify's
+`inject` with a cookie-keeping test browser, so sessions really round-trip
+through Redis; nothing mocks a login. Staff cannot reach Gov.br in a test, so a
+test-only route establishes the same session the Gov.br callback does, within
+the request's company; the Gov.br start and callback themselves run against a
+fake provider client.
 
 Coverage includes visitor boundaries, CSRF, registration validation and
 uniqueness races, credential failures, disabled-account login, Redis session
 rotation, expiry, logout and stale shapes, permission-based admin routes,
 access-key issuance and reuse, a Gov.br login reaching only a provisioned
-employee, the pinned `Permission` bits and the seeded role rows, every schema
-constraint the chamado relies on, and the attachment contract including
-concurrent uploads against the per-chamado limit.
+employee, the pinned `Permission` bits and the roles signup creates, every
+schema constraint the chamado relies on, and the attachment contract including
+concurrent uploads against the per-chamado limit. `tenancy.integration.test.ts`
+proves row-level security isolates companies (it fails if `withCompany` stops
+switching role, since the test user is a superuser), that composite foreign
+keys refuse cross-company references, and that every company-owned table has a
+policy and grant; `companies.integration.test.ts` covers signup, the header,
+sessions across companies and Gov.br within a company.
