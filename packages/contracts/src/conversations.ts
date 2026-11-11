@@ -1,4 +1,4 @@
-// Planned: the tables exist, the API has no conversation or message routes yet.
+// Served by apps/api/src/modules/conversations. Mediation conversations have no flow yet.
 import { z } from 'zod';
 
 import { ConversationType } from './enums';

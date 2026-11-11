@@ -480,6 +480,20 @@ regard to case) with `POST /api/tickets`. Repeating the same key and body
 replays the first response, including concurrent repeats; the same key with a
 different body is `409`. Keys are scoped to the account.
 
+## Conversations API
+
+All routes need a session and `X-Company`; unsafe methods need CSRF. Access
+follows the chamado: whoever may read it (`canReadTicket`) reads its
+conversations, and anyone else gets `404`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/tickets/{id}/conversations` | The chamado's conversations (`ConversationList`). The `ATTENDANCE` conversation is opened the first time anyone looks while the chamado is open. |
+| `GET /api/conversations/{id}/messages` | `MessagePage`, newest first; `nextCursor` reaches older messages (`?cursor=`, `?pageSize=`). A malformed cursor is `400`. Each message carries its author's name and its confirmed files. |
+| `POST /api/conversations/{id}/messages` | `SendMessageRequest`; `201` with the `MessageResponse`. The consumer posts with `TICKET_REPLY`; staff post with `TICKET_RESPOND` when they are the assignee or hold `TICKET_ASSIGN` (`403` otherwise). A closed chamado or conversation is `409`. `attachmentIds` must be empty: files go up afterwards through `/api/messages/{id}/attachments`. A staff reply appends a `REPLIED` event. The other side is notified (`NEW_MESSAGE`): the consumer, or the assignee if there is one. An `Idempotency-Key` replays the first message for 24 hours (`200`), remembered in Redis per account. |
+
+Messages are immutable. Delivery is polling; there is no WebSocket channel.
+
 ## Administration API
 
 Company administration. All routes need a session, `X-Company` and, on writes,

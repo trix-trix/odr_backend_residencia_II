@@ -8,8 +8,7 @@ import {
 
 import { apiRequest } from '@/lib/api/client';
 
-// The contracts define the shapes but not the paths. These follow the REST pattern of
-// the routes that exist and are an assumption until the API implements them.
+// Paths as the API serves them; see the README's Conversations API.
 
 export function listConversations(ticketId: string): Promise<ConversationList> {
   return apiRequest({

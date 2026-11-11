@@ -6,6 +6,7 @@ import { QueryError } from '@/components/query-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
 import { BackLink } from '@/components/back-link';
+import { conversationReadOnlyReason } from '@/features/conversations/can-write';
 import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
 import { mediationEnabled } from '@/lib/features';
 import { AgreementPanel } from '@/features/mediation/components/agreement-panel';
@@ -58,7 +59,10 @@ export function TicketDetailPage() {
               )}
             </>
           ) : null}
-          <ConversationPanel ticketId={ticketId} />
+          <ConversationPanel
+            ticketId={ticketId}
+            readOnly={account ? conversationReadOnlyReason(ticket.data, account) : null}
+          />
           <TicketAttachments ticketId={ticketId} />
           <TicketTimeline
             viewer={account?.kind === 'EMPLOYEE' ? 'EMPLOYEE' : 'CONSUMER'}

@@ -305,13 +305,17 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Define conversation participants. They are derived from the ticket — its
   consumer and its assignee — and no membership table was invented ahead of the
   access rules that would use it.
-- [ ] Provide conversation lists, authorized message history, and send/receive
-  behavior for consumers, employees, company participants, and mediators.
+- [x] Provide conversation lists, authorized message history, and send behavior
+  for the attendance conversation (`modules/conversations/routes.ts`): the
+  consumer, the assignee and holders of `TICKET_ASSIGN` post; anyone who may
+  read the chamado reads; each side is notified. Delivery is HTTP polling.
+  Mediation conversations still have no flow.
 - [ ] Decide the delivery mechanism; if using the declared WebSocket dependency,
   authorize subscriptions and publishing as well as HTTP access. Use Redis for
   signaling, with keys/channels separate from auth sessions.
-- [ ] Define how sending a message affects case progress; verify participants
-  cannot read or modify another case's conversation.
+- [ ] Define how sending a message affects case progress. Provisionally, a staff
+  reply appends a `REPLIED` event and a consumer message appends nothing; neither
+  changes the status. Reading another case's conversation is `404` (tested).
 
 ## 7. Mediation, resolution, and satisfaction
 

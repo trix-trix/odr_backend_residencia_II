@@ -23,7 +23,7 @@ import {
   startTicketUpload,
 } from './uploads';
 
-const toResponse = (file: Attachment): AttachmentResponse => ({
+export const toResponse = (file: Attachment): AttachmentResponse => ({
   id: file.id,
   ticketId: file.ticketId,
   messageId: file.messageId,

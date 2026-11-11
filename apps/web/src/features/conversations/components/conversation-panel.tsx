@@ -15,7 +15,14 @@ import { MessageComposer } from './message-composer';
 import { MessageList } from './message-list';
 
 /** The conversations of one chamado: attendance and, once it exists, mediation. */
-export function ConversationPanel({ ticketId }: { ticketId: string }) {
+export function ConversationPanel({
+  ticketId,
+  readOnly = null,
+}: {
+  ticketId: string;
+  /** Why the viewer may not write; null when they may. */
+  readOnly?: string | null;
+}) {
   const conversations = useConversations(ticketId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -49,6 +56,7 @@ export function ConversationPanel({ ticketId }: { ticketId: string }) {
       {conversations.data && conversations.data.length > 0 ? (
         <Conversations
           conversations={conversations.data}
+          readOnly={readOnly}
           selectedId={selectedId}
           onSelect={setSelectedId}
         />
@@ -61,8 +69,10 @@ function Conversations({
   conversations,
   selectedId,
   onSelect,
+  readOnly,
 }: {
   conversations: readonly ConversationResponse[];
+  readOnly: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -90,12 +100,18 @@ function Conversations({
       ) : null}
 
       {/* Keyed so each conversation keeps its own composer text and message pages. */}
-      <ConversationView key={current.id} conversation={current} />
+      <ConversationView key={current.id} conversation={current} readOnly={readOnly} />
     </div>
   );
 }
 
-function ConversationView({ conversation }: { conversation: ConversationResponse }) {
+function ConversationView({
+  conversation,
+  readOnly,
+}: {
+  conversation: ConversationResponse;
+  readOnly: string | null;
+}) {
   const messages = useMessages(conversation.id);
 
   return (
@@ -116,7 +132,11 @@ function ConversationView({ conversation }: { conversation: ConversationResponse
         loadingMore={messages.isFetchingNextPage}
         onLoadMore={() => void messages.fetchNextPage()}
       />
-      <MessageComposer conversationId={conversation.id} closed={conversation.closedAt !== null} />
+      <MessageComposer
+        conversationId={conversation.id}
+        closed={conversation.closedAt !== null}
+        readOnly={readOnly}
+      />
     </div>
   );
 }

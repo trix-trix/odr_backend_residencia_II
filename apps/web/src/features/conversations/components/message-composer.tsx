@@ -36,12 +36,18 @@ function patchAt(items: Upload[], index: number, patch: Partial<Upload>): Upload
 export function MessageComposer({
   conversationId,
   closed = false,
+  readOnly = null,
 }: {
   conversationId: string;
   closed?: boolean;
+  /** Why this account may not write here; null when it may. */
+  readOnly?: string | null;
 }) {
   if (closed) {
     return <p className="text-sm text-muted-foreground">Esta conversa foi encerrada.</p>;
+  }
+  if (readOnly) {
+    return <p className="text-sm text-muted-foreground">{readOnly}</p>;
   }
   return <ComposerForm conversationId={conversationId} />;
 }
