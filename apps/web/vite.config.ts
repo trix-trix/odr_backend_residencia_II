@@ -12,6 +12,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      // Read the contracts from source: their compiled output is deleted and rewritten on
+      // every change, and a request in that window fails with an unresolved import.
+      '@residencia/contracts': path.resolve(
+        import.meta.dirname,
+        '../../packages/contracts/src/index.ts',
+      ),
     },
   },
   server: {
