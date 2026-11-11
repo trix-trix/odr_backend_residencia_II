@@ -312,7 +312,7 @@ export function RootLayout() {
           <div className="hidden shrink-0 items-center gap-2 md:flex">
             {account !== null ? (
               <>
-                <NotificationsLink className={linkClass} />
+                <NotificationsLink variant="icon" />
                 <AccountMenu account={account} signingOut={logout.isPending} onSignOut={signOut} />
               </>
             ) : visitor ? (
