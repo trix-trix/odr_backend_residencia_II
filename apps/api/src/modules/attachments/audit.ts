@@ -17,7 +17,7 @@ type Action = 'upload' | 'download';
 const record = (log: FastifyBaseLogger) => log.child({ audit: 'attachment' });
 
 /**
- * Runs `operation` and logs its outcome: `succeeded` names what the result was about, `known`
+ * Runs `operation` and logs its outcome: `succeeded` names what the result was about (null: nothing to log), `known`
  * what the request already says if it fails. Without `succeeded`, only a rejection is logged
  * (starting an upload is not itself an upload). The error is rethrown untouched.
  */
@@ -26,9 +26,9 @@ export async function audited<T>(
   account: Account,
   companyId: string,
   action: Action,
-  known: Subject,
+  known: Subject | (() => Promise<Subject>),
   operation: () => Promise<T>,
-  succeeded?: (result: T) => Subject,
+  succeeded?: (result: T) => Subject | null,
 ): Promise<T> {
   const log = record(request.log);
   const base = { action, companyId, actorKind: account.kind };
@@ -41,11 +41,12 @@ export async function audited<T>(
   try {
     result = await operation();
   } catch (error) {
+    const subject = typeof known === 'function' ? await known().catch(() => ({})) : known;
     const status = (error as { statusCode?: unknown }).statusCode;
     log.warn(
       {
         ...base,
-        ...field(known),
+        ...field(subject),
         result: 'REJECTED',
         statusCode: typeof status === 'number' ? status : 500,
         reason: error instanceof Error ? error.constructor.name : typeof error,
@@ -54,13 +55,14 @@ export async function audited<T>(
     );
     throw error;
   }
-  if (!succeeded) {
+  const subject = succeeded?.(result);
+  if (!subject) {
     return result;
   }
   log.info(
     {
       ...base,
-      ...field(succeeded(result)),
+      ...field(subject),
       result: action === 'upload' ? 'CREATED' : 'OK',
     },
     action === 'upload' ? 'attachment uploaded' : 'attachment downloaded',

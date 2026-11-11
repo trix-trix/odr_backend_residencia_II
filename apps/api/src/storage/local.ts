@@ -16,7 +16,8 @@ import { type Storage, requireValidKey } from './types';
 // presigned URLs: the API signs a short-lived token and serves the upload and
 // download routes itself, so clients follow the same flow as with S3 or R2.
 
-const BASE_PATH = '/api/storage/local';
+export const LOCAL_STORAGE_PATH = '/api/storage/local';
+const BASE_PATH = LOCAL_STORAGE_PATH;
 
 const Token = z.discriminatedUnion('op', [
   z.object({

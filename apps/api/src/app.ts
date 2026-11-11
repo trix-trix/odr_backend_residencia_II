@@ -1,6 +1,6 @@
 import sensible from '@fastify/sensible';
 import { sql } from 'drizzle-orm';
-import Fastify, { type FastifyServerOptions } from 'fastify';
+import Fastify, { type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import secureJson from 'secure-json-parse';
 
@@ -24,7 +24,35 @@ import db, { type Redis } from './plugins/db';
 import errors from './plugins/errors';
 import session from './plugins/session';
 import storagePlugin from './plugins/storage';
+import { LOCAL_STORAGE_PATH } from './storage/local';
 import type { Storage } from './storage/types';
+
+const TOKEN_PARAM = /([?&]token=)[^&#]*/;
+
+/** The local storage URLs carry a bearer token (and the storage key) in the query: never log it. */
+export function redactUrl(url: string): string {
+  return url.startsWith(LOCAL_STORAGE_PATH) ? url.replace(TOKEN_PARAM, '$1<redacted>') : url;
+}
+
+function withRedactedRequests(logger: NonNullable<AppOptions['logger']>) {
+  if (typeof logger !== 'object') {
+    return logger;
+  }
+  return {
+    ...logger,
+    serializers: {
+      // Fastify's own request fields, with the URL redacted.
+      req: (request: FastifyRequest) => ({
+        method: request.method,
+        url: redactUrl(request.url),
+        host: request.host,
+        remoteAddress: request.ip,
+        remotePort: request.socket.remotePort,
+      }),
+      ...(logger as { serializers?: object }).serializers,
+    },
+  };
+}
 
 export interface AppOptions {
   config: Config;
@@ -40,7 +68,7 @@ export interface AppOptions {
 export async function buildApp(options: AppOptions) {
   const { config } = options;
   const app = Fastify({
-    logger: options.logger ?? { level: config.logLevel },
+    logger: withRedactedRequests(options.logger ?? { level: config.logLevel }),
     trustProxy: config.trustProxy,
   });
   app.setValidatorCompiler(validatorCompiler);

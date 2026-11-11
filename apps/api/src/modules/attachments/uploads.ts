@@ -192,7 +192,8 @@ export async function startMessageUpload(
 /**
  * Checks what arrived against what was reserved: present, the declared size,
  * and bytes that really are the declared type. Anything else is deleted along
- * with the reservation. Safe to repeat once it succeeded.
+ * with the reservation. Safe to repeat once it succeeded:
+ * `created` is true only for the call that made the file ready.
  */
 export async function completeUpload(deps: Deps, account: Account, attachmentId: string) {
   const { storage } = deps;
@@ -200,7 +201,7 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
     tx.select().from(attachment).where(eq(attachment.id, attachmentId)),
   );
   if (found?.status === 'READY') {
-    return getAttachment(deps, account, attachmentId);
+    return { ...(await readAttachment(deps, account, attachmentId)), created: false };
   }
   // A pending upload exists only for whoever started it.
   if (!found || found.uploadedByKind !== account.kind || found.uploadedById !== account.id) {
@@ -230,7 +231,8 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
   if (recognised?.mimeType !== found.contentType) {
     throw await discard(httpErrors.unsupportedMediaType('This file type is not accepted'));
   }
-  if ((await scoped(deps, (tx) => ownerTicket(tx, found)))?.status === 'CLOSED') {
+  const owner = await scoped(deps, (tx) => ownerTicket(tx, found));
+  if (owner?.status === 'CLOSED') {
     throw await discard(closedTicket());
   }
 
@@ -248,9 +250,9 @@ export async function completeUpload(deps: Deps, account: Account, attachmentId:
   );
   if (!ready) {
     // Swept or completed concurrently.
-    return getAttachment(deps, account, attachmentId);
+    return { ...(await readAttachment(deps, account, attachmentId)), created: false };
   }
-  return ready;
+  return { file: ready, ticketId: owner?.id ?? null, created: true };
 }
 
 async function ownerTicket(db: Executor, file: Attachment): Promise<Ticket | undefined> {
@@ -289,24 +291,41 @@ export async function listMessageAttachments(deps: Deps, account: Account, messa
   });
 }
 
-export async function getAttachment(deps: Deps, account: Account, attachmentId: string) {
+/** The file and the id of the chamado it belongs to, directly or through its message. */
+async function readAttachment(deps: Deps, account: Account, attachmentId: string) {
   return scoped(deps, async (tx) => {
     const [found] = await tx.select().from(attachment).where(eq(attachment.id, attachmentId));
     const owner = found?.status === 'READY' ? await ownerTicket(tx, found) : undefined;
     if (!found || !owner || !canReadTicket(account, owner)) {
       throw notFound();
     }
-    return found;
+    return { file: found, ticketId: owner.id };
+  });
+}
+
+export async function getAttachment(deps: Deps, account: Account, attachmentId: string) {
+  return (await readAttachment(deps, account, attachmentId)).file;
+}
+
+/** For the audit log only: no access check, so never return it to a caller. */
+export async function ticketIdOfMessage(deps: Deps, messageId: string) {
+  return scoped(deps, async (tx) => {
+    const [found] = await tx
+      .select({ id: conversation.ticketId })
+      .from(message)
+      .innerJoin(conversation, eq(conversation.id, message.conversationId))
+      .where(eq(message.id, messageId));
+    return found?.id ?? null;
   });
 }
 
 /** A short-lived URL that serves the file as a download, never rendered inline, and the file. */
 export async function downloadUrl(deps: Deps, account: Account, attachmentId: string) {
-  const found = await getAttachment(deps, account, attachmentId);
+  const { file: found, ticketId } = await readAttachment(deps, account, attachmentId);
   const url = await deps.storage.downloadUrl(
     found.storageKey,
     { filename: found.filename, contentType: found.contentType },
     deps.config.attachments.downloadUrlTtlSeconds,
   );
-  return { url, attachment: found };
+  return { url, attachment: found, ticketId };
 }

@@ -3,7 +3,14 @@ import { Writable } from 'node:stream';
 import type { CreateUploadResponse } from '@residencia/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { insertCategory, insertSector, insertTicket, png } from './support/fixtures';
+import {
+  insertCategory,
+  insertConversation,
+  insertMessage,
+  insertSector,
+  insertTicket,
+  png,
+} from './support/fixtures';
 import { Browser, type Harness, clearDatabase, startHarness } from './support/harness';
 
 type Line = Record<string, unknown>;
@@ -209,5 +216,79 @@ describe('attachment audit log', () => {
     expect(audit()).toStrictEqual([
       expect.objectContaining({ result: 'REJECTED', statusCode: 500, reason: 'StorageFailure' }),
     ]);
+  });
+
+  it('logs uploaded once: confirming again is not another upload', async () => {
+    const { browser, attachment } = await confirmedUpload();
+    output.length = 0;
+
+    const again = await browser.post(`/api/attachments/${attachment.id}/complete`);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ id: attachment.id });
+    expect(audit()).toStrictEqual([]);
+  });
+
+  it('names the chamado for a file on a message, on upload, download and rejection', async () => {
+    const { browser, ticket } = await filedTicket();
+    const consumerId = ticket.consumerId;
+    const conversation = await insertConversation(
+      harness.db,
+      harness.company.id,
+      ticket.id,
+      'ATTENDANCE',
+    );
+    const sent = await insertMessage(
+      harness.db,
+      harness.company.id,
+      conversation.id,
+      'CONSUMER',
+      consumerId,
+    );
+    const content = png(1024);
+    const started = await browser.post(`/api/messages/${sent.id}/attachments`, {
+      filename: FILENAME,
+      contentType: 'image/png',
+      size: content.length,
+    });
+    expect(started.statusCode, started.body).toBe(201);
+    const { attachment, upload } = started.json<CreateUploadResponse>();
+    await harness.app.inject({
+      method: 'PUT',
+      url: upload.url,
+      headers: upload.headers,
+      payload: content,
+    });
+    expect((await browser.post(`/api/attachments/${attachment.id}/complete`)).statusCode).toBe(200);
+    expect((await browser.get(`/api/attachments/${attachment.id}/content`)).statusCode).toBe(302);
+    const rejected = await browser.post(`/api/messages/${sent.id}/attachments`, {
+      filename: FILENAME,
+      contentType: 'application/x-msdownload',
+      size: 10,
+    });
+    expect(rejected.statusCode).toBe(415);
+
+    const entries = audit();
+    expect(entries).toHaveLength(3);
+    for (const entry of entries) {
+      expect(entry).toMatchObject({ ticketId: ticket.id });
+    }
+  });
+
+  it('does not log the local storage token in request URLs', async () => {
+    const { attachment, browser } = await confirmedUpload();
+    const download = await browser.get(`/api/attachments/${attachment.id}/content`);
+    const location = download.headers['location'] as string;
+    const token = new URL(location, 'http://x').searchParams.get('token')!;
+    output.length = 0;
+
+    const fetched = await harness.app.inject({ method: 'GET', url: location });
+    expect(fetched.statusCode).toBe(200);
+
+    const incoming = lines().find((line) => line['msg'] === 'incoming request');
+    expect(incoming).toMatchObject({
+      req: { method: 'GET', url: '/api/storage/local?token=<redacted>' },
+    });
+    expect(output.join('')).not.toContain(token);
+    expect(output.join('')).not.toContain(token.split('.')[0]);
   });
 });

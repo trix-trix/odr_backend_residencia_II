@@ -16,6 +16,7 @@ import { audited } from './audit';
 import { scheduleMaintenance } from './maintenance';
 import {
   completeUpload,
+  ticketIdOfMessage,
   downloadUrl,
   getAttachment,
   listMessageAttachments,
@@ -106,7 +107,10 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
         account,
         deps.companyId,
         'upload',
-        { sizeBytes: request.body.size },
+        async () => ({
+          ticketId: await ticketIdOfMessage(deps, messageId),
+          sizeBytes: request.body.size,
+        }),
         () => startMessageUpload(deps, account, messageId, request.body),
       );
       return reply.code(201).send(started(result));
@@ -127,9 +131,17 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
         'upload',
         { attachmentId },
         () => completeUpload(deps, account, attachmentId),
-        (file) => ({ ticketId: file.ticketId, attachmentId: file.id, sizeBytes: file.sizeBytes }),
+        // A repeat of an earlier confirmation is not another upload.
+        (result) =>
+          result.created
+            ? {
+                ticketId: result.ticketId,
+                attachmentId: result.file.id,
+                sizeBytes: result.file.sizeBytes,
+              }
+            : null,
       );
-      return toResponse(completed);
+      return toResponse(completed.file);
     },
   );
 
@@ -183,8 +195,8 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
         'download',
         { attachmentId },
         () => downloadUrl(deps, account, attachmentId),
-        ({ attachment: file }) => ({
-          ticketId: file.ticketId,
+        ({ attachment: file, ticketId }) => ({
+          ticketId,
           attachmentId: file.id,
           sizeBytes: file.sizeBytes,
         }),

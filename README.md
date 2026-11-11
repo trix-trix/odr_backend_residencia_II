@@ -658,11 +658,12 @@ CREATED`), issuing a download URL logs `attachment downloaded` (`result: OK`),
 and a failed start, confirmation or download logs `attachment rejected`
 (`result: REJECTED`, `statusCode`, and `reason`, the error's class name). Each
 line carries `audit: "attachment"`, `companyId`, `actorKind`, and `ticketId`,
-`attachmentId` and `sizeBytes` where known (`ticketId` is null for a file on a
-message). Never logged: filenames, storage keys, account ids, CPFs, exception
+`attachmentId` and `sizeBytes` where known (a file on a message names the
+chamado its message belongs to). Never logged: filenames, storage keys, account ids, CPFs, exception
 messages or URLs. An error thrown by the store reaches the log as a
 `StorageFailure` naming only error classes. Confirming an already confirmed
-upload logs `uploaded` again.
+upload logs nothing. Request logs replace the token of the local storage URLs
+(`/api/storage/local?token=<redacted>`).
 
 ### Storage
 
