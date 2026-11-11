@@ -101,8 +101,16 @@ function SignedInHome({ account }: { account: AccountResponse }) {
         <CardHeader>
           <h2 className="font-heading text-base font-medium">Suas reclamações</h2>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">Esta área estará disponível em breve.</p>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">Acompanhe seus casos ou registre um novo.</p>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/reclamacoes" className={buttonVariants({ variant: 'outline' })}>
+              Ver minhas reclamações
+            </Link>
+            <Link to="/reclamacoes/nova" className={buttonVariants()}>
+              Registrar nova reclamação
+            </Link>
+          </div>
         </CardContent>
       </Card>
 

@@ -89,6 +89,29 @@ describe('RootLayout', () => {
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
   });
 
+  it('offers the complaint links to a signed-in account inside the main menu', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect(
+      (await nav.findByRole('link', { name: 'Minhas reclamações' })).getAttribute('href'),
+    ).toBe('/reclamacoes');
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).getAttribute('href')).toBe(
+      '/reclamacoes/nova',
+    );
+  });
+
+  it('does not offer the complaint links to a visitor', async () => {
+    stubServer(visitante);
+    renderApp();
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    await within(nav).findByRole('link', { name: 'Entrar' });
+    expect(within(nav).queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
+    expect(within(nav).queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
+  });
+
   it('shows the anonymous label for an anonymous account', async () => {
     stubServer(anonima);
     renderApp();

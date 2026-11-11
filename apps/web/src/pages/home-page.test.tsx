@@ -88,7 +88,20 @@ describe('HomePage', () => {
     renderHome({ authenticated: true, account: conta });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
-    expect(screen.getByText('Esta área estará disponível em breve.')).toBeTruthy();
+    expect(screen.queryByText('Esta área estará disponível em breve.')).toBeNull();
+  });
+
+  it('offers the complaint list and the new complaint form to a signed-in consumer', async () => {
+    renderHome({ authenticated: true, account: conta });
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Ver minhas reclamações' }).getAttribute('href')).toBe(
+      '/reclamacoes',
+    );
+    expect(main.getByRole('link', { name: 'Registrar nova reclamação' }).getAttribute('href')).toBe(
+      '/reclamacoes/nova',
+    );
   });
 
   it('labels an anonymous account as anonymous access', async () => {

@@ -1,0 +1,244 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { useCategories } from '@/features/catalog/queries';
+import { messageForError } from '@/lib/error-messages';
+import { toFormFailure } from '@/lib/form-errors';
+import type { FieldErrors } from '@/lib/validate';
+
+import { useCreateTicket } from '../queries';
+import { CancelRegistrationDialog } from './cancel-registration-dialog';
+import { CategoryStep } from './category-step';
+import { DetailsStep } from './details-step';
+import { MediaStep } from './media-step';
+import { ProblemStep } from './problem-step';
+import { RegistrationSuccess } from './registration-success';
+import { ReviewStep } from './review-step';
+import {
+  REGISTRATION_STEPS,
+  STEP_TITLES,
+  emptyRegistration,
+  toCreateRequest,
+  validateAll,
+  validateStep,
+  type RegistrationStep,
+  type RegistrationValues,
+} from './state';
+import { useAttachmentUploads } from './use-attachment-uploads';
+
+interface Created {
+  ticketId: string;
+  trackingCode: string;
+  notice: string;
+}
+
+function stepClassName(isCurrent: boolean, isDone: boolean): string {
+  const base = 'rounded-full border px-3 py-1';
+  if (isCurrent) return `${base} border-primary bg-primary/10 font-semibold text-primary`;
+  if (isDone) return `${base} text-foreground before:mr-1.5 before:content-['✓']`;
+  return `${base} text-muted-foreground`;
+}
+
+function Stepper({ current }: { current: RegistrationStep }) {
+  const currentIndex = REGISTRATION_STEPS.indexOf(current);
+  return (
+    <ol aria-label="Etapas" className="flex flex-wrap gap-2 text-sm">
+      {REGISTRATION_STEPS.map((step, index) => (
+        <li
+          key={step}
+          aria-current={index === currentIndex ? 'step' : undefined}
+          className={stepClassName(index === currentIndex, index < currentIndex)}
+        >
+          {`${index + 1}. ${STEP_TITLES[step]}`}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function WizardRun({
+  anonymous,
+  onCancel,
+  onViewTicket,
+  onRegisterAnother,
+}: {
+  anonymous: boolean;
+  onCancel: () => void;
+  onViewTicket: (ticketId: string) => void;
+  onRegisterAnother: () => void;
+}) {
+  const [step, setStep] = useState<RegistrationStep>('problem');
+  const [values, setValues] = useState<RegistrationValues>(emptyRegistration);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [files, setFiles] = useState<File[]>([]);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
+
+  const categoriesQuery = useCategories();
+  const categories = categoriesQuery.data ?? [];
+  const createTicket = useCreateTicket();
+  const uploads = useAttachmentUploads(files);
+  const stepRef = useRef<HTMLDivElement>(null);
+
+  // Moves focus to the new step so a screen reader announces it.
+  useEffect(() => {
+    stepRef.current?.focus();
+  }, [step]);
+
+  const stepIndex = REGISTRATION_STEPS.indexOf(step);
+  const categoryName = categories.find((category) => category.id === values.categoryId)?.name;
+
+  function handleChange(patch: Partial<RegistrationValues>) {
+    setValues((current) => ({ ...current, ...patch }));
+    setErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([field]) => !Object.hasOwn(patch, field))),
+    );
+  }
+
+  function goBack() {
+    const previous = REGISTRATION_STEPS[stepIndex - 1];
+    if (previous) setStep(previous);
+  }
+
+  function goNext() {
+    const stepErrors = validateStep(step, values);
+    setErrors(stepErrors);
+    const next = REGISTRATION_STEPS[stepIndex + 1];
+    if (Object.keys(stepErrors).length === 0 && next) setStep(next);
+  }
+
+  async function submit() {
+    const validation = validateAll(values);
+    if (validation.firstInvalidStep !== null) {
+      setErrors(validation.errors);
+      setStep(validation.firstInvalidStep);
+      return;
+    }
+    setSubmitError(null);
+    try {
+      const result = await createTicket.mutateAsync(toCreateRequest(values));
+      setCreated({
+        ticketId: result.ticket.id,
+        trackingCode: result.trackingCode,
+        notice: result.trackingCodeNotice,
+      });
+      // The registration stands even if an attachment fails; the success screen shows which.
+      void uploads.start(result.ticket.id);
+    } catch (error) {
+      const failure = toFormFailure(error);
+      setSubmitError(failure.message);
+      setErrors(failure.fieldErrors);
+    }
+  }
+
+  if (created !== null) {
+    return (
+      <RegistrationSuccess
+        trackingCode={created.trackingCode}
+        notice={created.notice}
+        anonymous={anonymous}
+        uploads={uploads.items}
+        onRetryUpload={(index) => void uploads.retry(index)}
+        onViewTicket={() => onViewTicket(created.ticketId)}
+        onRegisterAnother={onRegisterAnother}
+      />
+    );
+  }
+
+  const isReview = step === 'review';
+
+  return (
+    <section className="flex flex-col gap-6">
+      <h1 className="text-xl font-semibold">Nova reclamação</h1>
+      <Stepper current={step} />
+
+      <div ref={stepRef} tabIndex={-1} className="outline-none">
+        {step === 'problem' && (
+          <ProblemStep values={values} errors={errors} onChange={handleChange} />
+        )}
+        {step === 'category' && (
+          <CategoryStep
+            values={values}
+            errors={errors}
+            onChange={handleChange}
+            categories={categories}
+            loading={categoriesQuery.isPending}
+            loadError={categoriesQuery.error ? messageForError(categoriesQuery.error) : null}
+            onRetry={() => void categoriesQuery.refetch()}
+          />
+        )}
+        {step === 'details' && (
+          <DetailsStep values={values} errors={errors} onChange={handleChange} />
+        )}
+        {step === 'media' && <MediaStep files={files} onChange={setFiles} />}
+        {step === 'review' && (
+          <ReviewStep
+            values={values}
+            files={files}
+            categoryName={categoryName ?? null}
+            errors={errors}
+            onEdit={setStep}
+          />
+        )}
+      </div>
+
+      {submitError !== null && (
+        <Alert variant="destructive">
+          <AlertDescription>{submitError}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-3">
+          <Button type="button" variant="outline" disabled={stepIndex === 0} onClick={goBack}>
+            Voltar
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setCancelOpen(true)}>
+            Cancelar
+          </Button>
+        </div>
+        {isReview ? (
+          <Button type="button" disabled={createTicket.isPending} onClick={() => void submit()}>
+            {createTicket.isPending ? 'Enviando…' : 'Enviar reclamação'}
+          </Button>
+        ) : (
+          <Button type="button" onClick={goNext}>
+            Continuar
+          </Button>
+        )}
+      </div>
+
+      <CancelRegistrationDialog
+        open={cancelOpen}
+        anonymous={anonymous}
+        onConfirm={onCancel}
+        onKeepEditing={() => setCancelOpen(false)}
+      />
+    </section>
+  );
+}
+
+/** "Nova reclamação": the steps, then the result. Registering another starts a fresh run. */
+export function RegistrationWizard({
+  anonymous,
+  onCancel,
+  onViewTicket,
+}: {
+  anonymous: boolean;
+  onCancel: () => void;
+  onViewTicket: (ticketId: string) => void;
+}) {
+  const [run, setRun] = useState(0);
+  // A new key remounts every piece of state, so the upload hook starts over too.
+  return (
+    <WizardRun
+      key={run}
+      anonymous={anonymous}
+      onCancel={onCancel}
+      onViewTicket={onViewTicket}
+      onRegisterAnother={() => setRun((n) => n + 1)}
+    />
+  );
+}

@@ -46,6 +46,12 @@ export function RootLayout() {
 
             {session?.authenticated && (
               <>
+                <Link to="/reclamacoes" className={linkClass}>
+                  Minhas reclamações
+                </Link>
+                <Link to="/reclamacoes/nova" className={linkClass}>
+                  Nova reclamação
+                </Link>
                 {account?.anonymous ? (
                   <span className="px-2 text-muted-foreground">Acesso anônimo</span>
                 ) : account?.name ? (

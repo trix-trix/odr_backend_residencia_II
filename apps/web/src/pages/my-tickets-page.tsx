@@ -1,0 +1,51 @@
+import { useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { TicketList } from '@/features/tickets/components/ticket-list';
+import { useMyTickets } from '@/features/tickets/queries';
+import { messageForError } from '@/lib/error-messages';
+
+export function MyTicketsPage() {
+  const navigate = useNavigate();
+  const [page, setPage] = useState(1);
+  const tickets = useMyTickets({ page });
+  const pagination = tickets.data?.pagination;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <h1 className="font-heading text-2xl font-medium">Minhas reclamações</h1>
+
+      <TicketList
+        tickets={tickets.data?.data ?? []}
+        loading={tickets.isPending}
+        error={tickets.error ? messageForError(tickets.error) : null}
+        onRetry={() => void tickets.refetch()}
+        onOpen={(ticket) =>
+          void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId: ticket.id } })
+        }
+        onNew={() => void navigate({ to: '/reclamacoes/nova' })}
+      />
+
+      {pagination && pagination.totalPages > 1 ? (
+        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+          <Button
+            variant="outline"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => current - 1)}
+          >
+            Anterior
+          </Button>
+          <span>{`Página ${page} de ${pagination.totalPages}`}</span>
+          <Button
+            variant="outline"
+            disabled={page >= pagination.totalPages}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Próxima
+          </Button>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

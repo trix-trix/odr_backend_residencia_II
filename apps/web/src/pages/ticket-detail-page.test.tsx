@@ -1,0 +1,193 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  AccountResponse,
+  AuthSessionResponse,
+  TicketEventResponse,
+  TicketResponse,
+} from '@residencia/contracts';
+
+import { resetCsrfToken } from '@/lib/api/client';
+import { createAppRouter } from '@/router';
+
+const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
+const TICKET_PATH = `/api/tickets/${TICKET_ID}`;
+
+const conta: AccountResponse = {
+  id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+  name: 'Ana Souza',
+  email: 'ana@exemplo.com',
+  kind: 'CONSUMER',
+  anonymous: false,
+  scope: 'SELF',
+  role: null,
+  permissions: [],
+};
+
+const autenticado: AuthSessionResponse = { authenticated: true, account: conta };
+const visitante: AuthSessionResponse = { authenticated: false, account: null };
+
+const chamado: TicketResponse = {
+  id: TICKET_ID,
+  trackingCode: 'K7QM-4TXP-92HD',
+  type: 'RECLAMACAO',
+  status: 'IN_SERVICE',
+  priority: null,
+  problem: 'Cobrança duplicada',
+  categoryId: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+  categoryName: 'Cobrança indevida',
+  sectorId: null,
+  assigneeId: null,
+  createdAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+  updatedAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+  details: null,
+  incidentDate: null,
+  involved: null,
+  proposedSolution: null,
+  resolutionPath: null,
+  resolution: null,
+  resolvedAt: null,
+  closedAt: null,
+  sectorName: null,
+  assignee: null,
+};
+
+const eventos: TicketEventResponse[] = [
+  {
+    id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+    ticketId: TICKET_ID,
+    kind: 'SUBMITTED',
+    actor: { kind: 'CONSUMER', id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10', name: null },
+    note: null,
+    occurredAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+  },
+];
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Answers by URL. The events path is checked before the ticket path, which is its prefix. */
+function stubServer({
+  sessao = autenticado,
+  ticket = () => json(chamado),
+}: {
+  sessao?: AuthSessionResponse;
+  ticket?: () => Response;
+} = {}) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === '/api/auth/session') return json(sessao);
+    if (url === `${TICKET_PATH}/events`) return json(eventos);
+    if (url === TICKET_PATH) return ticket();
+    if (url.startsWith('/api/tickets?')) {
+      return json({ data: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+    }
+    return json({ message: 'nao encontrado', fieldErrors: {} }, 404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function renderAt(path: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  resetCsrfToken();
+});
+
+describe('TicketDetailPage', () => {
+  it('shows the chamado heading, tracking code and status', async () => {
+    stubServer();
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' }),
+    ).toBeTruthy();
+    expect(screen.getByText('K7QM-4TXP-92HD')).toBeTruthy();
+    expect(screen.getByText('Em atendimento')).toBeTruthy();
+  });
+
+  it('shows the andamento with the events, the consumer named as you', async () => {
+    stubServer();
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Andamento' })).toBeTruthy();
+    expect(await screen.findByText('Chamado registrado')).toBeTruthy();
+    expect(screen.getByText('Você')).toBeTruthy();
+  });
+
+  it('links back to the list of complaints', async () => {
+    stubServer();
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
+    const link = within(screen.getByRole('main')).getByRole('link', {
+      name: '← Minhas reclamações',
+    });
+    expect(link.getAttribute('href')).toBe('/reclamacoes');
+  });
+
+  it('says the chamado was not found on a 404, without revealing whose it is', async () => {
+    stubServer({
+      ticket: () => json({ message: 'nao encontrado', fieldErrors: {} }, 404),
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(await screen.findByText('Reclamação não encontrada.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Cobrança duplicada' })).toBeNull();
+  });
+
+  it('shows the service error and retries the chamado on "Tentar de novo"', async () => {
+    let chamadas = 0;
+    const fetchMock = stubServer({
+      ticket: () => {
+        chamadas += 1;
+        return chamadas === 1
+          ? json({ message: 'indisponivel', fieldErrors: {} }, 503)
+          : json(chamado);
+      },
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    const alerta = await screen.findByRole('alert');
+    expect(alerta.textContent).toContain(
+      'O serviço está temporariamente indisponível. Tente novamente em alguns minutos.',
+    );
+
+    await userEvent.click(within(alerta).getByRole('button', { name: 'Tentar de novo' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' }),
+    ).toBeTruthy();
+    const chamadasAoChamado = fetchMock.mock.calls.filter(([url]) => url === TICKET_PATH);
+    expect(chamadasAoChamado).toHaveLength(2);
+  });
+
+  it('sends a visitor without a session to sign in', async () => {
+    stubServer({ sessao: visitante });
+    const router = renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
+  });
+});

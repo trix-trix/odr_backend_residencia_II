@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { formatFileSize } from '@/lib/format';
+
+import type { UploadItem } from './uploads';
+
+type CopyState = 'idle' | 'copied' | 'failed';
+
+const COPY_FAILED = 'Não foi possível copiar. Selecione o código e copie manualmente.';
+
+function UploadRow({ item, onRetry }: { item: UploadItem; onRetry: () => void }) {
+  const { file, status, error } = item;
+
+  return (
+    <li className="flex items-start justify-between gap-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium break-words">{file.name}</p>
+        <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
+        {status === 'error' ? (
+          <p className="text-sm text-destructive">
+            {error ?? 'Não foi possível enviar o arquivo.'}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2 text-sm">
+        {status === 'pending' || status === 'uploading' ? (
+          <>
+            <Spinner />
+            <span>Enviando…</span>
+          </>
+        ) : null}
+        {status === 'done' ? <span>Enviado</span> : null}
+        {status === 'error' ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={`Reenviar ${file.name}`}
+            onClick={onRetry}
+          >
+            Reenviar
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** Shown after the chamado is registered. Attachments that failed do not undo the registration. */
+export function RegistrationSuccess({
+  trackingCode,
+  notice,
+  anonymous,
+  uploads,
+  onRetryUpload,
+  onViewTicket,
+  onRegisterAnother,
+}: {
+  trackingCode: string;
+  notice: string;
+  anonymous: boolean;
+  uploads: readonly UploadItem[];
+  onRetryUpload: (index: number) => void;
+  onViewTicket: () => void;
+  onRegisterAnother: () => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const anyFailed = uploads.some((item) => item.status === 'error');
+
+  // Focus the result so screen readers announce it once the form is gone.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  async function copyCode() {
+    // Declared optional: the clipboard API is missing outside secure contexts.
+    const clipboard: Clipboard | undefined = navigator.clipboard;
+    if (!clipboard) {
+      setCopyState('failed');
+      return;
+    }
+    try {
+      await clipboard.writeText(trackingCode);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-medium outline-none">
+          Reclamação registrada
+        </h2>
+
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-muted-foreground">Código de acompanhamento</span>
+          <p
+            data-testid="tracking-code"
+            className="font-mono text-2xl font-semibold tracking-widest break-all"
+          >
+            {trackingCode}
+          </p>
+        </div>
+
+        <p className="text-sm">{notice}</p>
+        <p className="text-sm text-muted-foreground">
+          {anonymous
+            ? 'Este código identifica o seu caso, mas não dá acesso a ele. Para acompanhar, entre com a chave de acesso que você recebeu ao continuar sem login.'
+            : 'Este código identifica o seu caso. Você também encontra o caso em Minhas reclamações.'}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={() => void copyCode()}>
+            Copiar código
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {copyState === 'copied' ? 'Código copiado' : null}
+            {copyState === 'failed' ? COPY_FAILED : null}
+          </p>
+        </div>
+      </div>
+
+      {uploads.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-base font-medium">Anexos</h3>
+          {anyFailed ? (
+            <Alert variant="destructive">
+              <AlertTitle>Anexos pendentes</AlertTitle>
+              <AlertDescription>
+                Sua reclamação foi registrada, mas alguns anexos não foram enviados. Você pode
+                reenviá-los.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <ul className="divide-y">
+            {uploads.map((item, index) => (
+              <UploadRow
+                key={`${index}-${item.file.name}`}
+                item={item}
+                onRetry={() => onRetryUpload(index)}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" onClick={onViewTicket}>
+          Ver minha reclamação
+        </Button>
+        <Button type="button" variant="outline" onClick={onRegisterAnother}>
+          Registrar outra reclamação
+        </Button>
+      </div>
+    </div>
+  );
+}
