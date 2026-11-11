@@ -1,9 +1,11 @@
 import type {
+  AccessScope,
   AgreementParty,
   AgreementStatus,
   ConversationType,
   MediationStatus,
   NoAgreementReason,
+  Permission,
   ResolutionPath,
   TicketEventKind,
   TicketPriority,
@@ -43,6 +45,36 @@ export const resolutionPathLabels: Record<ResolutionPath, string> = {
 export const conversationTypeLabels: Record<ConversationType, string> = {
   ATTENDANCE: 'Atendimento',
   MEDIATION: 'Mediação',
+};
+
+export const permissionLabels: Record<Permission, string> = {
+  TICKET_SUBMIT: 'Registrar chamados',
+  TICKET_VIEW_OWN: 'Ver os próprios chamados',
+  TICKET_REPLY: 'Responder nos próprios chamados',
+  SURVEY_RESPOND: 'Responder pesquisas',
+  TICKET_VIEW_ASSIGNED: 'Ver chamados atribuídos',
+  TICKET_VIEW_ALL: 'Ver todos os chamados',
+  TICKET_RESPOND: 'Atender chamados',
+  TICKET_ASSIGN: 'Atribuir e encaminhar chamados',
+  TICKET_PRIORITIZE: 'Definir prioridade',
+  TICKET_CLOSE: 'Encerrar chamados',
+  MEDIATION_CONDUCT: 'Conduzir mediações',
+  MEDIATION_FORMALIZE: 'Formalizar acordos',
+  STAFF_VIEW: 'Ver a equipe',
+  STAFF_MANAGE: 'Gerenciar a equipe',
+  STAFF_PERMISSIONS: 'Gerenciar cargos e permissões',
+  SECTOR_MANAGE: 'Gerenciar setores',
+  CATEGORY_MANAGE: 'Gerenciar categorias',
+  INSTALLATION_CONFIGURE: 'Configurar a instalação',
+  REPORT_VIEW: 'Ver relatórios',
+  REPORT_EXPORT: 'Exportar relatórios',
+};
+
+export const accessScopeLabels: Record<AccessScope, string> = {
+  SELF: 'Somente os próprios',
+  SECTOR: 'Do setor',
+  FILIAL: 'Da filial',
+  INSTALLATION: 'De toda a instalação',
 };
 
 export const mediationStatusLabels: Record<MediationStatus, string> = {

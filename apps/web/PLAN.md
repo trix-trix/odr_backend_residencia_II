@@ -121,10 +121,37 @@ Suposições desta onda, a confirmar quando a API existir:
   "Este caso está encerrado.".
 - A prioridade e o setor do bloco de triagem só são lidos quando o bloco monta.
 
-### W6 — Administração — ⬜
+### W6 — Administração — ✅ (sem configuração da empresa)
 
-Categorias, setores, cargos e permissões, configuração e identidade visual da empresa.
-Contratos: `admin.ts`, `catalog.ts`. Hoje só `catalog` tem cliente (`features/catalog`).
+Painel `/administracao` e, por permissão: categorias (`CATEGORY_MANAGE`), setores
+(`SECTOR_MANAGE`), funcionários (`STAFF_VIEW` para ver, `STAFF_MANAGE` para criar, editar e
+ativar), cargos e permissões (`STAFF_PERMISSIONS`). O menu e a página inicial mostram a
+administração a quem tem ao menos uma dessas permissões. Contratos: `admin.ts`, `catalog.ts`.
+Código em `src/features/admin`, `src/features/catalog` e `src/pages/*-admin-page.tsx`.
+
+**Não feito: configuração e identidade visual da empresa** (logo, cores, textos, termos,
+canais, prazos). Não há contrato, e o modelo multiempresa (`company`, `company_config`) segue
+em aberto: decidir isolamento e cadastro antes de desenhar esta tela.
+
+Suposições desta onda, a confirmar quando a API existir:
+
+- Caminhos (os contratos só definem os corpos): `GET` e `POST /api/admin/employees`,
+  `PATCH /api/admin/employees/{id}`, `GET /api/admin/roles`, `PATCH /api/admin/roles/{id}`,
+  `PUT /api/admin/roles/{id}/permissions`. Categorias e setores usam os já existentes de
+  `features/catalog`.
+- A API reserva `/api/admin/` a `INSTALLATION_CONFIGURE`, mas as telas se guardam por
+  `CATEGORY_MANAGE`, `STAFF_VIEW` e `STAFF_PERMISSIONS`. Quem tiver só uma dessas receberá
+  `403` nos caminhos de `/api/admin/`. Decidir se as rotas seguem a permissão da tela ou se
+  as telas passam a exigir `INSTALLATION_CONFIGURE`.
+- O CPF só entra na criação do funcionário, vai só com dígitos e nunca é exibido nem
+  devolvido. A tela não confere os dígitos verificadores (o contrato só pede 11 dígitos).
+- Não há exclusão de cargo nem de categoria no contrato, então a tela só ativa e desativa.
+  Cargos do sistema podem ser renomeados.
+- O guarda contra deixar a instalação sem quem possa configurá-la é da API; a tela só avisa.
+- Editar cargo atualiza a sessão, porque as permissões da própria conta podem mudar.
+- Atribuir um chamado a outra pessoa (onda W5) segue pendente: falta uma lista de
+  funcionários legível por quem atribui chamados, e `/api/admin/employees` exige
+  `INSTALLATION_CONFIGURE`.
 
 ### W7 — Denúncias, pesquisas e relatórios — ⬜
 

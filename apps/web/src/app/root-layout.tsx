@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 
 import { Button } from '@/components/ui/button';
 import { useLogout, useSession } from '@/features/auth/queries';
+import { adminPermissions } from '@/features/admin/sections';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
@@ -66,6 +67,11 @@ export function RootLayout() {
                 {hasPermission(account, 'MEDIATION_CONDUCT') && (
                   <Link to="/mediacoes" className={linkClass}>
                     Mediações
+                  </Link>
+                )}
+                {hasAnyPermission(account, adminPermissions) && (
+                  <Link to="/administracao" className={linkClass}>
+                    Administração
                   </Link>
                 )}
                 <NotificationsLink className={linkClass} />

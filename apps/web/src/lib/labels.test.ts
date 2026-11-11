@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AccessScope,
   AgreementParty,
   AgreementStatus,
   ConversationType,
   MediationStatus,
   NoAgreementReason,
+  Permission,
   ResolutionPath,
   TicketEventKind,
   TicketPriority,
@@ -13,11 +15,13 @@ import {
 } from '@residencia/contracts';
 
 import {
+  accessScopeLabels,
   agreementPartyLabels,
   agreementStatusLabels,
   conversationTypeLabels,
   mediationStatusLabels,
   noAgreementReasonLabels,
+  permissionLabels,
   resolutionPathLabels,
   ticketEventKindLabels,
   ticketPriorityLabels,
@@ -103,5 +107,17 @@ describe('label maps', () => {
   it('labels the mediation wait and the expired deadline in Portuguese', () => {
     expect(mediationStatusLabels.FORWARDED).toBe('Aguardando mediador');
     expect(noAgreementReasonLabels.DEADLINE_EXPIRED).toBe('O prazo terminou');
+  });
+
+  it('permissionLabels has a label for every permission', () => {
+    expectEveryValueLabelled('permissionLabels', Permission.options, permissionLabels);
+  });
+
+  it('accessScopeLabels has a label for every access scope', () => {
+    expectEveryValueLabelled('accessScopeLabels', AccessScope.options, accessScopeLabels);
+  });
+
+  it('labels the sector access scope in Portuguese', () => {
+    expect(accessScopeLabels.SECTOR).toBe('Do setor');
   });
 });

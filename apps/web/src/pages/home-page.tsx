@@ -5,6 +5,7 @@ import type { AccountResponse } from '@residencia/contracts';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { adminPermissions } from '@/features/admin/sections';
 import { useSession } from '@/features/auth/queries';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
@@ -145,6 +146,24 @@ function SignedInHome({ account }: { account: AccountResponse }) {
             <div className="flex flex-wrap gap-2">
               <Link to="/mediacoes" className={buttonVariants()}>
                 Abrir mediações
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {hasAnyPermission(account, adminPermissions) && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-heading text-base font-medium">Administração</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              Gerencie categorias, setores, equipe e cargos.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/administracao" className={buttonVariants()}>
+                Abrir administração
               </Link>
             </div>
           </CardContent>

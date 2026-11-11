@@ -134,6 +134,12 @@ de cada uma está no arquivo indicado de `packages/contracts/src`.
 | `GET /api/tickets/{id}/agreements` | `mediation.ts` | lista de `AgreementResponse` |
 | `POST /api/tickets/{id}/agreements` | `mediation.ts` | `CreateAgreementRequest`; `MEDIATION_FORMALIZE`; calcula `termsHash` (SHA-256 dos termos); evento `AGREEMENT_RECORDED` |
 | `POST /api/agreements/{id}/accept` | `mediation.ts` | `AcceptAgreementRequest`; só o consumidor do chamado; `termsHash` diferente do atual → `409`; prazo vencido → `409` com `AGREEMENT_EXPIRED`; não pendente → `409` com `AGREEMENT_NOT_PENDING`; devolve `AcceptAgreementResponse` |
+| `GET /api/admin/employees` | `admin.ts` | `EmployeeListQuery` (`page`, `pageSize`, `roleId`, `sectorId`, `enabled`, `q`), devolve `EmployeePage`; `STAFF_VIEW` (onda W6; caminho é suposição) |
+| `POST /api/admin/employees` | `admin.ts` | `CreateEmployeeRequest`; `STAFF_MANAGE`; CPF repetido `409` com `fieldErrors.cpf`; **nunca devolve o CPF** |
+| `PATCH /api/admin/employees/{id}` | `admin.ts` | `UpdateEmployeeRequest`; `STAFF_MANAGE`; corpo vazio `400` |
+| `GET /api/admin/roles` | `admin.ts` | `RoleList`; `STAFF_PERMISSIONS` |
+| `PATCH /api/admin/roles/{id}` | `admin.ts` | `UpdateRoleRequest`; devolve `RoleDetail`; nome ou alcance alterados atualizam a sessão |
+| `PUT /api/admin/roles/{id}/permissions` | `admin.ts` | `UpdateRolePermissionsRequest`; substitui o conjunto; recusar (`409`) a edição que deixe a instalação sem conta com `INSTALLATION_CONFIGURE` |
 | `POST /api/tickets/{id}/no-agreement` | `mediation.ts` | `NoAgreementRequest`; `MEDIATION_FORMALIZE`; evento `NO_AGREEMENT_RECORDED` |
 
 Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
@@ -143,16 +149,16 @@ Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
 
 ### Planejadas pelos contratos, ainda sem cliente (prioridade 2 em diante)
 
-Conversas, notificações (onda W3), ações de equipe e mediação (onda W5) já têm cliente e
-estão na tabela acima.
+Conversas, notificações (onda W3), ações de equipe e mediação (onda W5), funcionários e
+cargos (onda W6) já têm cliente e estão na tabela acima. Categorias e setores de
+administração também (`/api/admin/categories`, `/api/company/sectors`).
 
 Para cada arquivo abaixo, **ler o contrato e derivar as rotas dele**; não inventar
 caminhos. Se o contrato não disser o caminho, usar o padrão REST dos de cima e
 registrar a escolha no README do pacote. Implementar na ordem das ondas de
 [../../apps/web/PLAN.md](../../apps/web/PLAN.md) conforme cada onda for começar:
 
-1. `admin.ts` (onda W6).
-2. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
+1. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
 
 Rotas de IA (onda W4) só depois de a decisão de produto existir.
 

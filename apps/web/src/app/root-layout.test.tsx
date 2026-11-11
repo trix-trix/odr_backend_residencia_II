@@ -223,4 +223,32 @@ describe('RootLayout', () => {
     expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
   });
+
+  it('offers the administration link to an employee who manages a section', async () => {
+    stubServer(equipe(['CATEGORY_MANAGE']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Administração' })).getAttribute('href')).toBe(
+      '/administracao',
+    );
+  });
+
+  it('does not offer the administration link to a consumer', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    await nav.findByRole('link', { name: 'Minhas reclamações' });
+    expect(nav.queryByRole('link', { name: 'Administração' })).toBeNull();
+  });
+
+  it('does not offer the administration link to an employee without admin permissions', async () => {
+    stubServer(equipe(['MEDIATION_CONDUCT']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    await nav.findByRole('link', { name: 'Mediações' });
+    expect(nav.queryByRole('link', { name: 'Administração' })).toBeNull();
+  });
 });

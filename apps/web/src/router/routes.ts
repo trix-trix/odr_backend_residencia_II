@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { NotFound } from '@/app/not-found';
 import { RootLayout } from '@/app/root-layout';
 import { RouteError } from '@/app/route-error';
+import { adminPermissions } from '@/features/admin/sections';
+import { AdminPage } from '@/pages/admin-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
+import { CategoriesAdminPage } from '@/pages/categories-admin-page';
+import { EmployeesAdminPage } from '@/pages/employees-admin-page';
 import { HomePage } from '@/pages/home-page';
 import { KeyLoginPage } from '@/pages/key-login-page';
 import { LoginPage } from '@/pages/login-page';
@@ -13,6 +17,8 @@ import { MyTicketsPage } from '@/pages/my-tickets-page';
 import { NewTicketPage } from '@/pages/new-ticket-page';
 import { NotificationsPage } from '@/pages/notifications-page';
 import { RegisterPage } from '@/pages/register-page';
+import { RolesAdminPage } from '@/pages/roles-admin-page';
+import { SectorsAdminPage } from '@/pages/sectors-admin-page';
 import { StaffTicketsPage } from '@/pages/staff-tickets-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
 
@@ -110,6 +116,42 @@ const mediationsRoute = createRoute({
   component: MediationsPage,
 });
 
+/** Each screen needs its own permission; the menu opens to anyone who holds one of them. */
+const adminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao',
+  beforeLoad: requireAnyPermission(adminPermissions),
+  component: AdminPage,
+});
+
+const categoriesAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/categorias',
+  beforeLoad: requirePermission('CATEGORY_MANAGE'),
+  component: CategoriesAdminPage,
+});
+
+const sectorsAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/setores',
+  beforeLoad: requirePermission('SECTOR_MANAGE'),
+  component: SectorsAdminPage,
+});
+
+const employeesAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/funcionarios',
+  beforeLoad: requirePermission('STAFF_VIEW'),
+  component: EmployeesAdminPage,
+});
+
+const rolesAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/cargos',
+  beforeLoad: requirePermission('STAFF_PERMISSIONS'),
+  component: RolesAdminPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -122,4 +164,9 @@ export const routeTree = rootRoute.addChildren([
   notificationsRoute,
   staffTicketsRoute,
   mediationsRoute,
+  adminRoute,
+  categoriesAdminRoute,
+  sectorsAdminRoute,
+  employeesAdminRoute,
+  rolesAdminRoute,
 ]);

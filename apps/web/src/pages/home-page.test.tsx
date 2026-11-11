@@ -174,4 +174,22 @@ describe('HomePage', () => {
     expect(main.queryByRole('link')).toBeNull();
     expect(main.queryByRole('heading', { level: 2 })).toBeNull();
   });
+
+  it('offers the administration card to an employee with an administration permission', async () => {
+    renderHome(equipe(['STAFF_VIEW']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Gerencie categorias, setores, equipe e cargos.')).toBeTruthy();
+    expect(main.getByRole('link', { name: 'Abrir administração' }).getAttribute('href')).toBe(
+      '/administracao',
+    );
+  });
+
+  it('does not offer the administration card to a consumer', async () => {
+    renderHome({ authenticated: true, account: conta });
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
+    expect(screen.queryByRole('link', { name: 'Abrir administração' })).toBeNull();
+  });
 });
