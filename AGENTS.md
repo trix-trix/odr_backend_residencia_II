@@ -7,8 +7,9 @@ driven by Turborepo. The API is `apps/api` (Fastify 5, Zod 4 through
 `fastify-type-provider-zod`, Drizzle ORM over PostgreSQL with `node-postgres`,
 `@fastify/session` with Redis, `openid-client` for Gov.br, the AWS SDK for S3).
 `packages/contracts` holds the Zod request/response schemas the API and its
-clients share, and `packages/tsconfig` the compiler settings. `apps/web` is
-reserved for the frontend another team owns. Read each `package.json` for
+clients share, and `packages/tsconfig` the compiler settings. `apps/web` is the
+React frontend (Vite, Tailwind, shadcn); its conventions are in
+[apps/web/AGENTS.md](apps/web/AGENTS.md). Read each `package.json` for
 authoritative versions. TypeScript is pinned to 6.0 because `typescript-eslint`
 does not support 7 yet.
 
