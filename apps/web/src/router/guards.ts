@@ -1,0 +1,43 @@
+import type { Permission } from '@residencia/contracts';
+import { redirect } from '@tanstack/react-router';
+
+import { sessionQueryOptions } from '@/features/auth/queries';
+import { hasPermission } from '@/lib/permissions';
+
+import type { RouterContext } from './context';
+
+interface GuardArgs {
+  context: RouterContext;
+}
+
+/** For pages a signed-in visitor has no use for, such as the login form. */
+export async function requireGuest({ context }: GuardArgs): Promise<void> {
+  const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
+  if (session.authenticated) {
+    throw redirect({ to: '/' });
+  }
+}
+
+/** For pages that need any signed-in account, anonymous consumers included. */
+export async function requireAuth({ context }: GuardArgs): Promise<void> {
+  const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
+  if (!session.authenticated) {
+    throw redirect({ to: '/entrar' });
+  }
+}
+
+/**
+ * For pages that need a capability. Checks the permission, never the role,
+ * because an installation can define roles of its own.
+ */
+export function requirePermission(permission: Permission) {
+  return async ({ context }: GuardArgs): Promise<void> => {
+    const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
+    if (!session.authenticated) {
+      throw redirect({ to: '/entrar' });
+    }
+    if (!hasPermission(session.account, permission)) {
+      throw redirect({ to: '/' });
+    }
+  };
+}

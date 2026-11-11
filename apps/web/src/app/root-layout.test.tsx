@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts';
+
+import { createAppRouter } from '@/router';
+import { resetCsrfToken } from '@/lib/api/client';
+
+const conta: AccountResponse = {
+  id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+  name: 'Ana Souza',
+  email: 'ana@exemplo.com',
+  kind: 'CONSUMER',
+  anonymous: false,
+  scope: 'SELF',
+  role: null,
+  permissions: [],
+};
+
+const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const autenticada: AuthSessionResponse = { authenticated: true, account: { ...conta } };
+const anonima: AuthSessionResponse = {
+  authenticated: true,
+  account: { ...conta, name: null, email: null, anonymous: true },
+};
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Stands in for the API, answering by URL. */
+function stubServer(session: AuthSessionResponse) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input.toString();
+    const method = init?.method ?? 'GET';
+    if (url === '/api/auth/session') return json(session);
+    if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
+    if (url === '/api/auth/logout' && method === 'POST') {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function renderApp() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: ['/'] }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  resetCsrfToken();
+});
+
+describe('RootLayout', () => {
+  it('offers sign-in links to a visitor and no sign-out button', async () => {
+    stubServer(visitante);
+    renderApp();
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(await within(nav).findByRole('link', { name: 'Entrar' })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Criar conta' })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Continuar sem login' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sair' })).toBeNull();
+  });
+
+  it('greets a signed-in consumer by first name and hides the sign-in link', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(await within(nav).findByText('Olá, Ana')).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Sair' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
+  });
+
+  it('shows the anonymous label for an anonymous account', async () => {
+    stubServer(anonima);
+    renderApp();
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(await within(nav).findByText('Acesso anônimo')).toBeTruthy();
+  });
+
+  it('offers a skip link to the main content', async () => {
+    stubServer(visitante);
+    renderApp();
+
+    const skip = await screen.findByRole('link', { name: 'Ir para o conteúdo' });
+    expect(skip.getAttribute('href')).toBe('#conteudo');
+    expect(document.querySelector('a[href], button')).toBe(skip);
+    expect(screen.getByRole('main').id).toBe('conteudo');
+  });
+
+  it('posts to the logout endpoint when the sign-out button is clicked', async () => {
+    const fetchMock = stubServer(autenticada);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/auth/logout' && init?.method === 'POST',
+        ),
+      ).toBe(true),
+    );
+  });
+});
