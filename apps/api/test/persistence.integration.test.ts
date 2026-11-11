@@ -9,6 +9,7 @@ import { SEEDED_ROLES, seededMask } from '../src/modules/permissions/permissions
 import { isTrackingCode } from '../src/modules/tickets/tracking-code';
 import {
   type Category,
+  type Company,
   type Consumer,
   type Sector,
   attachment,
@@ -22,6 +23,7 @@ import {
 import {
   insertAnonymousConsumer,
   insertCategory,
+  insertCompany,
   insertConversation,
   insertEmployee,
   insertMessage,
@@ -41,12 +43,14 @@ import { clearDatabase } from './support/harness';
  */
 describe('persistence', () => {
   let database: ReturnType<typeof connectDatabase>;
+  let owner: Company;
   let consumer: Consumer;
   let sector: Sector;
   let defaults: Category;
 
   const db = () => database.db;
-  const file = () => insertTicket(db(), { consumerId: consumer.id, categoryId: defaults.id });
+  const file = () =>
+    insertTicket(db(), { companyId: owner.id, consumerId: consumer.id, categoryId: defaults.id });
 
   function event(
     ticketId: string,
@@ -55,17 +59,27 @@ describe('persistence', () => {
     actorId: string | null,
     occurredAt = new Date(),
   ) {
-    return { id: randomUUID(), version: 0, ticketId, kind, actorKind, actorId, occurredAt };
+    return {
+      id: randomUUID(),
+      version: 0,
+      companyId: owner.id,
+      ticketId,
+      kind,
+      actorKind,
+      actorId,
+      occurredAt,
+    };
   }
 
   function attachmentRow(ticketId: string | null, messageId: string | null, filename: string) {
     return {
       id: randomUUID(),
       version: 0,
+      companyId: owner.id,
       ticketId,
       messageId,
       status: 'READY' as const,
-      storageKey: `tickets/${randomUUID()}`,
+      storageKey: `companies/${owner.id}/tickets/${randomUUID()}`,
       filename,
       contentType: 'application/octet-stream',
       sizeBytes: 2048,
@@ -82,12 +96,13 @@ describe('persistence', () => {
 
   beforeEach(async () => {
     await clearDatabase(db());
-    sector = await insertSector(db(), 'Atendimento ao consumidor');
-    defaults = await insertCategory(db(), 'Cobrança indevida', {
+    owner = await insertCompany(db());
+    sector = await insertSector(db(), owner.id, 'Atendimento ao consumidor');
+    defaults = await insertCategory(db(), owner.id, 'Cobrança indevida', {
       sectorId: sector.id,
       priority: 'HIGH',
     });
-    consumer = await insertAnonymousConsumer(db());
+    consumer = await insertAnonymousConsumer(db(), owner.id);
   });
 
   afterAll(async () => {
@@ -95,14 +110,15 @@ describe('persistence', () => {
     await database.close();
   });
 
-  it('seeds exactly the three staff roles, with the masks the domain declares', async () => {
-    const seeded = await db().select().from(role).orderBy(asc(role.code));
+  it('gives a company exactly the three staff roles, with the masks the domain declares', async () => {
+    const seeded = await db().select().from(role).where(eq(role.companyId, owner.id));
 
     expect(seeded.map((row) => row.code).sort()).toStrictEqual([...RoleCode.options].sort());
     for (const row of seeded) {
       const code = row.code!;
       expect(row.permissionMask, code).toBe(seededMask(code));
       expect(row.scope, code).toBe(SEEDED_ROLES[code].scope);
+      expect(row.name, code).toBe(SEEDED_ROLES[code].name);
       expect(row.systemRole, code).toBe(true);
     }
   });
@@ -148,6 +164,7 @@ describe('persistence', () => {
   it('reads the andamento back in the order it happened', async () => {
     const filed = await file();
     const mediator = await insertEmployee(db(), {
+      companyId: owner.id,
       cpf: '52998224725',
       code: 'MEDIATOR',
       sectorId: sector.id,
@@ -195,16 +212,25 @@ describe('persistence', () => {
   it('keeps mediation in its own thread so what was said there stays separable', async () => {
     const filed = await file();
     const mediator = await insertEmployee(db(), {
+      companyId: owner.id,
       cpf: '52998224725',
       code: 'MEDIATOR',
       sectorId: sector.id,
     });
-    const attendance = await insertConversation(db(), filed.id, 'ATTENDANCE');
-    const mediation = await insertConversation(db(), filed.id, 'MEDIATION');
+    const attendance = await insertConversation(db(), owner.id, filed.id, 'ATTENDANCE');
+    const mediation = await insertConversation(db(), owner.id, filed.id, 'MEDIATION');
 
-    await insertMessage(db(), attendance.id, 'CONSUMER', consumer.id, 'Ainda não recebi retorno.');
     await insertMessage(
       db(),
+      owner.id,
+      attendance.id,
+      'CONSUMER',
+      consumer.id,
+      'Ainda não recebi retorno.',
+    );
+    await insertMessage(
+      db(),
+      owner.id,
       mediation.id,
       'EMPLOYEE',
       mediator.id,
@@ -229,17 +255,24 @@ describe('persistence', () => {
 
   it('holds no two threads of the same kind on one chamado', async () => {
     const filed = await file();
-    await insertConversation(db(), filed.id, 'ATTENDANCE');
+    await insertConversation(db(), owner.id, filed.id, 'ATTENDANCE');
 
-    expect(await violatedConstraint(insertConversation(db(), filed.id, 'ATTENDANCE'))).toBe(
-      'conversation_ticket_type_unique',
-    );
+    expect(
+      await violatedConstraint(insertConversation(db(), owner.id, filed.id, 'ATTENDANCE')),
+    ).toBe('conversation_ticket_type_unique');
   });
 
   it('files media against the chamado or a message, never both and never neither', async () => {
     const filed = await file();
-    const thread = await insertConversation(db(), filed.id, 'ATTENDANCE');
-    const reply = await insertMessage(db(), thread.id, 'CONSUMER', consumer.id, 'Segue a fatura.');
+    const thread = await insertConversation(db(), owner.id, filed.id, 'ATTENDANCE');
+    const reply = await insertMessage(
+      db(),
+      owner.id,
+      thread.id,
+      'CONSUMER',
+      consumer.id,
+      'Segue a fatura.',
+    );
 
     await db()
       .insert(attachment)
@@ -338,6 +371,7 @@ describe('persistence', () => {
           .insert(ticket)
           .values(
             newTicket({
+              companyId: owner.id,
               consumerId: consumer.id,
               categoryId: defaults.id,
               trackingCode: first.trackingCode,
@@ -349,11 +383,13 @@ describe('persistence', () => {
 
   it('finds a chamado by tracking code and lists it for its consumer, assignee and sector', async () => {
     const mediator = await insertEmployee(db(), {
+      companyId: owner.id,
       cpf: '52998224725',
       code: 'MEDIATOR',
       sectorId: sector.id,
     });
     const filed = await insertTicket(db(), {
+      companyId: owner.id,
       consumerId: consumer.id,
       categoryId: defaults.id,
       assigneeId: mediator.id,
@@ -393,7 +429,9 @@ describe('persistence', () => {
       await violatedConstraint(
         db()
           .insert(ticket)
-          .values(newTicket({ consumerId: consumer.id, categoryId: randomUUID() })),
+          .values(
+            newTicket({ companyId: owner.id, consumerId: consumer.id, categoryId: randomUUID() }),
+          ),
       ),
     ).toBe('ticket_category_fk');
   });

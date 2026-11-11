@@ -21,7 +21,7 @@ describe('authentication', () => {
   const browsers: Browser[] = [];
 
   const browser = () => {
-    const created = new Browser(harness.app);
+    const created = harness.browser();
     browsers.push(created);
     return created;
   };
@@ -30,7 +30,7 @@ describe('authentication', () => {
     signingIn.post('/api/auth/login', { email, password });
 
   const staffBrowser = async (code: 'ADMIN' | 'MEDIATOR', cpf: string) => {
-    const staff = await insertEmployee(harness.db, { cpf, code });
+    const staff = await insertEmployee(harness.db, { companyId: harness.company.id, cpf, code });
     const signedIn = browser();
     expect((await signedIn.get(`/__test/sign-in/employee/${staff.id}`)).statusCode).toBe(204);
     return signedIn;
@@ -41,7 +41,7 @@ describe('authentication', () => {
   });
 
   beforeEach(async () => {
-    await clearDatabase(harness.db);
+    await harness.reset();
   });
 
   afterEach(async () => {
@@ -168,7 +168,7 @@ describe('authentication', () => {
   });
 
   it('rotates the session and CSRF token at login and keeps no credential in Redis', async () => {
-    const registered = await registerConsumer(harness.db, {
+    const registered = await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -194,6 +194,7 @@ describe('authentication', () => {
     expect((JSON.parse(stored) as { account: unknown }).account).toStrictEqual({
       kind: 'CONSUMER',
       id: registered.id,
+      companyId: harness.company.id,
       name: 'Consumer',
       email: 'consumer@example.com',
       anonymous: false,
@@ -211,7 +212,7 @@ describe('authentication', () => {
   });
 
   it('requires a fresh CSRF token to log out, and ends the session in Redis', async () => {
-    await registerConsumer(harness.db, {
+    await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -228,20 +229,20 @@ describe('authentication', () => {
     expect(visitor.cookie).toBeUndefined();
     expect(await harness.redis.exists(harness.sessionKey(sessionId))).toBe(0);
 
-    const replay = new Browser(harness.app);
+    const replay = harness.browser();
     replay.cookie = signedInCookie;
     expect((await replay.get('/api/auth/me')).statusCode).toBe(401);
     expect((await replay.get('/api/auth/session')).json()).toMatchObject({ authenticated: false });
   });
 
   it('answers wrong credentials and disabled accounts alike, and never signs them in', async () => {
-    const disabled = await registerConsumer(harness.db, {
+    const disabled = await registerConsumer(harness.db, harness.company.id, {
       name: 'Disabled',
       email: 'disabled@example.com',
       password: PASSWORD,
     });
     await harness.db.update(consumer).set({ enabled: false }).where(eq(consumer.id, disabled.id));
-    await registerConsumer(harness.db, {
+    await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -262,7 +263,7 @@ describe('authentication', () => {
   });
 
   it('keeps consumers out of admin routes and lets an administrator in', async () => {
-    await registerConsumer(harness.db, {
+    await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -341,7 +342,11 @@ describe('authentication', () => {
   });
 
   it('lets a Gov.br login reach only a provisioned employee, binding the subject once', async () => {
-    const provisioned = await insertEmployee(harness.db, { cpf: '12345678901', code: 'MEDIATOR' });
+    const provisioned = await insertEmployee(harness.db, {
+      companyId: harness.company.id,
+      cpf: '12345678901',
+      code: 'MEDIATOR',
+    });
 
     // A citizen with no employee row is authenticated by Gov.br but is not staff.
     expect(await resolveGovLogin(harness.db, '99999999999', '99999999999')).toBeNull();
@@ -355,6 +360,15 @@ describe('authentication', () => {
     // Once bound, the subject alone resolves the employee.
     expect((await resolveGovLogin(harness.db, null, 'gov-subject-1'))?.id).toBe(provisioned.id);
 
+    // An employee already bound to another Gov.br account is not rebound by CPF.
+    expect(await resolveGovLogin(harness.db, '12345678901', 'gov-subject-2')).toBeNull();
+    const [stillBound] = await harness.db
+      .select()
+      .from(employee)
+      .where(eq(employee.id, provisioned.id));
+    expect(stillBound?.govSub).toBe('gov-subject-1');
+    expect(stillBound?.version).toBe(1);
+
     // A disabled employee cannot sign in even with a valid federated identity.
     await harness.db
       .update(employee)
@@ -364,7 +378,7 @@ describe('authentication', () => {
   });
 
   it('cannot authenticate with an expired Redis session', async () => {
-    await registerConsumer(harness.db, {
+    await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -378,7 +392,7 @@ describe('authentication', () => {
   });
 
   it('treats a session written in an older shape as signed out', async () => {
-    await registerConsumer(harness.db, {
+    await registerConsumer(harness.db, harness.company.id, {
       name: 'Consumer',
       email: 'consumer@example.com',
       password: PASSWORD,
@@ -397,7 +411,7 @@ describe('authentication', () => {
   it('creates one account from concurrent registrations and reports the rest as conflicts', async () => {
     const results = await Promise.allSettled(
       Array.from({ length: 4 }, () =>
-        registerConsumer(harness.db, {
+        registerConsumer(harness.db, harness.company.id, {
           name: 'Consumer',
           email: 'race@example.com',
           password: PASSWORD,

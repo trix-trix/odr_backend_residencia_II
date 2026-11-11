@@ -11,6 +11,7 @@ import type { Category, Sector, Ticket } from '../src/db/schema';
 import { hashUploadedFiles, sweepExpiredUploads } from '../src/modules/attachments/maintenance';
 import {
   insertCategory,
+  insertCompany,
   insertConversation,
   insertEmployee,
   insertMessage,
@@ -99,7 +100,7 @@ describe('attachments', () => {
   }
 
   async function anonymousConsumer() {
-    const signedIn = new Browser(harness.app);
+    const signedIn = harness.browser();
     browsers.push(signedIn);
     await signedIn.csrf();
     const created = await signedIn.post('/api/auth/anonymous');
@@ -113,8 +114,13 @@ describe('attachments', () => {
     worksIn: Sector | null,
     cpf: string,
   ) {
-    const employee = await insertEmployee(harness.db, { cpf, code, sectorId: worksIn?.id ?? null });
-    const signedIn = new Browser(harness.app);
+    const employee = await insertEmployee(harness.db, {
+      companyId: harness.company.id,
+      cpf,
+      code,
+      sectorId: worksIn?.id ?? null,
+    });
+    const signedIn = harness.browser();
     browsers.push(signedIn);
     expect((await signedIn.get(`/__test/sign-in/employee/${employee.id}`)).statusCode).toBe(204);
     await signedIn.csrf();
@@ -124,6 +130,7 @@ describe('attachments', () => {
 
   const openTicket = (consumerId: string, routedTo: Sector, assigneeId: string | null = null) =>
     insertTicket(harness.db, {
+      companyId: harness.company.id,
       consumerId,
       categoryId: category.id,
       status: 'IN_SERVICE',
@@ -132,7 +139,7 @@ describe('attachments', () => {
     });
 
   const storedFiles = () =>
-    readdirSync(path.join(harness.storageRoot, 'tickets'), {
+    readdirSync(path.join(harness.storageRoot, 'companies'), {
       recursive: true,
       withFileTypes: true,
     }).filter((entry) => entry.isFile() && !entry.name.endsWith('.part'));
@@ -142,11 +149,11 @@ describe('attachments', () => {
   });
 
   beforeEach(async () => {
-    await clearDatabase(harness.db);
+    await harness.reset();
     clearStorage(harness.storageRoot);
-    sector = await insertSector(harness.db, 'Atendimento');
-    otherSector = await insertSector(harness.db, 'Ouvidoria');
-    category = await insertCategory(harness.db, 'Cobrança indevida');
+    sector = await insertSector(harness.db, harness.company.id, 'Atendimento');
+    otherSector = await insertSector(harness.db, harness.company.id, 'Ouvidoria');
+    category = await insertCategory(harness.db, harness.company.id, 'Cobrança indevida');
   });
 
   afterEach(async () => {
@@ -228,6 +235,37 @@ describe('attachments', () => {
     expect(storedFiles()).toHaveLength(1);
   });
 
+  it('keeps files under the company’s own prefix, out of reach of another company', async () => {
+    const owner = await anonymousConsumer();
+    const filed = await openTicket(owner.id!, sector);
+    const id = await uploadedId(owner, ticketUploads(filed), png(1024));
+
+    const [stored] = await harness.db.select().from(attachment).where(eq(attachment.id, id));
+    expect(stored!.companyId).toBe(harness.company.id);
+    expect(stored!.storageKey).toBe(`companies/${harness.company.id}/tickets/${filed.id}/${id}`);
+    expect(storedFiles().map((entry) => entry.parentPath)).toStrictEqual([
+      path.join(harness.storageRoot, 'companies', harness.company.id, 'tickets', filed.id),
+    ]);
+
+    // A consumer of another company, signed in there, finds neither the file nor the chamado.
+    const other = await insertCompany(harness.db, 'other-company');
+    const stranger = new Browser(harness.app, other.slug);
+    browsers.push(stranger);
+    await stranger.csrf();
+    expect((await stranger.post('/api/auth/anonymous')).statusCode).toBe(201);
+    await stranger.csrf();
+    expect((await stranger.get(`/api/attachments/${id}`)).statusCode).toBe(404);
+    expect((await stranger.get(`/api/attachments/${id}/content`)).statusCode).toBe(404);
+    expect((await stranger.get(`/api/tickets/${filed.id}/attachments`)).statusCode).toBe(404);
+    expect(
+      (await start(stranger, ticketUploads(filed), 'x.png', 'image/png', 256)).statusCode,
+    ).toBe(404);
+
+    // And the owner's session means nothing under the other company's header.
+    owner.company = other.slug;
+    expect((await owner.get(`/api/attachments/${id}`)).statusCode).toBe(401);
+  });
+
   it('judges the type by the bytes that arrived, not by what the client declared', async () => {
     const owner = await anonymousConsumer();
     const filed = await openTicket(owner.id!, sector);
@@ -299,9 +337,7 @@ describe('attachments', () => {
     ).toBe(404);
     expect((await stranger.post(`/api/attachments/${pendingId}/complete`)).statusCode).toBe(404);
 
-    expect((await new Browser(harness.app).get(`/api/attachments/${id}/content`)).statusCode).toBe(
-      401,
-    );
+    expect((await harness.browser().get(`/api/attachments/${id}/content`)).statusCode).toBe(401);
     expect(
       (
         await owner.post(
@@ -338,9 +374,21 @@ describe('attachments', () => {
     const owner = await anonymousConsumer();
     const mediator = await staff('MEDIATOR', sector, '52998224725');
     const filed = await openTicket(owner.id!, sector, mediator.id ?? null);
-    const thread = await insertConversation(harness.db, filed.id, 'ATTENDANCE');
-    const consumerReply = await insertMessage(harness.db, thread.id, 'CONSUMER', owner.id ?? null);
-    const staffReply = await insertMessage(harness.db, thread.id, 'EMPLOYEE', mediator.id ?? null);
+    const thread = await insertConversation(harness.db, harness.company.id, filed.id, 'ATTENDANCE');
+    const consumerReply = await insertMessage(
+      harness.db,
+      harness.company.id,
+      thread.id,
+      'CONSUMER',
+      owner.id ?? null,
+    );
+    const staffReply = await insertMessage(
+      harness.db,
+      harness.company.id,
+      thread.id,
+      'EMPLOYEE',
+      mediator.id ?? null,
+    );
 
     const sent = await upload(
       owner,
@@ -415,8 +463,14 @@ describe('attachments', () => {
   it('limits the files on a chamado, counting messages and open reservations', async () => {
     const owner = await anonymousConsumer();
     const filed = await openTicket(owner.id!, sector);
-    const thread = await insertConversation(harness.db, filed.id, 'ATTENDANCE');
-    const reply = await insertMessage(harness.db, thread.id, 'CONSUMER', owner.id ?? null);
+    const thread = await insertConversation(harness.db, harness.company.id, filed.id, 'ATTENDANCE');
+    const reply = await insertMessage(
+      harness.db,
+      harness.company.id,
+      thread.id,
+      'CONSUMER',
+      owner.id ?? null,
+    );
 
     await uploadedId(owner, ticketUploads(filed), png(1024));
     await uploadedId(owner, messageUploads(reply.id), png(1024));

@@ -31,14 +31,18 @@ export default fp(
   async (app) => {
     app.decorateRequest('account', null);
 
-    // CSRF first, as Spring Security did, then authentication, then permission.
+    // The company is resolved before this hook runs. Then CSRF, as Spring Security did, then
+    // authentication, then permission.
     app.addHook('onRequest', async (request) => {
       const access = request.routeOptions.config.access ?? 'authenticated';
       if (access === 'signed-url') {
         return;
       }
+      // A session belongs to one company. Presented under another company's header, or on a
+      // route that names no company, it counts as no session at all.
       const parsed = Account.safeParse(request.session.account);
-      request.account = parsed.success ? parsed.data : null;
+      request.account =
+        parsed.success && parsed.data.companyId === request.company?.id ? parsed.data : null;
 
       if (UNSAFE_METHODS.has(request.method) && !hasValidCsrfToken(request)) {
         throw httpErrors.forbidden('Access denied');
@@ -61,7 +65,7 @@ export default fp(
       }
     });
   },
-  { name: 'auth', dependencies: ['session'] },
+  { name: 'auth', dependencies: ['session', 'company'] },
 );
 
 /** The signed-in account, on a route the hook already required one for. */

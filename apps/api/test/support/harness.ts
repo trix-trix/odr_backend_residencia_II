@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { CSRF_HEADER_NAME } from '@residencia/contracts';
+import { COMPANY_HEADER_NAME, CSRF_HEADER_NAME } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { createClient } from 'redis';
@@ -10,14 +10,18 @@ import { z } from 'zod';
 
 import { buildApp } from '../../src/app';
 import { type Config, loadConfig } from '../../src/config';
-import { type Database, connectDatabase } from '../../src/db';
+import { type Database, connectDatabase, withCompany } from '../../src/db';
 import { staffAccount } from '../../src/modules/auth/account';
+import type { GovBrClient } from '../../src/modules/auth/govbr';
+import { companyOf } from '../../src/plugins/company';
 import { SESSION_COOKIE, signIn } from '../../src/plugins/session';
 import { createStorage } from '../../src/plugins/storage';
 import type { Storage } from '../../src/storage/types';
 import {
+  type Company,
   attachment,
   category,
+  company,
   consumer,
   conversation,
   employee,
@@ -28,6 +32,10 @@ import {
   ticketEvent,
 } from '../../src/db/schema';
 import { TEST_DATABASE_URL, TEST_REDIS_URL, TEST_SESSION_NAMESPACE } from './environment';
+import { insertCompany } from './fixtures';
+
+/** The company every harness browser speaks for unless a test says otherwise. */
+export const TEST_COMPANY_SLUG = 'test-company';
 
 function connectRedis() {
   return createClient({ url: TEST_REDIS_URL });
@@ -41,10 +49,16 @@ export interface Harness {
   readonly db: Database;
   readonly redis: Redis;
   readonly storage: Storage;
+  /** The harness company, with its seeded roles; recreated by `reset`. */
+  readonly company: Company;
   /** Where the local store keeps files. */
   readonly storageRoot: string;
   /** The Redis key a session id is stored under. */
   sessionKey(sessionId: string): string;
+  /** Empties the database and creates the harness company again. */
+  reset(): Promise<Company>;
+  /** A browser that sends the harness company's slug. */
+  browser(): Browser;
   close(): Promise<void>;
 }
 
@@ -54,9 +68,13 @@ export interface Harness {
  * ten upload URLs a minute) and background maintenance off; tests run it.
  *
  * Adds two routes: a probe under /api/admin, and a stand-in for the Gov.br
- * callback that signs a persisted employee in with the same session.
+ * callback that signs a persisted employee of the request's company in with
+ * the same session.
  */
-export async function startHarness(): Promise<Harness> {
+export async function startHarness(
+  env: Record<string, string> = {},
+  extras: { govBr?: GovBrClient } = {},
+): Promise<Harness> {
   const storageRoot = mkdtempSync(path.join(tmpdir(), 'residencia-test-attachments-'));
   const config = loadConfig({
     DATABASE_URL: TEST_DATABASE_URL,
@@ -69,8 +87,14 @@ export async function startHarness(): Promise<Harness> {
     ATTACHMENT_MAX_FILES_PER_TICKET: '3',
     ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET: '100KB',
     ATTACHMENT_UPLOAD_RATE_LIMIT: '10',
+    AUTH_LOGIN_RATE_LIMIT: '1000',
+    AUTH_KEY_RATE_LIMIT: '1000',
+    AUTH_REGISTER_RATE_LIMIT: '1000',
+    AUTH_ANONYMOUS_RATE_LIMIT: '1000',
+    COMPANY_SIGNUP_RATE_LIMIT: '1000',
     ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
     LOG_LEVEL: 'silent',
+    ...env,
   });
   const database = connectDatabase(TEST_DATABASE_URL);
   const redis = connectRedis();
@@ -82,7 +106,7 @@ export async function startHarness(): Promise<Harness> {
     db: database.db,
     redis,
     storage,
-    govBr: null,
+    govBr: extras.govBr ?? null,
     logger: false,
   });
   app.get('/api/admin/probe', () => ({ allowed: true }));
@@ -91,11 +115,13 @@ export async function startHarness(): Promise<Harness> {
     { config: { access: 'public' }, schema: { params: z.object({ id: z.uuid() }) } },
     async (request, reply) => {
       const { id } = request.params as { id: string };
-      const [found] = await database.db
-        .select({ employee, role })
-        .from(employee)
-        .innerJoin(role, eq(role.id, employee.roleId))
-        .where(eq(employee.id, id));
+      const [found] = await withCompany(database.db, companyOf(request).id, (tx) =>
+        tx
+          .select({ employee, role })
+          .from(employee)
+          .innerJoin(role, eq(role.id, employee.roleId))
+          .where(eq(employee.id, id)),
+      );
       if (!found) {
         return reply.code(404).send();
       }
@@ -105,14 +131,21 @@ export async function startHarness(): Promise<Harness> {
   );
   await app.ready();
 
-  return {
+  const harness: { -readonly [K in keyof Harness]: Harness[K] } = {
     app,
     config,
     db: database.db,
     redis,
     storage,
     storageRoot,
+    company: undefined as unknown as Company,
     sessionKey: (sessionId) => `${TEST_SESSION_NAMESPACE}:sessions:${sessionId}`,
+    async reset() {
+      await clearDatabase(database.db);
+      harness.company = await insertCompany(database.db, TEST_COMPANY_SLUG);
+      return harness.company;
+    },
+    browser: () => new Browser(app, TEST_COMPANY_SLUG),
     async close() {
       await app.close();
       await redis.quit();
@@ -120,9 +153,11 @@ export async function startHarness(): Promise<Harness> {
       rmSync(storageRoot, { recursive: true, force: true });
     },
   };
+  await harness.reset();
+  return harness;
 }
 
-/** Everything but the seeded roles, in dependency order. */
+/** Every row, in dependency order. */
 export async function clearDatabase(db: Database): Promise<void> {
   for (const table of [
     attachment,
@@ -134,6 +169,8 @@ export async function clearDatabase(db: Database): Promise<void> {
     employee,
     sector,
     consumer,
+    role,
+    company,
   ]) {
     await db.delete(table);
   }
@@ -141,7 +178,7 @@ export async function clearDatabase(db: Database): Promise<void> {
 
 /** Removes every stored attachment, leaving the root in place. */
 export function clearStorage(root: string): void {
-  rmSync(path.join(root, 'tickets'), { recursive: true, force: true });
+  rmSync(path.join(root, 'companies'), { recursive: true, force: true });
 }
 
 /**
@@ -156,10 +193,17 @@ export class Browser {
   /** Every session id this browser was given, for cleanup and assertions. */
   readonly sessionIds: string[] = [];
 
-  constructor(private readonly app: FastifyInstance) {}
+  constructor(
+    private readonly app: FastifyInstance,
+    /** The slug sent as X-Company; null sends none. */
+    public company: string | null = TEST_COMPANY_SLUG,
+  ) {}
 
   async send(options: InjectOptions, withCsrf = false): Promise<LightMyRequestResponse> {
     const headers: Record<string, string> = { ...options.headers } as Record<string, string>;
+    if (this.company !== null && !(COMPANY_HEADER_NAME in headers)) {
+      headers[COMPANY_HEADER_NAME] = this.company;
+    }
     if (this.cookie) {
       headers['cookie'] = `${SESSION_COOKIE}=${encodeURIComponent(this.cookie)}`;
     }

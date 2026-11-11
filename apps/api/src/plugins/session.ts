@@ -13,7 +13,8 @@ declare module 'fastify' {
   interface Session {
     account?: unknown;
     csrfSecret?: string;
-    govBr?: PendingLogin;
+    // The company the Gov.br login began for, remembered across the redirect to the provider.
+    govBr?: PendingLogin & { companyId: string };
   }
 }
 

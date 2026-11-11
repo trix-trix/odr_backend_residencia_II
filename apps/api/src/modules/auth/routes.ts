@@ -2,6 +2,7 @@ import {
   AccountResponse,
   AnonymousRegistrationResponse,
   AuthSessionResponse,
+  CompanySlug,
   CsrfResponse,
   KeyLoginRequest,
   LoginRequest,
@@ -10,26 +11,42 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { httpErrors } from '@fastify/sensible';
+
+import { withCompany } from '../../db';
 import { accountOf } from '../../plugins/auth';
+import { companyOf } from '../../plugins/company';
 import { apiError } from '../../plugins/errors';
+import { rateLimit } from '../../plugins/rate-limit';
 import { csrfToken, signIn, signOut } from '../../plugins/session';
 import { presentAccessKey } from './access-key';
 import { consumerAccount, staffAccount, toAccountResponse } from './account';
 import { loginWithKey, loginWithPassword, registerAnonymous, registerConsumer } from './accounts';
+import { findCompanyById, findCompanyBySlug } from '../companies/companies';
 import { type GovBrClient, cpfOf } from './govbr';
 import { findRole, resolveGovLogin } from './staff';
 
 // Consumers sign in with a password or an access key; staff only through
-// Gov.br. Nothing here can produce staff access for a consumer.
+// Gov.br. Nothing here can produce staff access for a consumer. Every account
+// lives in one company, named by the X-Company header (by `?company=` for the
+// Gov.br navigation), and a session is good for that company alone.
 export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = async (
   app,
   { govBr },
 ) => {
   const publicRoute = { access: 'public' } as const;
+  // Routes that need no company: the CSRF token predates choosing one, and a stale session can
+  // be cleared whichever company it was for.
+  const companyFreeRoute = { access: 'public', company: 'none' } as const;
+  const limits = app.config.authRateLimits;
+  // By IP, never by account: these endpoints mint or accept accounts, so an account-keyed
+  // bucket would be a fresh one for anyone who can make an account.
+  const limit = (name: keyof typeof limits) =>
+    rateLimit(app, { name: `auth-${name}`, max: limits[name], windowSeconds: 60, keyBy: 'ip' });
 
   app.get(
     '/api/auth/csrf',
-    { config: publicRoute, schema: { response: { 200: CsrfResponse } } },
+    { config: companyFreeRoute, schema: { response: { 200: CsrfResponse } } },
     (request) => csrfToken(request),
   );
 
@@ -49,9 +66,14 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
 
   app.post(
     '/api/auth/register',
-    { config: publicRoute, schema: { body: RegisterRequest, response: { 201: AccountResponse } } },
+    {
+      config: publicRoute,
+      preHandler: limit('register'),
+      schema: { body: RegisterRequest, response: { 201: AccountResponse } },
+    },
     async (request, reply) => {
-      const created = await registerConsumer(app.db, request.body);
+      const { id } = companyOf(request);
+      const created = await withCompany(app.db, id, (tx) => registerConsumer(tx, id, request.body));
       return reply.code(201).send(toAccountResponse(consumerAccount(created)));
     },
   );
@@ -59,9 +81,14 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
   // The key is shown in this response only; it cannot be recovered.
   app.post(
     '/api/auth/anonymous',
-    { config: publicRoute, schema: { response: { 201: AnonymousRegistrationResponse } } },
+    {
+      config: publicRoute,
+      preHandler: limit('anonymous'),
+      schema: { response: { 201: AnonymousRegistrationResponse } },
+    },
     async (request, reply) => {
-      const { consumer, key } = await registerAnonymous(app.db);
+      const { id } = companyOf(request);
+      const { consumer, key } = await withCompany(app.db, id, (tx) => registerAnonymous(tx, id));
       const account = consumerAccount(consumer);
       await signIn(request, account);
       return reply
@@ -72,11 +99,16 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
 
   app.post(
     '/api/auth/login',
-    { config: publicRoute, schema: { body: LoginRequest, response: { 200: AccountResponse } } },
+    {
+      config: publicRoute,
+      preHandler: limit('login'),
+      schema: { body: LoginRequest, response: { 200: AccountResponse } },
+    },
     async (request) => {
-      const account = consumerAccount(
-        await loginWithPassword(app.db, request.body.email, request.body.password),
+      const found = await withCompany(app.db, companyOf(request).id, (tx) =>
+        loginWithPassword(tx, request.body.email, request.body.password),
       );
+      const account = consumerAccount(found);
       await signIn(request, account);
       return toAccountResponse(account);
     },
@@ -84,9 +116,16 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
 
   app.post(
     '/api/auth/key',
-    { config: publicRoute, schema: { body: KeyLoginRequest, response: { 200: AccountResponse } } },
+    {
+      config: publicRoute,
+      preHandler: limit('key'),
+      schema: { body: KeyLoginRequest, response: { 200: AccountResponse } },
+    },
     async (request) => {
-      const account = consumerAccount(await loginWithKey(app.db, request.body.key));
+      const found = await withCompany(app.db, companyOf(request).id, (tx) =>
+        loginWithKey(tx, request.body.key),
+      );
+      const account = consumerAccount(found);
       await signIn(request, account);
       return toAccountResponse(account);
     },
@@ -95,7 +134,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
   // Public so a stale session can always be cleared; still needs the CSRF token.
   app.post(
     '/api/auth/logout',
-    { config: publicRoute, schema: { response: { 204: z.null() } } },
+    { config: companyFreeRoute, schema: { response: { 204: z.null() } } },
     async (request, reply) => {
       await signOut(request, reply);
       return reply.code(204).send(null);
@@ -108,13 +147,24 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
     return;
   }
 
-  app.get('/oauth2/authorization/govbr', { config: publicRoute }, async (request, reply) => {
-    const { url, pending } = await govBr.start();
-    request.session.govBr = pending;
-    return reply.redirect(url.href);
-  });
+  // A browser navigation cannot carry the X-Company header, so the company rides in the query.
+  // It is remembered in the session across the provider's redirect, and the callback signs in
+  // within it, never within one named by the callback's own request.
+  app.get(
+    '/oauth2/authorization/govbr',
+    { config: companyFreeRoute, schema: { querystring: z.object({ company: CompanySlug }) } },
+    async (request, reply) => {
+      const found = await findCompanyBySlug(app.db, request.query.company);
+      if (!found) {
+        throw httpErrors.notFound('Company not found');
+      }
+      const { url, pending } = await govBr.start();
+      request.session.govBr = { ...pending, companyId: found.id };
+      return reply.redirect(url.href);
+    },
+  );
 
-  app.get('/login/oauth2/code/govbr', { config: publicRoute }, async (request, reply) => {
+  app.get('/login/oauth2/code/govbr', { config: companyFreeRoute }, async (request, reply) => {
     const pending = request.session.govBr;
     delete request.session.govBr;
     if (!pending) {
@@ -131,19 +181,26 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
       request.log.warn({ err: error }, 'Gov.br login failed');
       return reply.code(401).send(apiError('The Gov.br login could not be completed'));
     }
-    // Gov.br authorizes nothing: only a provisioned employee gets in, with their role's permissions.
-    const employee = await resolveGovLogin(
-      app.db,
-      cpfOf(identity, govBr.config.cpfClaim),
-      identity.subject,
-    );
-    const role = employee ? await findRole(app.db, employee.roleId) : null;
-    if (!employee || !role) {
+    if (!(await findCompanyById(app.db, pending.companyId))) {
+      return reply.code(404).send(apiError('Company not found'));
+    }
+    // Gov.br authorizes nothing: only a provisioned employee of this company gets in, with their
+    // role's permissions.
+    const staff = await withCompany(app.db, pending.companyId, async (tx) => {
+      const employee = await resolveGovLogin(
+        tx,
+        cpfOf(identity, govBr.config.cpfClaim),
+        identity.subject,
+      );
+      const role = employee ? await findRole(tx, employee.roleId) : null;
+      return employee && role ? staffAccount(employee, role) : null;
+    });
+    if (!staff) {
       return reply
         .code(401)
-        .send(apiError('This Gov.br account is not provisioned as staff for this installation.'));
+        .send(apiError('This Gov.br account is not provisioned as staff for this company.'));
     }
-    await signIn(request, staffAccount(employee, role));
+    await signIn(request, staff);
     return reply.redirect(govBr.config.postLoginRedirect);
   });
 };

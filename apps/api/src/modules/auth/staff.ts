@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto';
-
 import { httpErrors } from '@fastify/sensible';
 import { and, eq, sql } from 'drizzle-orm';
 
-import type { Database } from '../../db';
+import type { Executor } from '../../db';
 import { type Employee, employee, role } from '../../db/schema';
 
 /** The eleven digits of a CPF, or null; formatting never blocks a match. */
@@ -15,10 +13,11 @@ export function normalizeCpf(cpf: string | null | undefined): string | null {
 /**
  * Gov.br proves who someone is and grants nothing, so a login only reaches an
  * employee row that already exists for the CPF. The Gov.br subject is bound on
- * first login, so later logins do not depend on the CPF claim.
+ * first login, so later logins do not depend on the CPF claim. Runs inside
+ * withCompany, so it only ever sees the company the login began for.
  */
 export async function resolveGovLogin(
-  db: Database,
+  db: Executor,
   cpf: string | null,
   govSub: string | null,
 ): Promise<Employee | null> {
@@ -35,6 +34,10 @@ export async function resolveGovLogin(
   if (govSub === null || found.govSub === govSub) {
     return found;
   }
+  // Found by CPF but already bound to another Gov.br account: refuse rather than hand the row over.
+  if (found.govSub !== null) {
+    return null;
+  }
   const [bound] = await db
     .update(employee)
     .set({ govSub, updatedAt: new Date(), version: sql`${employee.version} + 1` })
@@ -46,38 +49,7 @@ export async function resolveGovLogin(
   return bound;
 }
 
-export async function findRole(db: Database, roleId: string) {
+export async function findRole(db: Executor, roleId: string) {
   const [found] = await db.select().from(role).where(eq(role.id, roleId));
   return found ?? null;
-}
-
-/**
- * Staff rows must exist before a Gov.br login can match one, so the first
- * administrator comes from configuration. Only ever creates: it never raises
- * an existing employee's role.
- */
-export async function provisionBootstrapAdmin(db: Database, cpf: string, name?: string) {
-  const normalizedCpf = normalizeCpf(cpf);
-  if (normalizedCpf === null) {
-    throw new Error('BOOTSTRAP_ADMIN_CPF must be 11 digits');
-  }
-  const [admin] = await db.select().from(role).where(eq(role.code, 'ADMIN'));
-  if (!admin) {
-    throw new Error('The seeded ADMIN role is missing');
-  }
-  const now = new Date();
-  const [created] = await db
-    .insert(employee)
-    .values({
-      id: randomUUID(),
-      version: 0,
-      name: name?.trim() || 'Administrador',
-      cpf: normalizedCpf,
-      roleId: admin.id,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing({ target: employee.cpf })
-    .returning();
-  return created ?? null;
 }

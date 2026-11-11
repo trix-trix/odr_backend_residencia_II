@@ -56,13 +56,21 @@ const MEDIATOR: readonly Permission[] = [
   'MEDIATION_FORMALIZE',
 ];
 
-// Factory settings of the seeded roles; drizzle/0001_seed_roles.sql must agree.
+// Factory settings of the seeded roles, created for each company when it signs up. The names
+// and descriptions are Portuguese because they are what staff see until an admin renames them.
 export const SEEDED_ROLES: Record<
   RoleCode,
-  { scope: AccessScope; permissions: readonly Permission[] }
+  { name: string; description: string; scope: AccessScope; permissions: readonly Permission[] }
 > = {
-  MEDIATOR: { scope: 'SECTOR', permissions: MEDIATOR },
+  MEDIATOR: {
+    name: 'Mediador',
+    description: 'Atende e media os chamados do seu setor.',
+    scope: 'SECTOR',
+    permissions: MEDIATOR,
+  },
   MANAGER: {
+    name: 'Gerente',
+    description: 'Supervisiona um setor e administra o acesso da equipe nele.',
     scope: 'SECTOR',
     permissions: fromMask(
       toMask([
@@ -77,7 +85,12 @@ export const SEEDED_ROLES: Record<
       ]),
     ),
   },
-  ADMIN: { scope: 'INSTALLATION', permissions: ALL_PERMISSIONS },
+  ADMIN: {
+    name: 'Administrador',
+    description: 'Administra a empresa, incluindo configuração e identidade visual.',
+    scope: 'INSTALLATION',
+    permissions: ALL_PERMISSIONS,
+  },
 };
 
 export const seededMask = (code: RoleCode) => toMask(SEEDED_ROLES[code].permissions);
