@@ -890,10 +890,14 @@ describe('administration of staff and roles', () => {
           put(first, `/api/admin/roles/${configurer.id}/permissions`, { permissions: [] }),
           put(second, `/api/admin/roles/${adminRole}/permissions`, { permissions: [] }),
         ]);
+        // 403 is valid too: the loser can lose its permission before it reaches the lock.
         expect(
-          results.map((response) => response.statusCode).sort(),
+          [
+            [200, 403],
+            [200, 409],
+          ],
           `round ${round}`,
-        ).toStrictEqual([200, 409]);
+        ).toContainEqual(results.map((response) => response.statusCode).sort());
         const holders = (await harness.db.select().from(role)).filter(
           (row) => (row.permissionMask & toMask(['INSTALLATION_CONFIGURE'])) !== 0n,
         );
