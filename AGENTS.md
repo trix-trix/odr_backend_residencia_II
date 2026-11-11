@@ -28,30 +28,51 @@ behavior, not completed functionality or a finalized database/API design.
 The original is 26848 × 11840 pixels; if an image viewer cannot open it, inspect
 a reduced overview and readable crops of each flow without changing the original.
 
-**Confirmed product model:** one company per database. A deployment serves a
-single company, so no table carries a `companyId` scoping column and no query
-filters by tenant. This holds whether the company hosts the server itself or
-the installation is operated for them: both topologies produce the same schema,
-and only a shared database holding several companies would differ. If the
-product later becomes a hosted service, the agreed direction is
-schema-per-tenant rather than a tenant column, so the same binary serves both.
-Do not add `companyId` "for later"; an unfiltered tenant column is not a head
-start, because the expensive part of going multi-tenant is auditing every query.
+**Confirmed product model:** a self-service platform serving several companies;
+each company registers and configures itself. The team decided this in a
+meeting, it is recorded in the v3.6 delivery document (section 3.1.0.1, outside
+the repository), and the user confirmed it on 2026-11-11. It replaces the earlier
+"one company per database" model. The code does not implement it: there is no
+`company` table and no `company_id` column, and no query filters by company, so
+`canReadTicket` and the `INSTALLATION` scope ignore the company (an `ADMIN` reads
+every ticket in the database).
 
-Company is expected to return as a single-row installation identity holding
-legal data (`legal_name`, `trade_name`, `cpf_cnpj`) and configuration, with
-filiais as an internal subdivision — neither is implemented yet. Administrators
-manage installation branding (logo, UI colors, texts, terms, channels).
-“Empresa” describes internal operations, not a separate tenant.
+The planned shape is `company` and `company_config`, with `company_id` on
+`sector`, `employee`, `ticket`, `category`, `survey`, `company_config` and
+`report_export`. Reaching it also means making the global uniques
+(`role_name_unique`, `role_code_unique`, `sector_name_unique`,
+`category_name_unique`) per company, seeding the three roles per company rather
+than once per database, and reviewing the CPF, Gov.br subject and email uniques
+that stop one person existing in two companies; `ticket_tracking_code_unique`
+may stay global.
+
+Still open, so do not invent them: **isolation** (a `company_id` column with
+PostgreSQL row-level security, as the document proposes, or a schema per company,
+the earlier direction here), **registration** (who creates a company, how the
+CNPJ is verified, how the first administrator signs in through Gov.br, and what
+`BOOTSTRAP_ADMIN_CPF` becomes), accounts across companies (global consumer or per
+company, an employee in several), a platform administrator distinct from each
+company's `ADMIN`, deactivating a company and its data, per-company settings
+(deadlines, channels, branding, global or per-company categories) and the
+platform's LGPD role. Settle isolation before adding any tenant column, so the
+choice is not made piecemeal: the expensive part of going multi-tenant is
+auditing every query.
+
+Company returns as a row holding legal data (`legal_name`, `trade_name`,
+`cpf_cnpj`) and configuration, with filiais as an internal subdivision — neither
+is implemented yet. Administrators manage the company's branding (logo, UI colors,
+texts, terms, channels).
 
 | Actor in the diagram | Intended capabilities |
 | --- | --- |
 | Consumidor não logado | Submit a complaint with category, details, and media; receive a tracking code; consult progress and reply; proceed through resolution, satisfaction survey, and closure. |
 | Consumidor logado | Login with email or “gov”; submit and follow personal complaints; converse/respond; use negotiation, mediation, or another resolution path; complete a satisfaction survey. An annotation proposes optional AI suggestions with moderation and an opt-out. |
-| Empresa | Describes internal operations rather than an actor: the work below, performed by staff cargos. |
-| Funcionário / Mediador | One cargo, not two. On this platform the staff member who works a case is the mediator: access assigned attendances and conversations, respond, update cases, review mediation cases, accept or record refusal, exchange messages, record agreement or absence of agreement, formalize results, and follow resolution through survey and closure. |
-| Gerente | Supervises one sector: mediator case work plus staff access control, call routing, and reporting within that sector. |
-| Administrador | Manage users, access, permissions, filtered cases and reports, categories, service flows, notifications, installation settings, and branding. Company registration in the diagram is superseded. |
+| Empresa | In the diagram, internal operations rather than an actor: the work below, performed by staff cargos. In the v3.6 document it is also the tenant and a `COMPANY` cargo, the manager: company configuration, the Denúncias sector, surveys, reports and export. |
+| Colaborador | A person of the company who files an internal conflict or denúncia, follows their own and answers the climate survey (logged in only). |
+| Funcionário | Suporte N1: access assigned attendances and conversations, respond, update cases, negotiate, forward to mediation, resolve and close, and follow resolution through survey and closure. |
+| Mediador | Suporte N2: review mediation cases, accept or record refusal, conduct messages, record agreement or absence of agreement, and formalize results. Separate cargo from Funcionário. |
+| Gerente | Supervises one sector: employee and mediator case work plus staff access control, call routing, and reporting within that sector. |
+| Administrador | Manage users, access, permissions, filtered cases and reports, categories, service flows, notifications, company settings, and branding. The diagram's company registration is superseded by self-service registration, whose rules are open (see the product model). |
 
 **Confirmed account model:** `Consumer` and `Employee` are separate aggregates,
 because they authenticate in unrelated ways. A consumer may be anonymous: every
@@ -69,9 +90,10 @@ An `atendimento` is not a row. The staff member working a chamado is its
 `assigneeId`, so “Meus atendimentos” is a query over assignment, and every
 routing, reply and status change is appended to `TicketEvent`, which is what
 “Status/andamento” and “Visualizar andamento” read. Mediation is a phase of the
-same ticket rather than its own aggregate, because the staff member who works a
-chamado is the mediator; its accept, refuse, agree and formalise steps are event
-kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
+same ticket rather than its own aggregate, which made sense while one cargo
+worked and mediated a chamado; its accept, refuse, agree and formalise steps are
+event kinds. With `EMPLOYEE` and `MEDIATOR` separate again, the v3.6 document
+plans a `mediation` table, and which model holds is open. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
 separable. Do not assume the `ticket` or `conversation` tables already implement any
 complete flow: this is the model and its persistence, with no service or HTTP
@@ -223,7 +245,12 @@ its own structure needs. Roles describe **staff only**. A role carries a
 administrator-editable `name`, and — for the three seeded roles only — an
 immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
 `code`, never by `name`, which admins rename. Installation-defined roles have
-`code` NULL. `EMPLOYEE` no longer exists: it merged into `MEDIATOR`.
+`code` NULL. The code seeds only those three. `EMPLOYEE` (suporte N1) was merged
+into `MEDIATOR` in the code, but the team has decided to keep the two cargos
+apart (see the actor table), so `EMPLOYEE` is to return as a seeded role; that
+change to `0001_seed_roles`, `SEEDED_ROLES`, `RoleCode` and the tests that pin
+the bits is not made yet. The v3.6 document also names `COLLABORATOR` (files
+internal denúncias) and `COMPANY` (the company manager); neither exists.
 
 `Permission` bit positions are persisted, so they are a database contract.
 Never renumber a constant and never reuse a retired one; gaps are intentional.
@@ -327,8 +354,8 @@ tree when this guide was last revised, not permanent architectural requirements.
   Flyway V7 schema without the unused `company` table, `0001_seed_roles` seeds
   the three staff roles, and `0002_presigned_uploads` adds the attachment
   upload status. A Flyway-created database cannot be migrated in
-  place. A single-row installation identity is expected to replace Company, but
-  nothing models Company, filiais, or installation configuration yet.
+  place. The multi-company model (`company`, `company_config`) is decided but
+  nothing models Company, filiais, or company configuration yet.
 - Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
   which rejected every hand-written CHECK constraint as a failed migration. Do
   not swap the ORM without re-running that check.

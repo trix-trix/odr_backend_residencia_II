@@ -10,9 +10,15 @@ For assignable research/decision cards, see [TRELLO_QUESTIONS.md](TRELLO_QUESTIO
 Track implementation here; record agreed answers and link their follow-up work
 from the corresponding question card.
 
-Confirmed: one company per database, with sectors, filiais, and installation
-branding. No `companyId` scoping column; if the product becomes a hosted
-service the agreed direction is schema-per-tenant.
+Confirmed (team decision in the v3.6 delivery document, section 3.1.0.1; user
+confirmation 2026-11-11): a self-service platform serving several companies, each
+registering and configuring itself, with sectors, filiais, and per-company
+branding. This replaces the earlier one-company-per-database model. The code does
+not implement it yet: there is no `company` table or `companyId` column. How
+companies are isolated (a `company_id` column with row-level security, or a
+schema per company) is still open; see the multi-company item in section 1.
+Confirmed: `EMPLOYEE` (suporte N1) and `MEDIATOR` (suporte N2) are separate
+cargos. The code still seeds only `MEDIATOR`, `MANAGER` and `ADMIN`.
 Confirmed: `Consumer` and `Employee` are separate aggregates, because they
 authenticate in unrelated ways. There is no single user table, and roles
 describe staff only.
@@ -56,8 +62,10 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Define the differing workflow and access rules for the two ticket types.
   They share the model; the diagram shows no denúncia submission path.
 - [ ] Decide whether mediation needs its own aggregate after all. It is event
-  kinds on the ticket today, which holds while the mediator is the assignee;
-  a mediation with its own participants or its own lifecycle would earn a table.
+  kinds on the ticket today, which held while the mediator was the assignee. With
+  `EMPLOYEE` and `MEDIATOR` separate again, and the v3.6 document planning a
+  `mediation` table, this is open: a mediation with its own participants or its
+  own lifecycle would earn a table.
 - [x] Define auth roles as rows in `role` with a `Permission` bitmask and an
   `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
   `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
@@ -69,10 +77,31 @@ WebSocket signaling later, using separate keys/channels.
   installation without an enabled `INSTALLATION_CONFIGURE` holder.
 - [ ] Enforce `AccessScope` in services, so a Gerente's staff and call
   permissions reach only their own sector.
+- [ ] Reintroduce `EMPLOYEE` (suporte N1) as a seeded role apart from `MEDIATOR`
+  (suporte N2). The v3.6 document gives `EMPLOYEE` attending the sector's tickets,
+  negotiating, referring to mediation, resolving and closing, and `MEDIATOR`
+  accepting or refusing mediation, conducting messages, formalizing the agreement
+  and recording a result without agreement. It touches `0001_seed_roles`,
+  `SEEDED_ROLES`, `RoleCode` and the tests that pin the permission bits. Decide
+  where `COLLABORATOR` (files internal denúncias) and `COMPANY` (the company
+  manager), also named in the document, belong.
+- [ ] Settle the multi-company model before adding any tenant column, because the
+  expensive part is auditing every query. Decide isolation (`company_id` with
+  row-level security, or a schema per company), registration (who creates a
+  company, how the CNPJ is verified, how the first administrator signs in through
+  Gov.br, and what `BOOTSTRAP_ADMIN_CPF` becomes), accounts across companies, a
+  platform administrator distinct from each company's `ADMIN`, deactivating a
+  company, per-company settings, and the platform's LGPD role. Then add `company`
+  and `company_config`, put `company_id` on `sector`, `employee`, `ticket`,
+  `category`, `survey` and `report_export`, make the global uniques
+  (`role_name_unique`, `role_code_unique`, `sector_name_unique`,
+  `category_name_unique`) per company, seed the roles per company, review the CPF,
+  Gov.br subject and email uniques, and teach `canReadTicket` and the
+  `INSTALLATION` scope about the company.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
   and whether anything of the Java scaffolding's `Collaborator` (id, CPF, name;
-  not ported) is needed beyond `Employee`. There is no company
-  membership or separate company role in this single-company deployment.
+  not ported) is needed beyond `Employee`. Company membership and a `COMPANY`
+  role arrive with the multi-company item above.
 - [ ] Define allowed transitions between `TicketStatus` values, including
   assignment, negotiation, mediation referral, resolution, survey and closure.
   The enum lists the states the diagram draws and nothing guards the moves
@@ -140,7 +169,7 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Add sector persistence: `sector` exists and `employee.sector_id`
   references it.
 - [ ] Add the sector service and HTTP contracts needed for routing, and define
-  hierarchy within this installation. The scaffolding's undefined `Integer
+  hierarchy within a company. The scaffolding's undefined `Integer
   hierarchy` was dropped rather than carried: escalation order, reporting tree
   and filial membership are different answers and the column stated none of them.
 - [x] Add account persistence with normalized unique email, password hash,
@@ -252,8 +281,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Provide administrator case lists with filters, details, and progress.
 - [ ] Implement company and administrator reporting with report selection,
   date ranges, filters, indicators, and exports scoped to the actor's permissions
-  within this installation.
-- [ ] Add installation-wide branding settings (UI colors, logo, etc.) managed
+  within their company.
+- [ ] Add per-company branding settings (UI colors, logo, etc.) managed
   by administrators and exposed through a defined frontend configuration API.
 - [ ] Implement administration of complaint categories, profiles/permissions,
   general settings, service flows, and notification configuration after their

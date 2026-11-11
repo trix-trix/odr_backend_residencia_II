@@ -1,10 +1,12 @@
 # ODRCOM Residencia
 
-Backend for one company per database, organized by sectors. A chamado is a
-`Ticket` whose `type` is `RECLAMACAO` or `DENUNCIA`. No table carries a
-`companyId` and no query filters by tenant. Installation branding, filiais, and
-sector management are planned; see [TODO.md](TODO.md) and
-[AGENTS.md](AGENTS.md).
+Backend for a self-service platform that serves several companies, organized by
+sectors. A chamado is a `Ticket` whose `type` is `RECLAMACAO` or `DENUNCIA`. The
+team decided on the multi-company model, but the code does not implement it yet:
+no table carries a `companyId` and no query filters by company, so one database
+behaves as a single company today. Company registration and configuration,
+filiais, and sector management are planned, and how companies are isolated from
+one another is still open; see [TODO.md](TODO.md) and [AGENTS.md](AGENTS.md).
 
 ## Repository layout
 
@@ -182,9 +184,11 @@ Roles are rows in `role`, so an installation can define its own cargos, and they
 describe **staff only**. Three are seeded with an immutable `code`: `MEDIATOR`
 (the common staff member, who works and mediates cases in their sector),
 `MANAGER` (Gerente, who supervises one sector and administers staff access in
-it), and `ADMIN`. A role's capabilities are a `Permission` bitmask; its `name` is
-administrator-editable, so look a seeded role up by `code`. Roles an installation
-creates have `code: null`.
+it), and `ADMIN`. The team has decided to keep `EMPLOYEE` (suporte N1: attends,
+negotiates, refers to mediation) apart from `MEDIATOR` (suporte N2: conducts the
+mediation), but only the three roles above are seeded today. A role's
+capabilities are a `Permission` bitmask; its `name` is administrator-editable, so
+look a seeded role up by `code`. Roles an installation creates have `code: null`.
 
 Consumers deliberately reference no role. Their capabilities are fixed in code,
 so no administrator edit can widen them.
@@ -281,10 +285,11 @@ An *atendimento* is not a row. The staff member working a chamado is its
 `assignee_id`, so "Meus atendimentos" is a query over assignment, and every
 routing, reply and status change is appended to `ticket_event` — the andamento
 that "Status/andamento" and "Visualizar andamento" read. Mediation is a phase of
-the same ticket rather than its own aggregate, because on this platform the
-staff member who works a chamado is the mediator; accepting, refusing, agreeing
-and formalising are event kinds, and a refusal stays distinct from a mediation
-that ran and reached no agreement.
+the same ticket rather than its own aggregate, which held while one cargo worked
+and mediated a chamado; accepting, refusing, agreeing and formalising are event
+kinds, and a refusal stays distinct from a mediation that ran and reached no
+agreement. With `EMPLOYEE` and `MEDIATOR` to be separate again, whether
+mediation needs its own table is open.
 
 Every ticket is filed under a `category`, which is what lets an arriving chamado
 be graded and routed: a category names the sector that normally handles its kind
@@ -375,7 +380,8 @@ filed, anonymous or not. An employee reads what they are assigned, and with
 `TICKET_VIEW_ALL` whatever their scope reaches: their own sector at `SECTOR`,
 everything at `INSTALLATION`. `FILIAL` reaches only the employee's own sector
 for now. A chamado still in triage has no sector, so only installation scope
-reaches it. A tracking code grants nothing.
+reaches it. Installation scope spans the whole database, since nothing scopes
+reads by company yet. A tracking code grants nothing.
 
 **Who can write.** Only the consumer attaches to the chamado directly; staff
 send files through their own messages, and only a message's author attaches to
