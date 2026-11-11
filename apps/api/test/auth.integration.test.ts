@@ -60,7 +60,11 @@ describe('authentication', () => {
     const visitor = browser();
     const session = await visitor.get('/api/auth/session');
     expect(session.statusCode).toBe(200);
-    expect(session.json()).toStrictEqual({ authenticated: false, account: null });
+    expect(session.json()).toStrictEqual({
+      authenticated: false,
+      account: null,
+      company: { slug: 'test-company', name: 'test-company' },
+    });
     expect(visitor.cookie).toBeUndefined();
 
     const me = await visitor.get('/api/auth/me');

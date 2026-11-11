@@ -8,8 +8,13 @@ import { findCompanyBySlug } from '../modules/companies/companies';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
-    /** `none` for routes that run before a company is known, or outside one. */
-    company?: 'none';
+    /**
+     * `none` for routes that run before a company is known, or outside one. `query` for a route a
+     * browser opens as a plain link, which cannot carry the header: without X-Company the company
+     * is read from `?company=<slug>`. Never set it on a route a script calls, or on one that
+     * changes anything: it exists for read-only navigations.
+     */
+    company?: 'none' | 'query';
   }
   interface FastifyRequest {
     company: Company | null;
@@ -26,6 +31,11 @@ declare module 'fastify' {
  *
  * Opt out with `company: 'none'`. `signed-url` routes are exempt too: their
  * signature is the authorization, and a storage client sends no headers.
+ *
+ * A route may instead opt in to `company: 'query'`: when the header is absent, the slug comes
+ * from the `company` query parameter, validated and answered exactly the same way. A header that
+ * is present always wins, so a bad one is never rescued by the query. The session check that
+ * follows is unchanged: a session issued for another company still counts as signed out.
  */
 export default fp(
   async (app) => {
@@ -37,7 +47,11 @@ export default fp(
       if (company === 'none' || access === 'signed-url') {
         return;
       }
-      const slug = CompanySlug.safeParse(request.headers[header]);
+      const named =
+        company === 'query' && request.headers[header] === undefined
+          ? (request.query as Record<string, unknown> | null)?.['company']
+          : request.headers[header];
+      const slug = CompanySlug.safeParse(named);
       const found = slug.success ? await findCompanyBySlug(app.db, slug.data) : null;
       if (!found) {
         throw httpErrors.notFound('Company not found');

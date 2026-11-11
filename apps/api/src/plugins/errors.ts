@@ -3,6 +3,8 @@ import type { FastifyError } from 'fastify';
 import fp from 'fastify-plugin';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
+import { databaseErrorLog } from '../db';
+
 export const apiError = (message: string, fieldErrors: Record<string, string> = {}): ApiError => ({
   message,
   fieldErrors,
@@ -11,7 +13,8 @@ export const apiError = (message: string, fieldErrors: Record<string, string> = 
 /**
  * Every error leaves as an ApiError. Errors carrying a 4xx status (httpErrors,
  * Fastify's own body errors) keep their message; anything else is logged and
- * reported without detail, since messages may name paths or buckets.
+ * reported without detail, since messages may name paths or buckets. A database error is logged
+ * without its parameters or query text (see `databaseErrorLog`), whatever module raised it.
  */
 export default fp(
   async (app) => {
@@ -30,7 +33,8 @@ export default fp(
       if (status >= 400 && status < 500) {
         return reply.code(status).send(apiError(error.message));
       }
-      request.log.error({ err: error }, 'Unhandled error');
+      // A failed query's error carries its bound parameters, so it is logged as identifiers only.
+      request.log.error({ err: databaseErrorLog(error) ?? error }, 'Unhandled error');
       return reply.code(500).send(apiError('Internal server error'));
     });
 

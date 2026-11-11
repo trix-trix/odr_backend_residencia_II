@@ -64,11 +64,19 @@ export type AccountResponse = z.infer<typeof AccountResponse>;
 /**
  * Whether this request carries a signed-in account. `account` is null for a
  * visitor with no session at all, which is not the same as an anonymous
- * consumer: that one is signed in and reports `anonymous: true`.
+ * consumer: that one is signed in and reports `anonymous: true`. `company` is the company the
+ * request resolved to; only its slug and trade name are public.
  */
+export const SessionCompany = z.object({
+  slug: z.string(),
+  name: z.string(),
+});
+export type SessionCompany = z.infer<typeof SessionCompany>;
+
 export const AuthSessionResponse = z.object({
   authenticated: z.boolean(),
   account: AccountResponse.nullable(),
+  company: SessionCompany,
 });
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponse>;
 

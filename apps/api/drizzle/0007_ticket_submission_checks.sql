@@ -1,0 +1,4 @@
+ALTER TABLE "ticket" ALTER COLUMN "incident_date" SET DATA TYPE date USING CASE WHEN "incident_date" >= '0001-01-01' THEN "incident_date"::date END;--> statement-breakpoint
+ALTER TABLE "ticket" ADD CONSTRAINT "ticket_submission_complete" CHECK (("ticket"."submission_key" IS NULL) = ("ticket"."submission_hash" IS NULL));--> statement-breakpoint
+ALTER TABLE "ticket" ADD CONSTRAINT "ticket_submission_hash_format" CHECK ("ticket"."submission_hash" IS NULL OR "ticket"."submission_hash" ~ '^[0-9a-f]{64}$');--> statement-breakpoint
+ALTER TABLE "ticket" ADD CONSTRAINT "ticket_incident_date_in_range" CHECK ("ticket"."incident_date" IS NULL OR "ticket"."incident_date" BETWEEN '0001-01-01' AND '9999-12-31');

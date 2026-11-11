@@ -1,4 +1,6 @@
-// Planned: the API has no ticket routes yet; the ticket table exists.
+// Served today: submit (POST /api/tickets), list, detail and events. The rest of
+// these schemas (drafts, routing, resolution, tracking) describe routes that do
+// not exist yet.
 import { z } from 'zod';
 
 import { ResolutionPath, TicketEventKind, TicketPriority, TicketStatus, TicketType } from './enums';
@@ -57,16 +59,20 @@ export type TicketPage = z.infer<typeof TicketPage>;
 
 export const CreateTicketRequest = z.object({
   type: TicketType,
-  categoryId: z.uuid().optional(),
+  categoryId: z.uuid(),
   problem: z.string().trim().min(1).max(TICKET_PROBLEM_MAX_LENGTH),
   details: z.string().trim().max(TICKET_DETAILS_MAX_LENGTH).optional(),
-  incidentDate: z.iso.date().optional(),
+  // PostgreSQL dates start at 0001-01-01; the column also checks it.
+  incidentDate: z.iso
+    .date()
+    .refine((value) => value >= '0001-01-01', { message: 'Invalid date' })
+    .optional(),
   involved: z.string().trim().max(500).optional(),
   proposedSolution: z.string().trim().max(1000).optional(),
 });
 export type CreateTicketRequest = z.infer<typeof CreateTicketRequest>;
 
-/** Every field of the create request except `type`. */
+/** Every field of the create request except `type`, each optional. */
 export const UpdateTicketRequest = CreateTicketRequest.omit({ type: true })
   .partial()
   .refine((value) => Object.keys(value).length > 0, {
@@ -74,7 +80,7 @@ export const UpdateTicketRequest = CreateTicketRequest.omit({ type: true })
   });
 export type UpdateTicketRequest = z.infer<typeof UpdateTicketRequest>;
 
-/** An unsent draft, kept by the consumer until they submit it. */
+/** An unsent draft, kept by the consumer until they submit it; any field, `categoryId` included, may be missing. */
 export const DraftResponse = z.object({
   data: CreateTicketRequest.partial(),
   updatedAt: z.iso.datetime(),

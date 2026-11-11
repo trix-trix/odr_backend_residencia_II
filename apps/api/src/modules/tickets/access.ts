@@ -1,4 +1,6 @@
-import type { Ticket } from '../../db/schema';
+import { type SQL, eq, or, sql } from 'drizzle-orm';
+
+import { type Ticket, ticket as ticketTable } from '../../db/schema';
 import { type Account, can } from '../auth/account';
 
 /**
@@ -33,4 +35,33 @@ export function canReadTicket(
     case 'SELF':
       return false;
   }
+}
+
+/**
+ * `canReadTicket` as a SQL condition on the `ticket` table, for lists that must
+ * filter, count and page in the database. Keep the two in step: a test checks
+ * that they agree for every kind of account and scope.
+ */
+export function readableTicketsCondition(account: Account): SQL {
+  if (account.kind === 'CONSUMER') {
+    return can(account, 'TICKET_VIEW_OWN') ? eq(ticketTable.consumerId, account.id) : sql`false`;
+  }
+  const reachable: (SQL | undefined)[] = [
+    can(account, 'TICKET_VIEW_ASSIGNED') ? eq(ticketTable.assigneeId, account.id) : undefined,
+  ];
+  if (can(account, 'TICKET_VIEW_ALL')) {
+    switch (account.scope) {
+      case 'INSTALLATION':
+        reachable.push(sql`true`);
+        break;
+      case 'SECTOR':
+      case 'FILIAL':
+        // `=` is never true against NULL, which is what "no sector" must mean here.
+        if (account.sectorId !== null) reachable.push(eq(ticketTable.sectorId, account.sectorId));
+        break;
+      case 'SELF':
+        break;
+    }
+  }
+  return or(...reachable) ?? sql`false`;
 }

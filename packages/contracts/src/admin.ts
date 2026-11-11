@@ -1,9 +1,12 @@
-// Planned: the API has no admin routes yet; the employee and role tables exist.
+// Served today under /api/admin/ (INSTALLATION_CONFIGURE): employees (list, create, update) and
+// roles (list, update, replace permissions). Roles cannot be created or deleted. Any change that
+// would leave the company without an enabled holder of INSTALLATION_CONFIGURE is a 409.
 import { z } from 'zod';
 
 import { AccessScope, Permission } from './enums';
 import { PageQuery, pageOf } from './common';
 import { RoleSummary } from './auth';
+import { isValidCpf } from './company';
 
 /** A CPF as eleven digits, unformatted. Accepted when an employee is created, never returned. */
 export const CPF_PATTERN = /^[0-9]{11}$/;
@@ -39,7 +42,8 @@ export type EmployeePage = z.infer<typeof EmployeePage>;
 /** Employees hold no password: they sign in through the external provider, not here. */
 export const CreateEmployeeRequest = z.object({
   name: z.string().trim().min(1).max(120),
-  cpf: z.string().regex(CPF_PATTERN),
+  // Check digits are verified: the CPF is what a Gov.br login is matched on.
+  cpf: z.string().regex(CPF_PATTERN).refine(isValidCpf, 'Not a valid CPF'),
   email: z.string().trim().max(254).pipe(z.email()).optional(),
   roleId: z.uuid(),
   sectorId: z.uuid().optional(),

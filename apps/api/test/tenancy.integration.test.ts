@@ -39,6 +39,7 @@ const COMPANY_OWNED = [
   'conversation',
   'message',
   'attachment',
+  'notification',
 ];
 
 /**

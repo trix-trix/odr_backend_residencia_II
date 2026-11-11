@@ -36,6 +36,34 @@
       "when": 1793826970382,
       "tag": "0004_company_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794410281274,
+      "tag": "0005_ticket_submission_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794410290181,
+      "tag": "0006_notification_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794411316501,
+      "tag": "0007_ticket_submission_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794412980829,
+      "tag": "0008_role_configure_needs_installation_scope",
+      "breakpoints": true
     }
   ]
 }

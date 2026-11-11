@@ -19,6 +19,7 @@ import { createStorage } from '../../src/plugins/storage';
 import type { Storage } from '../../src/storage/types';
 import {
   type Company,
+  notification,
   attachment,
   category,
   company,
@@ -160,6 +161,7 @@ export async function startHarness(
 /** Every row, in dependency order. */
 export async function clearDatabase(db: Database): Promise<void> {
   for (const table of [
+    notification,
     attachment,
     message,
     conversation,

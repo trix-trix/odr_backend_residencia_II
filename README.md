@@ -29,7 +29,7 @@ Inside `apps/api/src`, code is grouped by feature rather than by layer:
 | `app.ts`, `main.ts`, `config.ts` | Wiring, startup, and every environment variable. |
 | `db/` | The Drizzle schema, client and migration runner. |
 | `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
-| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `attachments`. |
+| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `categories`, `notifications`, `attachments`. |
 | `storage/` | The local and S3-compatible stores behind one small interface. |
 
 The API validates requests and serializes responses with the schemas in
@@ -187,7 +187,7 @@ There are three ways in, and none of them can produce staff access:
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null}` for a visitor with no session; otherwise includes the current account under `account`. Does not create a session by itself. |
+| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null,"company":{"slug":"…","name":"…"}}` for a visitor with no session; otherwise includes the current account under `account`. `company.name` is the company's trade name (never the legal name or CPF/CNPJ). Does not create a session by itself. |
 | `GET /api/auth/csrf` | Public, no company needed. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
 | `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
@@ -245,8 +245,9 @@ The flow is OpenID Connect authorization code with PKCE, state and nonce. Set
 `https://sso.staging.acesso.gov.br` as `GOVBR_ISSUER` while testing). The
 callback is `GET /login/oauth2/code/govbr`, Spring Security's default, so a
 client already registered with Gov.br keeps its redirect URI. A successful
-login redirects to `GOVBR_POST_LOGIN_REDIRECT`; a refused one answers `401`
-with an `ApiError`.
+login redirects to `<GOVBR_POST_LOGIN_REDIRECT>/e/<slug>/`, the frontend's
+base URL plus the base path of the company the login began for; a refused one
+answers `401` with an `ApiError`.
 
 Because staff rows must pre-exist, a company's first administrator comes from
 its signup. Nothing else creates staff yet. Gov.br login has never run against
@@ -301,9 +302,9 @@ Other routes require authentication unless explicitly marked public, and so do
 paths no route matches, so a visitor cannot probe which exist. `scope` bounds
 which records a permission reaches — `STAFF_MANAGE` at `SECTOR` manages staff in
 the actor's own sector, the same permission at `INSTALLATION` manages anyone —
-but only ticket reads enforce it so far. Role CRUD and administrative endpoints
-are not implemented, and neither is the guard that must stop an edit leaving the
-installation with no enabled `INSTALLATION_CONFIGURE` holder.
+but only ticket reads and the sector routes enforce it so far. Roles are edited
+through the [Administration API](#administration-api), whose guard stops any edit
+leaving the company with no enabled `INSTALLATION_CONFIGURE` holder.
 
 Validation failures return `400`, invalid credentials (including disabled
 accounts) `401`, access and CSRF failures `403`, missing or unreadable records
@@ -340,15 +341,18 @@ carries its `companyId`.
 An unauthenticated visitor has no account at all and is never assigned a shared
 guest identity; holding a session or CSRF cookie grants no access to private
 data. That is distinct from an *anonymous consumer*, who does have a persisted
-account. Anonymous chamado creation and tracking-code authorization are future
-work.
+account. Tracking-code lookup and its authorization are future work; an
+anonymous consumer files and follows their own chamados through their session.
 
-Sessions hold a snapshot of the account taken at login, checked against a
-schema whenever it is read back: a session whose shape no longer matches (after
-a deploy that changes it) counts as signed out rather than being trusted, so no
-Redis flush is needed. Editing a role does not reach anyone already signed in
-until their session ends; account management must add revocation. Password
-recovery and email verification are not implemented.
+Sessions name the account that signed in, checked against a schema whenever
+they are read back: a session whose shape no longer matches (after a deploy that
+changes it) counts as signed out rather than being trusted, so no Redis flush is
+needed. The account itself is read from the database on every request that
+resolves a company: an employee or consumer who is disabled or gone gets `401`
+and their session is deleted, and a change to an employee's role, sector or name
+or to a role's permissions or scope applies from their next request. The stored
+principal holds no password, hash, key or CPF. Password recovery and email
+verification are not implemented.
 
 The four public credential endpoints are rate-limited per client IP (`429` beyond,
 per minute): `AUTH_LOGIN_RATE_LIMIT` and `AUTH_KEY_RATE_LIMIT` (10),
@@ -386,13 +390,15 @@ bound.
 Attachments are rows carrying filename, content type, size, SHA-256 and a
 storage key, and the database enforces that each belongs to exactly one owner:
 the ticket, for "Anexar mídia" at intake, or a message, for a file sent in a
-reply. Attachments are the one part with a service and HTTP layer; see
-[Attachments API](#attachments-api).
+reply. Attachments have a service and HTTP layer; see
+[Attachments API](#attachments-api). So do filing a chamado, listing and reading
+it and its andamento, notifications and the category catalog; see
+[Tickets API](#tickets-api).
 
-Otherwise this is the schema. There is no service or HTTP layer over tickets,
-conversations or messages, so nothing enforces state transitions or ownership
-there. `TicketStatus` lists the states the flows draw; it is not a validated
-machine.
+Everything else is schema. There is no service or HTTP layer over conversations
+or messages, and nothing moves a ticket between states: `TicketStatus` lists the
+states the flows draw, not a validated machine, and a new chamado is simply
+filed as `SUBMITTED`.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
@@ -400,6 +406,84 @@ holding one must not by itself authorise reading a chamado; what the anonymous
 lookup endpoint pairs it with is still to be decided. Nothing models the
 satisfaction survey: the flows specify its sequence only, so any rating scale
 would be invented.
+
+## Tickets API
+
+All routes need a session and `X-Company`; unsafe methods need CSRF. Responses
+are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
+`NotificationPage` and `CategoryList`.
+
+| Route | Behavior |
+| --- | --- |
+| `POST /api/tickets` | Files a chamado (`CreateTicketRequest`, `categoryId` required, the category must be enabled in the company). Consumers only (`403` for staff). Appends a `SUBMITTED` event and a notification in the same transaction; priority starts as the category's default. Returns `201` with the ticket and its tracking code. |
+| `GET /api/tickets` | The caller's readable chamados, paged (`TicketListQuery`: `status`, `type`, `categoryId`, `sectorId`, `assigneeId`, `q`, `from`, `to`, `sort`, `page`, `pageSize`). `q` matches the problem text literally and case-insensitively; `from` and `to` bound `createdAt`. Scope, count, order and paging run in SQL. |
+| `GET /api/tickets/{id}` | One chamado; `404` when it does not exist or the caller may not read it. |
+| `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. |
+| `GET /api/notifications` | The caller's notifications, newest first; `?unread=true\|false`. |
+| `GET /api/notifications/unread-count` | `{ "count" }`. |
+| `POST /api/notifications/{id}/read` | Marks one read. |
+| `POST /api/notifications/read-all` | Marks every unread one read in a single statement; `204`. |
+| `GET /api/categories` | Enabled categories of the company, by name. |
+
+Who may read a chamado is decided in one place, `canReadTicket`
+(`modules/tickets/access.ts`); the list uses its SQL form,
+`readableTicketsCondition`, and a test checks the two agree.
+
+**Idempotent submission.** Send `Idempotency-Key` (a UUID, compared without
+regard to case) with `POST /api/tickets`. Repeating the same key and body
+replays the first response, including concurrent repeats; the same key with a
+different body is `409`. Keys are scoped to the account.
+
+## Administration API
+
+Company administration. All routes need a session, `X-Company` and, on writes,
+the CSRF header. Everything under `/api/admin/` requires `INSTALLATION_CONFIGURE`
+(`403` otherwise, `401` for a visitor); the sector writes require
+`SECTOR_MANAGE`, and the sector list is open to any staff account (`403` for a
+consumer), because staff need it to route work. Request and response shapes are `admin.ts` and `catalog.ts` in
+the contracts.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/admin/employees` | The company's staff, paged, by name (`EmployeeListQuery`: `roleId`, `sectorId`, `enabled`, `q`, `page`, `pageSize`). `q` matches name or email literally and case-insensitively, never the CPF. |
+| `POST /api/admin/employees` | Provisions an employee (`CreateEmployeeRequest`): eleven unformatted digits with valid check digits, a `roleId`, optionally `sectorId` and `email`. `201`. There is no password: the first Gov.br login with that CPF binds the account and signs in with the role's permissions. The CPF is stored and never returned. |
+| `PATCH /api/admin/employees/{id}` | Changes `name`, `email`, `roleId`, `sectorId` or `enabled`; `null` clears email and sector. |
+| `GET /api/admin/roles` | The company's roles with `description`, `systemRole` and permissions by name. |
+| `PATCH /api/admin/roles/{id}` | Changes `name`, `description` or `scope`. A seeded role keeps its immutable `code`. There is no route to create or delete roles. |
+| `PUT /api/admin/roles/{id}/permissions` | Replaces the role's whole set of `Permission` names (stored as bits; bits this build does not know are kept). |
+| `GET /api/admin/categories` | Every category, disabled ones included (the public `GET /api/categories` lists only enabled ones). |
+| `POST /api/admin/categories` | Creates one (`201`); `defaultSectorId` must be a sector of the company. |
+| `PATCH /api/admin/categories/{id}` | Changes any field, `enabled` included. |
+| `GET /api/company/sectors` | Every sector of the company, by name, to any signed-in employee whatever their permissions or scope. |
+| `POST /api/company/sectors` | Creates one (`201`). |
+| `PATCH /api/company/sectors/{id}` | Changes `name`, `description` or `enabled`. |
+
+`SECTOR_MANAGE` can be given to a role of narrower scope than `INSTALLATION`.
+Such a holder still lists every sector, but edits only their own, gets `404` on
+a write to any other, and cannot create one (`403`).
+
+**Errors.** `400` for invalid input, and for a `roleId`, `sectorId` or
+`defaultSectorId` in a body that is not a row of this company; `404` for an id in
+the path that is not (another company's is indistinguishable from a missing
+one); `409` for a duplicate (employee CPF per company, role, sector or category
+name per company), for a row that changed between being read and written, and
+for the lockout guard below.
+
+**Lockout guard.** A change that would leave the company with no enabled
+employee whose role holds `INSTALLATION_CONFIGURE` is `409`: disabling an
+employee, moving one to another role, or replacing a role's permissions without
+it. The write takes a per-company advisory lock before reading and counts the
+administrators left before committing, in one transaction, so two requests that
+each remove a different one of the last two cannot both succeed.
+
+**Changes reach signed-in staff at once.** The access hook reloads the employee
+and their role on every request, so disabling someone (`401`, session ended) or
+cutting a role (`403` on what it no longer allows) takes effect on their next
+request.
+
+A role may hold `INSTALLATION_CONFIGURE` only with the `INSTALLATION` scope: adding
+the permission to a role of another scope, or moving a role that holds it off
+`INSTALLATION`, is `409`, and the `role` table refuses the combination too.
 
 ## Attachments API
 
@@ -416,7 +500,7 @@ and the POSTs need the CSRF header.
 | `GET /api/tickets/{ticketId}/attachments` | Confirmed files filed with the chamado itself, oldest first. |
 | `GET /api/messages/{messageId}/attachments` | Confirmed files sent with one message. |
 | `GET /api/attachments/{id}` | Metadata. |
-| `GET /api/attachments/{id}/content` | `302` to a short-lived storage URL that serves the file as a download. |
+| `GET /api/attachments/{id}/content` | `302` to a short-lived storage URL that serves the file as a download. Opened as a plain link, which cannot send `X-Company`, so this route (and no other) also reads `?company=<slug>` when the header is absent. The session must still belong to that company: under another, the answer is `401`. |
 
 ```json
 {
@@ -614,3 +698,28 @@ switching role, since the test user is a superuser), that composite foreign
 keys refuse cross-company references, and that every company-owned table has a
 policy and grant; `companies.integration.test.ts` covers signup, the header,
 sessions across companies and Gov.br within a company.
+`admin-staff.integration.test.ts` and `admin-catalog.integration.test.ts` cover the
+administration routes, including the lockout guard under concurrency.
+
+### Frontend company access
+
+The frontend asks for a company slug before loading its routes. It validates the
+selection through `/api/auth/session` and remembers it in sessionStorage for that
+tab. API calls send `X-Company`; the staff login link sends `?company=` to Gov.br.
+“Trocar empresa” opens the selector and reloads the app after a successful selection,
+discarding cached company data. This does not create concurrent company sessions:
+the backend still uses one session cookie. Gov.br requires provider configuration.
+
+For local development, Vite proxies `/api`, `/oauth2` and `/login/oauth2` to
+`VITE_API_PROXY_TARGET` (default `http://localhost:8080`). Configure the Gov.br
+callback and post-login redirect to return through the frontend origin.
+Conversation, mediation and survey endpoints remain backend work in progress.
+The administration screens call the [Administration API](#administration-api);
+note that its routes are gated more narrowly than the screens (see TODO.md).
+
+### Category catalog
+
+`GET /api/categories` requires an authenticated account (anonymous consumers
+included) and `X-Company`. It returns enabled categories for that company, sorted
+by name, using `CategoryList`. An unconfigured company receives an empty array.
+Category administration is in the [Administration API](#administration-api).

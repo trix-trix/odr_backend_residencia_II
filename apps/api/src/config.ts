@@ -46,6 +46,7 @@ const Environment = z.object({
   GOVBR_REDIRECT_URI: optional.pipe(z.url().optional()),
   GOVBR_SCOPE: z.string().default('openid email profile'),
   GOVBR_CPF_CLAIM: z.string().default('cpf'),
+  // The frontend's base URL (or path); a login lands on <base>/e/<company-slug>/.
   GOVBR_POST_LOGIN_REDIRECT: z.string().default('/'),
 
   STORAGE_TYPE: z.enum(['local', 's3']).default('local'),

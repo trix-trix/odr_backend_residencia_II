@@ -9,7 +9,13 @@ import type { Database } from './db';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
+import { ticketRoutes } from './modules/tickets/routes';
+import { notificationRoutes } from './modules/notifications/routes';
+import { categoryRoutes } from './modules/categories/routes';
 import { companyRoutes } from './modules/companies/routes';
+import { employeeRoutes } from './modules/employees/routes';
+import { roleRoutes } from './modules/roles/routes';
+import { sectorRoutes } from './modules/sectors/routes';
 import auth from './plugins/auth';
 import company from './plugins/company';
 import db, { type Redis } from './plugins/db';
@@ -76,6 +82,12 @@ export async function buildApp(options: AppOptions) {
     }
   });
   await app.register(companyRoutes);
+  await app.register(categoryRoutes);
+  await app.register(sectorRoutes);
+  await app.register(employeeRoutes);
+  await app.register(roleRoutes);
+  await app.register(ticketRoutes);
+  await app.register(notificationRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
 

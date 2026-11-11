@@ -66,9 +66,15 @@ WebSocket signaling later, using separate keys/channels.
   into `MEDIATOR`. Consumers reference no role: their capabilities are
   `CONSUMER_PERMISSIONS`, fixed in code, so no administrator edit can widen
   them. Public signup creates only a consumer.
-- [ ] Add a role CRUD surface so administrators can define custom cargos,
-  with guards: seeded roles are not deletable, and no edit may leave the
-  installation without an enabled `INSTALLATION_CONFIGURE` holder.
+- [x] Let administrators edit roles (`GET /api/admin/roles`, `PATCH`
+  `/api/admin/roles/{id}`, `PUT …/permissions`), with the lockout guard: no edit
+  to an employee's status or role, or to a role's permissions, may leave the
+  company without an enabled `INSTALLATION_CONFIGURE` holder, serialised by a
+  per-company advisory lock and tested under concurrency. Seeded roles keep their
+  `code` and there is no delete route.
+- [ ] Let administrators create (and delete) custom cargos. Deleting needs a
+  rule for employees still holding the role, and the seeded roles must stay
+  undeletable (`system_role`).
 - [ ] Enforce `AccessScope` in services, so a Gerente's staff and call
   permissions reach only their own sector.
 - [ ] Complete sector membership, per-operation permissions, case ownership,
@@ -171,12 +177,31 @@ WebSocket signaling later, using separate keys/channels.
   and company signup per IP. The key is the IP, never the account, since these
   endpoints mint or accept accounts.
 - [ ] Add account lockout, and throttling beyond those endpoints.
-- [ ] Support administrator user creation, role/permission assignment, details,
-  permission edits, and deactivation; revoke existing sessions when accounts
-  are disabled or permissions change (current sessions retain the login snapshot).
+- [x] Support administrator user creation, role assignment, details and
+  deactivation (`/api/admin/employees`: list, create with a validated CPF,
+  patch). Creating the row is what provisions Gov.br access.
+- [x] Make account changes reach signed-in staff. The auth hook re-reads the
+  employee and their role (one join, inside `withCompany`) on every request that
+  resolves a company and builds `request.account` from those rows: a disabled or
+  deleted employee gets 401 and their session is ended, and a role's permissions
+  or scope, the employee's role, sector and name take effect on the next request.
+  `GET /api/auth/session` and `/me` report the refreshed account. Consumers are
+  re-read the same way (`enabled`). The session principal no longer holds the CPF.
+  Still open: nothing asks Gov.br again, so a citizen the provider revoked stays
+  in until the row is disabled; the lookup is uncached (cache with a short TTL if
+  it shows up in profiles).
+- [x] Keep database error parameters out of the logs (`databaseErrorLog`, used by
+  the error plugin).
+- [x] Allow `INSTALLATION_CONFIGURE` only on `INSTALLATION`-scoped roles (409 in the
+  roles routes, `role_configure_needs_installation_scope` CHECK, lockout guard
+  counting scope). The migration (0008) fails on a database that already holds
+  such a role; widen or strip it first.
 - [x] Add sector persistence: `sector` exists and `employee.sector_id`
   references it.
-- [ ] Add the sector service and HTTP contracts needed for routing, and define
+- [x] Sector list, create and update (`/api/company/sectors`); create and update
+  need `SECTOR_MANAGE` and a holder whose role is narrower than `INSTALLATION`
+  edits only their own sector; the list is open to any employee. `FILIAL` and `SELF` are treated like `SECTOR` until filiais exist.
+- [ ] Add the sector service needed for routing, and define
   hierarchy within this installation. The scaffolding's undefined `Integer
   hierarchy` was dropped rather than carried: escalation order, reporting tree
   and filial membership are different answers and the column stated none of them.
@@ -194,9 +219,17 @@ WebSocket signaling later, using separate keys/channels.
   `defaultPriority`, so an arriving chamado can be graded and routed from the
   category the consumer chose; `ticket.category_id` is required. Both defaults
   are suggestions for staff to apply — no service applies them yet.
-- [ ] Implement the submission endpoint itself for anonymous and authenticated
-  consumers, and decide whether intake routes automatically from the category
-  or a human confirms.
+- [x] Implement the submission endpoint (`POST /api/tickets`) for anonymous and
+  authenticated consumers, idempotent through `Idempotency-Key`, with the
+  `SUBMITTED` event and a notification written in the same transaction.
+- [ ] Decide whether intake routes automatically from the category or a human
+  confirms; today a new chamado stays unrouted and unassigned.
+- [ ] Decide what `GET /api/tickets/{id}/events` shows a consumer. The event
+  `note` is returned to consumers as written, with no internal/public
+  distinction, so a staff note recorded later would be readable by them.
+- [ ] Add a notification type for submission. The confirmation notification
+  reuses `STATUS_CHANGED` because none of the existing types covers a chamado
+  being received.
 - [x] Model attachments as rows rather than the scaffolding's bare string lists.
   `attachment` carries filename, content type, size, SHA-256 and a `storage_key`,
   and the database enforces that each belongs to exactly one owner, a ticket or
@@ -235,7 +268,8 @@ WebSocket signaling later, using separate keys/channels.
   issued to every ticket and unique across them.
 - [ ] Provide anonymous code-based lookup with case details, progress, and replies.
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
-  with ownership checks.
+  with ownership checks. List, detail and andamento exist (`GET /api/tickets`,
+  `/{id}`, `/{id}/events`); replies do not.
 - [ ] Support review-before-submit through a clear submission contract; decide
   whether persistent drafts are needed instead of assuming they are required.
 
@@ -292,9 +326,10 @@ WebSocket signaling later, using separate keys/channels.
   within this installation.
 - [ ] Add installation-wide branding settings (UI colors, logo, etc.) managed
   by administrators and exposed through a defined frontend configuration API.
-- [ ] Implement administration of complaint categories, profiles/permissions,
-  general settings, service flows, and notification configuration after their
-  contracts are defined.
+- [x] Administration of complaint categories (`/api/admin/categories`) and
+  profiles/permissions (`/api/admin/roles`).
+- [ ] Implement administration of general settings, service flows, and
+  notification configuration after their contracts are defined.
 - [ ] Implement notification delivery only for the agreed triggers/channels.
 
 ## 9. Optional AI assistance
@@ -336,6 +371,16 @@ WebSocket signaling later, using separate keys/channels.
 
 ## Integration follow-up
 
-- [ ] Connect frontend company selection to `X-Company` and Gov.br `?company=`; the frontend API client does not yet supply a company.
+- [x] Connect frontend company selection to `X-Company` and Gov.br `?company=`; company changes discard frontend caches through a full navigation.
 - [ ] Define platform administration separately from each company administrator and clarify the platform’s LGPD role.
 - [ ] Reconcile the target branch’s proposed separate EMPLOYEE/MEDIATOR cargos with the current confirmed single-cargo model before changing roles or mediation persistence.
+- [x] Align the administration screens' gates with the API's: Categorias,
+  Funcionários and Cargos e permissões now need `INSTALLATION_CONFIGURE` in the
+  section list, route guards, header link and landing page; Setores keeps
+  `SECTOR_MANAGE`. `GET /api/company/sectors` lists every sector to any employee.
+  Open: the Setores screen still offers Novo, Editar and Ativar/Desativar to a
+  sector-scoped manager, whose writes the API refuses (403/404).
+- [ ] The admin PATCH routes are optimistic only within one request (read, then
+  `UPDATE … WHERE version`): the contracts carry no `version`, so a form that sat
+  open cannot detect another administrator's edit. Add `version` to the responses
+  and an optional one to the requests if that matters.

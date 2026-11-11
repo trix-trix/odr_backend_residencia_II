@@ -33,7 +33,7 @@ const fakeGovBr: GovBrClient = {
     redirectUri: 'http://localhost/login/oauth2/code/govbr',
     scope: 'openid',
     cpfClaim: 'cpf',
-    postLoginRedirect: '/entrou',
+    postLoginRedirect: 'https://app.example/',
   },
   start: () =>
     Promise.resolve({
@@ -217,6 +217,15 @@ describe('companies', () => {
       });
     });
 
+    it('names the company by slug and trade name in the session, and nothing else', async () => {
+      const body = (await visitor('test-company').get('/api/auth/session')).json<{
+        company: Record<string, unknown>;
+      }>();
+      expect(body.company).toStrictEqual({ slug: 'test-company', name: 'test-company' });
+      expect(JSON.stringify(body)).not.toContain('Ltda');
+      expect(JSON.stringify(body)).not.toContain('11222333000181');
+    });
+
     it('checks the company before CSRF, and CSRF before authentication', async () => {
       const noCompany = visitor();
       await noCompany.csrf();
@@ -375,7 +384,7 @@ describe('companies', () => {
 
       const done = await callback(browser);
       expect(done.statusCode, done.body).toBe(302);
-      expect(done.headers['location']).toBe('/entrou');
+      expect(done.headers['location']).toBe('https://app.example/e/acme/');
 
       browser.company = 'acme';
       const me = await browser.get('/api/auth/me');

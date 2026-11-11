@@ -138,10 +138,18 @@ export const attachmentRoutes: FastifyPluginAsyncZod = async (app) => {
       ),
   );
 
-  // A redirect to a short-lived storage URL, issued after the access check.
+  // A redirect to a short-lived storage URL, issued after the access check. The browser opens it
+  // as a plain link, which cannot send X-Company, so the company may ride in `?company=<slug>`.
+  // The session must still belong to that company.
   app.get(
     '/api/attachments/:attachmentId/content',
-    { schema: { params: attachmentParams } },
+    {
+      config: { company: 'query' },
+      schema: {
+        params: attachmentParams,
+        querystring: z.object({ company: z.string().optional() }),
+      },
+    },
     async (request, reply) => {
       const url = await downloadUrl(
         depsOf(request),

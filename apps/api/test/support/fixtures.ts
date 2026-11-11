@@ -1,11 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { ActorKind, ConversationType, RoleCode, TicketPriority } from '@residencia/contracts';
+import type {
+  AccessScope,
+  ActorKind,
+  ConversationType,
+  Permission,
+  RoleCode,
+  TicketPriority,
+} from '@residencia/contracts';
 import { and, eq } from 'drizzle-orm';
 
 import type { Database } from '../../src/db';
 import { generateAccessKey, hashVerifier } from '../../src/modules/auth/access-key';
 import { seedRoles } from '../../src/modules/companies/companies';
+import { toMask } from '../../src/modules/permissions/permissions';
 import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
 import {
   type Category,
@@ -14,6 +22,7 @@ import {
   type Conversation,
   type Employee,
   type Message,
+  type Role,
   type Sector,
   type Ticket,
   category,
@@ -122,6 +131,56 @@ export async function insertEmployee(
       name: values.name ?? `Staff ${values.code}`,
       cpf: values.cpf,
       roleId: seeded!.id,
+      sectorId: values.sectorId ?? null,
+      enabled: true,
+      ...timestamps(),
+    })
+    .returning();
+  return created!;
+}
+
+/** A role an administrator defined: no `code`, not a system role. */
+export async function insertRole(
+  db: Database,
+  values: {
+    companyId: string;
+    name: string;
+    permissions: readonly Permission[];
+    scope?: AccessScope;
+  },
+): Promise<Role> {
+  const [created] = await db
+    .insert(role)
+    .values({
+      id: randomUUID(),
+      version: 0,
+      companyId: values.companyId,
+      code: null,
+      name: values.name,
+      description: null,
+      permissionMask: toMask(values.permissions),
+      scope: values.scope ?? 'SECTOR',
+      systemRole: false,
+      ...timestamps(),
+    })
+    .returning();
+  return created!;
+}
+
+/** An employee holding a given role, seeded or not. */
+export async function insertEmployeeWithRole(
+  db: Database,
+  values: { companyId: string; cpf: string; roleId: string; sectorId?: string | null },
+): Promise<Employee> {
+  const [created] = await db
+    .insert(employee)
+    .values({
+      id: randomUUID(),
+      version: 0,
+      companyId: values.companyId,
+      name: `Staff ${values.cpf}`,
+      cpf: values.cpf,
+      roleId: values.roleId,
       sectorId: values.sectorId ?? null,
       enabled: true,
       ...timestamps(),

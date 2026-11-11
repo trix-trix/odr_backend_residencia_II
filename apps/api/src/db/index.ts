@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { sql } from 'drizzle-orm';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -55,6 +56,62 @@ export function postgresError(error: unknown): { code: string; constraint?: stri
     }
   }
   return null;
+}
+
+/**
+ * A failed query as it may be logged: the SQLSTATE and the names of what it hit, never a value.
+ * An Error, so the logger's error serializer prints it as one.
+ */
+export class DatabaseQueryFailure extends Error {
+  code?: string;
+  severity?: string;
+  schema?: string;
+  table?: string;
+  column?: string;
+  constraint?: string;
+}
+
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
+/**
+ * What may be logged about a failed query, or null if `error` is neither Drizzle's wrapper of one
+ * nor a PostgreSQL error. Logging the error itself would write its bound parameters (a CPF, an
+ * email, a password hash): Drizzle puts the query and `params` in the message, in its `query` and
+ * `params` fields and in the stack's first line, and PostgreSQL's `detail` and some messages
+ * quote the offending value. So only identifiers are kept: SQLSTATE, constraint, table, schema and
+ * column, and the stack frames without their header.
+ */
+export function databaseErrorLog(error: unknown): DatabaseQueryFailure | null {
+  let wrapped = false;
+  let driver: Record<string, unknown> | null = null;
+  let frames: string | undefined;
+  let cause = error;
+  for (let depth = 0; cause instanceof Error && depth < 10; depth++, cause = cause.cause) {
+    if (cause instanceof DrizzleQueryError) {
+      wrapped = true;
+    }
+    const { code } = cause as { code?: unknown };
+    if (driver === null && typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) {
+      driver = cause as unknown as Record<string, unknown>;
+    }
+    frames ??= cause.stack
+      ?.split('\n')
+      .filter((line) => /^\s+at /.test(line))
+      .join('\n');
+  }
+  if (!wrapped && !driver) {
+    return null;
+  }
+  const code = text(driver?.['code']);
+  const failure = new DatabaseQueryFailure(
+    code ? `Database query failed (SQLSTATE ${code})` : 'Database query failed',
+  );
+  failure.name = 'DatabaseQueryFailure';
+  failure.stack = `${failure.name}: ${failure.message}${frames ? `\n${frames}` : ''}`;
+  for (const field of ['code', 'severity', 'schema', 'table', 'column', 'constraint'] as const) {
+    failure[field] = text(driver?.[field]);
+  }
+  return failure;
 }
 
 export const isUniqueViolation = (error: unknown, constraint: string) => {

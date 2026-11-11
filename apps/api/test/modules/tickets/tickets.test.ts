@@ -26,7 +26,6 @@ const staff = (code: RoleCode, sectorId: string | null): Account => ({
   id: randomUUID(),
   companyId,
   name: 'Staff',
-  cpf: '52998224725',
   roleId: randomUUID(),
   roleCode: code,
   roleName: code,

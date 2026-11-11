@@ -6,6 +6,8 @@ import {
   CreateEmployeeRequest,
   CreateSurveyQuestion,
   CreateTicketRequest,
+  DraftResponse,
+  SaveDraftRequest,
   NotificationQuery,
   OriginalAccessRequest,
   PageQuery,
@@ -57,10 +59,27 @@ describe('PageQuery', () => {
 });
 
 describe('CreateTicketRequest', () => {
-  const valid = { type: 'RECLAMACAO', problem: 'Cobrança duplicada' };
+  const valid = {
+    type: 'RECLAMACAO',
+    categoryId: '6f1c1a54-5c1e-4c53-9d0a-0d6f7f3c2b11',
+    problem: 'Cobrança duplicada',
+  };
 
-  it('accepts a complaint with a problem', () => {
+  it('accepts a complaint with a category and a problem', () => {
     expect(CreateTicketRequest.safeParse(valid).success).toBe(true);
+  });
+
+  it('requires a category', () => {
+    expect(CreateTicketRequest.safeParse({ ...valid, categoryId: undefined }).success).toBe(false);
+  });
+
+  it('rejects an incident date PostgreSQL cannot store', () => {
+    expect(CreateTicketRequest.safeParse({ ...valid, incidentDate: '0000-01-01' }).success).toBe(
+      false,
+    );
+    expect(CreateTicketRequest.safeParse({ ...valid, incidentDate: '2026-02-28' }).success).toBe(
+      true,
+    );
   });
 
   it('rejects an empty problem', () => {
@@ -74,6 +93,15 @@ describe('CreateTicketRequest', () => {
 
   it('rejects an unknown ticket type', () => {
     expect(CreateTicketRequest.safeParse({ ...valid, type: 'OUTRO' }).success).toBe(false);
+  });
+});
+
+describe('drafts', () => {
+  it('may lack a category, which only submitting requires', () => {
+    expect(SaveDraftRequest.safeParse({ data: { problem: 'x' } }).success).toBe(true);
+    expect(
+      DraftResponse.safeParse({ data: {}, updatedAt: '2026-01-01T00:00:00.000Z' }).success,
+    ).toBe(true);
   });
 });
 

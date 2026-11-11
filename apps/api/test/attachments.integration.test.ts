@@ -6,7 +6,7 @@ import type { CreateUploadResponse } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { attachment, conversation, ticket as ticketTable } from '../src/db/schema';
+import { attachment, company, conversation, ticket as ticketTable } from '../src/db/schema';
 import type { Category, Sector, Ticket } from '../src/db/schema';
 import { hashUploadedFiles, sweepExpiredUploads } from '../src/modules/attachments/maintenance';
 import {
@@ -264,6 +264,129 @@ describe('attachments', () => {
     // And the owner's session means nothing under the other company's header.
     owner.company = other.slug;
     expect((await owner.get(`/api/attachments/${id}`)).statusCode).toBe(401);
+  });
+
+  describe('opening the download as a plain link', () => {
+    // A browser link cannot send X-Company, so this one route also reads `?company=<slug>`.
+    async function link(owner: Browser) {
+      const filed = await openTicket(owner.id!, sector);
+      const id = await uploadedId(owner, ticketUploads(filed), png(1024));
+      const plain = new Browser(harness.app, null);
+      plain.cookie = owner.cookie;
+      return { id, plain };
+    }
+    const slug = () => harness.company.slug;
+
+    it('resolves the company from the query when the header is absent', async () => {
+      const owner = await anonymousConsumer();
+      const { id, plain } = await link(owner);
+
+      const redirect = await plain.get(`/api/attachments/${id}/content?company=${slug()}`);
+      expect(redirect.statusCode, redirect.body).toBe(302);
+      const downloaded = await harness.app.inject({
+        method: 'GET',
+        url: redirect.headers['location'] as string,
+      });
+      expect(downloaded.statusCode).toBe(200);
+
+      // Without the query, as before: no company, uniform 404.
+      const bare = await plain.get(`/api/attachments/${id}/content`);
+      expect(bare.statusCode).toBe(404);
+      expect(bare.json<{ message: string }>().message).toBe('Company not found');
+    });
+
+    it('answers a missing, malformed, unknown, repeated or disabled company alike', async () => {
+      const owner = await anonymousConsumer();
+      const { id, plain } = await link(owner);
+      const gone = await insertCompany(harness.db, 'gone-company');
+      await harness.db.update(company).set({ enabled: false }).where(eq(company.id, gone.id));
+
+      const expected = (await plain.get(`/api/attachments/${id}/content`)).json<unknown>();
+      for (const query of [
+        'company=',
+        'company=NOT%20A%20SLUG',
+        'company=unknown-company',
+        'company=gone-company',
+        `company=${slug()}&company=${slug()}`,
+        `Company=${slug()}`,
+      ]) {
+        const response = await plain.get(`/api/attachments/${id}/content?${query}`);
+        expect(response.statusCode, query).toBe(404);
+        expect(response.json(), query).toStrictEqual(expected);
+      }
+    });
+
+    it('still needs a session that belongs to that company', async () => {
+      const owner = await anonymousConsumer();
+      const { id, plain } = await link(owner);
+      const other = await insertCompany(harness.db, 'other-company');
+
+      // The session was issued for the harness company, so under another it is no session.
+      const wrongCompany = await plain.get(`/api/attachments/${id}/content?company=${other.slug}`);
+      expect(wrongCompany.statusCode).toBe(401);
+      const visitor = new Browser(harness.app, null);
+      expect(
+        (await visitor.get(`/api/attachments/${id}/content?company=${slug()}`)).statusCode,
+      ).toBe(401);
+
+      // And the other company's own consumer finds nothing of this company's.
+      const stranger = new Browser(harness.app, other.slug);
+      browsers.push(stranger);
+      await stranger.csrf();
+      await stranger.post('/api/auth/anonymous');
+      const plainStranger = new Browser(harness.app, null);
+      plainStranger.cookie = stranger.cookie;
+      expect(
+        (await plainStranger.get(`/api/attachments/${id}/content?company=${other.slug}`))
+          .statusCode,
+      ).toBe(404);
+      expect(
+        (await plainStranger.get(`/api/attachments/${id}/content?company=${slug()}`)).statusCode,
+      ).toBe(401);
+    });
+
+    it('lets a header that is present win over the query', async () => {
+      const owner = await anonymousConsumer();
+      const { id, plain } = await link(owner);
+      const send = (header: string, query: string) =>
+        plain.send({
+          method: 'GET',
+          url: `/api/attachments/${id}/content?company=${query}`,
+          headers: { 'X-Company': header },
+        });
+      expect((await send(slug(), slug())).statusCode).toBe(302);
+      // A bad header is not rescued by a good query.
+      expect((await send('unknown-company', slug())).statusCode).toBe(404);
+      // A good header is not overridden by another company in the query.
+      expect((await send(slug(), 'other-company')).statusCode).toBe(302);
+    });
+
+    it('does not work on any route that has not opted in', async () => {
+      const owner = await anonymousConsumer();
+      const { id, plain } = await link(owner);
+      const filed = (await harness.db.select().from(ticketTable))[0]!;
+      for (const url of [
+        `/api/attachments/${id}`,
+        `/api/tickets/${filed.id}/attachments`,
+        `/api/tickets/${filed.id}`,
+        '/api/categories',
+        '/api/auth/me',
+        '/api/admin/probe',
+      ]) {
+        const response = await plain.get(`${url}?company=${slug()}`);
+        expect(response.statusCode, url).toBe(404);
+        expect(response.json<{ message: string }>().message, url).toBe('Company not found');
+      }
+      // Writes neither: a plain link is a GET.
+      const post = await plain.send(
+        {
+          method: 'POST',
+          url: `/api/attachments/${id}/complete?company=${slug()}`,
+        },
+        true,
+      );
+      expect(post.statusCode).toBe(404);
+    });
   });
 
   it('judges the type by the bytes that arrived, not by what the client declared', async () => {

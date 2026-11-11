@@ -54,10 +54,14 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
   app.get(
     '/api/auth/session',
     { config: publicRoute, schema: { response: { 200: AuthSessionResponse } } },
-    (request) => ({
-      authenticated: request.account !== null,
-      account: request.account ? toAccountResponse(request.account) : null,
-    }),
+    (request) => {
+      const { slug, tradeName } = companyOf(request);
+      return {
+        authenticated: request.account !== null,
+        account: request.account ? toAccountResponse(request.account) : null,
+        company: { slug, name: tradeName },
+      };
+    },
   );
 
   app.get('/api/auth/me', { schema: { response: { 200: AccountResponse } } }, (request) =>
@@ -181,7 +185,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
       request.log.warn({ err: error }, 'Gov.br login failed');
       return reply.code(401).send(apiError('The Gov.br login could not be completed'));
     }
-    if (!(await findCompanyById(app.db, pending.companyId))) {
+    const loginCompany = await findCompanyById(app.db, pending.companyId);
+    if (!loginCompany) {
       return reply.code(404).send(apiError('Company not found'));
     }
     // Gov.br authorizes nothing: only a provisioned employee of this company gets in, with their
@@ -201,6 +206,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
         .send(apiError('This Gov.br account is not provisioned as staff for this company.'));
     }
     await signIn(request, staff);
-    return reply.redirect(govBr.config.postLoginRedirect);
+    // The frontend serves every company under /e/<slug>/ below its base URL.
+    const base = govBr.config.postLoginRedirect.replace(/\/+$/, '');
+    return reply.redirect(`${base}/e/${encodeURIComponent(loginCompany.slug)}/`);
   });
 };

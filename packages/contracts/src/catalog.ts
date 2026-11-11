@@ -1,4 +1,7 @@
-// Planned: the API has no routes for these yet; the tables exist.
+// Served today: GET /api/categories (enabled ones, any account); under /api/admin/categories the
+// full list, create and update (INSTALLATION_CONFIGURE); and under /api/company/sectors the list
+// (open to any staff account of the company, returning every sector) and create and update
+// (SECTOR_MANAGE; a holder whose scope is not INSTALLATION edits only their own sector).
 import { z } from 'zod';
 
 import { TicketPriority } from './enums';

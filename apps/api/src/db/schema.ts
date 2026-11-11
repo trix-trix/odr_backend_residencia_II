@@ -17,6 +17,7 @@ import {
   AttachmentStatus,
   ConversationType,
   ResolutionPath,
+  NotificationType,
   RoleCode,
   TicketEventKind,
   TicketPriority,
@@ -30,6 +31,7 @@ import {
   boolean,
   char,
   check,
+  date,
   foreignKey,
   index,
   pgTable,
@@ -39,6 +41,8 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+
+import { toMask } from '../modules/permissions/permissions';
 
 const values = <T extends string>(schema: { readonly options: readonly T[] }) =>
   schema.options as [T, ...T[]];
@@ -115,6 +119,12 @@ export const role = pgTable(
     check('role_code_valid', nullOrOneOf(t.code, RoleCode.options)),
     check('role_scope_valid', oneOf(t.scope, AccessScope.options)),
     check('role_permission_mask_non_negative', sql`${t.permissionMask} >= 0`),
+    // Whoever can configure the installation must reach all of it. The bit comes from the
+    // permission enum's mapping, never a literal of its own.
+    check(
+      'role_configure_needs_installation_scope',
+      sql`${t.scope} = 'INSTALLATION' OR (${t.permissionMask} & ${sql.raw(toMask(['INSTALLATION_CONFIGURE']).toString())}) = 0`,
+    ),
     check('role_system_has_code', sql`${t.systemRole} = FALSE OR ${t.code} IS NOT NULL`),
   ],
 );
@@ -265,6 +275,11 @@ export const ticket = pgTable(
     categoryId: uuid('category_id').notNull(),
     problem: varchar('problem', { length: 255 }).notNull(),
     details: text('details'),
+    incidentDate: date('incident_date', { mode: 'string' }),
+    involved: varchar('involved', { length: 500 }),
+    proposedSolution: varchar('proposed_solution', { length: 1000 }),
+    submissionKey: uuid('submission_key'),
+    submissionHash: varchar('submission_hash', { length: 64 }),
     status: varchar('status', { length: 24, enum: values(TicketStatus) }).notNull(),
     priority: varchar('priority', { length: 16, enum: values(TicketPriority) }),
     consumerId: uuid('consumer_id').notNull(),
@@ -283,6 +298,7 @@ export const ticket = pgTable(
     unique('ticket_company_id_id_unique').on(t.companyId, t.id),
     // Global, like every random value: no two companies hold the same code.
     unique('ticket_tracking_code_unique').on(t.trackingCode),
+    unique('ticket_submission_unique').on(t.companyId, t.consumerId, t.submissionKey),
     companyOwner('ticket_company_fk', t.companyId),
     foreignKey({
       name: 'ticket_category_fk',
@@ -308,6 +324,19 @@ export const ticket = pgTable(
     check('ticket_status_valid', oneOf(t.status, TicketStatus.options)),
     check('ticket_priority_valid', nullOrOneOf(t.priority, TicketPriority.options)),
     check('ticket_resolution_path_valid', nullOrOneOf(t.resolutionPath, ResolutionPath.options)),
+    check(
+      'ticket_submission_complete',
+      sql`(${t.submissionKey} IS NULL) = (${t.submissionHash} IS NULL)`,
+    ),
+    check(
+      'ticket_submission_hash_format',
+      sql`${t.submissionHash} IS NULL OR ${t.submissionHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    // The contract encodes a date as 0001-01-01 to 9999-12-31; PostgreSQL accepts more.
+    check(
+      'ticket_incident_date_in_range',
+      sql`${t.incidentDate} IS NULL OR ${t.incidentDate} BETWEEN '0001-01-01' AND '9999-12-31'`,
+    ),
     check(
       'ticket_closed_has_timestamp',
       sql`(${t.status} = 'CLOSED') = (${t.closedAt} IS NOT NULL)`,
@@ -474,3 +503,44 @@ export type TicketEvent = typeof ticketEvent.$inferSelect;
 export type Conversation = typeof conversation.$inferSelect;
 export type Message = typeof message.$inferSelect;
 export type Attachment = typeof attachment.$inferSelect;
+
+export const notification = pgTable(
+  'notification',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    consumerId: uuid('consumer_id'),
+    employeeId: uuid('employee_id'),
+    ticketId: uuid('ticket_id'),
+    type: varchar('type', { length: 32, enum: values(NotificationType) }).notNull(),
+    content: varchar('content', { length: 500 }).notNull(),
+    readAt: timestamptz('read_at'),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [
+    companyOwner('notification_company_fk', t.companyId),
+    foreignKey({
+      name: 'notification_consumer_fk',
+      columns: [t.companyId, t.consumerId],
+      foreignColumns: [consumer.companyId, consumer.id],
+    }),
+    foreignKey({
+      name: 'notification_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employee.companyId, employee.id],
+    }),
+    foreignKey({
+      name: 'notification_ticket_fk',
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
+    }),
+    check(
+      'notification_recipient_valid',
+      sql`(${t.consumerId} IS NOT NULL)::int + (${t.employeeId} IS NOT NULL)::int = 1`,
+    ),
+    check('notification_type_valid', oneOf(t.type, NotificationType.options)),
+    index('notification_consumer_index').on(t.companyId, t.consumerId),
+    index('notification_employee_index').on(t.companyId, t.employeeId),
+  ],
+);

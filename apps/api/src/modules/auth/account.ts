@@ -4,10 +4,11 @@ import { z } from 'zod';
 import type { Consumer, Employee, Role } from '../../db/schema';
 import { CONSUMER_PERMISSIONS, fromMask } from '../permissions/permissions';
 
-// What the session stores about whoever signed in. Never a password, hash or
-// key. Parsed on every read, so a session written in an older shape counts as
-// signed out instead of being trusted. `companyId` ties it to the company it
-// was issued for.
+// What the session stores about whoever signed in. Never a password, hash, key or CPF. Parsed on
+// every read, so a session written in an older shape counts as signed out instead of being
+// trusted (unknown keys, such as the CPF older sessions held, are dropped). `companyId` ties it
+// to the company it was issued for. The auth hook reloads the account from the database on every
+// request (`currentAccount`); what is stored here only says who to reload.
 
 const ConsumerAccount = z.object({
   kind: z.literal('CONSUMER'),
@@ -18,14 +19,11 @@ const ConsumerAccount = z.object({
   anonymous: z.boolean(),
 });
 
-// Role and permissions are a snapshot taken at login: editing a role does not
-// reach anyone signed in until their session ends.
 const StaffAccount = z.object({
   kind: z.literal('EMPLOYEE'),
   id: z.uuid(),
   companyId: z.uuid(),
   name: z.string(),
-  cpf: z.string(),
   roleId: z.uuid(),
   roleCode: RoleCode.nullable(),
   roleName: z.string(),
@@ -54,7 +52,6 @@ export const staffAccount = (employee: Employee, role: Role): Account => ({
   id: employee.id,
   companyId: employee.companyId,
   name: employee.name,
-  cpf: employee.cpf,
   roleId: role.id,
   roleCode: role.code,
   roleName: role.name,

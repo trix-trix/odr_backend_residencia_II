@@ -1,4 +1,4 @@
-// Planned: the API has no notification routes yet.
+// Served today: list, unread count, mark one read and mark all read.
 import { z } from 'zod';
 
 import { PageQuery, pageOf } from './common';

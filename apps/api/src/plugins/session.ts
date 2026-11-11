@@ -80,6 +80,16 @@ export async function signOut(request: FastifyRequest, reply: FastifyReply) {
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
+/**
+ * Ends a session the account behind it can no longer use, mid-request. Unlike `signOut` it leaves
+ * a usable (empty, unsaved-cookie) session on the request, because the route that follows may be
+ * a login, which needs one: the old id is deleted from the store and the browser's cookie is
+ * cleared. The empty replacement is never handed to the browser and expires with the timeout.
+ */
+export async function endSession(request: FastifyRequest) {
+  await request.session.regenerate();
+}
+
 export function csrfToken(request: FastifyRequest) {
   request.session.csrfSecret ??= tokens.secretSync();
   return { headerName: CSRF_HEADER_NAME, token: tokens.create(request.session.csrfSecret) };

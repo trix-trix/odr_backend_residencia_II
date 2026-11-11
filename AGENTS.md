@@ -16,8 +16,10 @@ does not support 7 yet.
 The project was ported from Java/Spring Boot, and that tree has been removed;
 it survives only in git history before the port. The Node code is
 authoritative. Dependency presence does not mean a feature
-is implemented: the HTTP surface is authentication and attachments, and the
-rest of the chamado model is schema only.
+is implemented: the HTTP surface is authentication, attachments, ticket
+submission, list, detail and andamento, notifications, the category list and
+the administration of employees, roles, categories and sectors; the rest of the
+chamado model is schema only.
 
 ## Product flows and planning
 
@@ -44,7 +46,9 @@ decision (and its schema-per-tenant direction); do not restore it.
   (`COMPANY_HEADER_NAME` in the contracts), resolved by `plugins/company.ts`
   before the access hook. Gov.br start is a browser navigation and takes
   `?company=<slug>` instead. Opt a route out with `config: { company: 'none' }`;
-  `signed-url` routes are exempt without it.
+  `signed-url` routes are exempt without it. A route a browser opens as a plain
+  link may opt in with `config: { company: 'query' }`, which reads `?company=` only
+  when the header is absent (only `GET /api/attachments/:id/content` does).
 - **Public self-signup creates companies** (`POST /api/companies`): the company,
   its three seeded roles and its first administrator, in one transaction.
 - A session carries its `companyId` and counts as signed out under any other
@@ -87,8 +91,9 @@ chamado is the mediator; its accept, refuse, agree and formalise steps are event
 kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
 separable. Do not assume the `ticket` or `conversation` tables already implement any
-complete flow: this is the model and its persistence, with no service or HTTP
-layer over it. The diagram's “gov” login does not specify an
+complete flow: this is the model and its persistence. Only filing a chamado,
+reading it and its andamento have a service and routes; conversations, messages
+and every later state change have none. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
 this repository should implement their backend contracts.
@@ -137,12 +142,15 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
   IP with `keyBy: 'ip'`, which the credential and signup endpoints need so a
   minted account cannot reset a limit); `storage` (decorates `app.storage`).
 - `modules/<feature>/`: a feature's routes plus plain functions holding its
-  logic: `auth`, `companies`, `permissions`, `tickets`, `attachments`.
+  logic: `auth`, `companies`, `permissions` (bits, and the lockout guard in
+  `lockout.ts`), `tickets`, `categories` (the public list and its admin routes),
+  `sectors`, `employees`, `roles`, `notifications`, `attachments`.
   Functions take what they need (an `Executor`, or `Pick<FastifyInstance, …>`
   plus a `companyId`) and an `Account`; no service
   classes, no single-implementation interfaces. `canReadTicket` in
   `modules/tickets/access.ts` is the only place scope is enforced so far: reuse
-  it for ticket reads rather than writing a second rule.
+  it for ticket reads rather than writing a second rule. Lists use its SQL form,
+  `readableTicketsCondition`, kept in step with it by a test.
 - `storage/`: the `Storage` interface and its local and S3-compatible
   implementations. Both must pass `test/storage/storage-contract.ts`.
 - `lib/`: small generic helpers.
@@ -171,11 +179,14 @@ type-checked rules. Do not introduce another ORM or query builder incidentally.
 The access hooks run in this order: company resolution (`X-Company`; `404
 Company not found` if missing, malformed, unknown or disabled, whatever the
 path), CSRF on unsafe methods (`403`), authentication (`401`, which includes a
-session issued for another company), then permission (`403`). Company comes
+session issued for another company, and an account that is disabled or gone),
+then permission (`403`). Company comes
 first so the 404 is uniform and maps no paths; a visitor naming a real company
 still gets `401` for unknown paths. `GET /health`, `GET /api/auth/csrf`, `POST
 /api/auth/logout`, `POST /api/companies`, the Gov.br start and callback and
-`signed-url` routes need no company.
+`signed-url` routes need no company; `GET /api/attachments/:id/content` takes the
+company from `?company=<slug>` when the header is absent (the query never works
+on another route, and the session must still belong to that company).
 
 Every query on a company-owned table in the request path runs inside
 `withCompany(app.db, companyOf(request).id, (tx) => …)`, which is what makes
@@ -216,7 +227,8 @@ Security sessions are unrelated to the `conversation` table.
 Unauthenticated visitors have no account at all. GET `/api/auth/session`
 exposes their state without creating a session; GET `/api/auth/csrf` creates a
 session-backed CSRF token on demand. GET `/api/auth/me` requires login.
-Chamado submission and tracking are not implemented yet.
+Chamado submission (`POST /api/tickets`, with an optional `Idempotency-Key`) and
+the signed-in consumer's own list exist; tracking by code is not implemented.
 
 ## Account model and authentication
 
@@ -281,7 +293,13 @@ A permission states the verb and `AccessScope` bounds the object, so neither
 alone is the authorization decision. `STAFF_MANAGE` at `SECTOR` manages staff
 in the actor's own sector; the same permission at `INSTALLATION` manages
 anyone. Route and method security check the verb only — services must still
-bound the object by scope, which is not yet implemented anywhere.
+bound the object by scope. Only ticket reads and the sector routes do so:
+`POST` and `PATCH /api/company/sectors` need `SECTOR_MANAGE`, and a holder whose
+role is not `INSTALLATION`-scoped edits only their own sector and creates none;
+`GET` lists every sector, the full list, to any employee account of the company
+(decided from the account kind, not a permission or the scope), because staff
+need it to route work; this read exception is deliberate. Consumers get 403.
+`/api/admin/` is company-wide by definition.
 
 Because installation-defined roles have no compile-time name, authorization
 rules are written against permissions, not cargos: `/api/admin/` requires
@@ -289,13 +307,32 @@ rules are written against permissions, not cargos: `/api/admin/` requires
 `roleCode`.
 
 Editing roles at runtime can lock an installation out of its own admin surface.
-Seeded roles are marked `system_role` and must not be deletable, and a service
-must refuse any edit leaving no enabled account with `INSTALLATION_CONFIGURE`.
-That guard is not implemented yet.
+Seeded roles are marked `system_role`, keep their `code` when renamed, and have
+no delete route. `modules/permissions/lockout.ts` refuses (409) any edit that
+leaves no enabled employee whose role holds `INSTALLATION_CONFIGURE`: disabling an
+employee, changing an employee's role, replacing a role's permissions. A write
+that can remove an administrator takes a per-company advisory lock
+(`lockAdministrators`) before reading, and counts the administrators left
+(`assertAdministratorRemains`) before committing, in the same transaction; the
+lock is what stops two requests each removing a different one of the last two.
+Any new route that can lower that count must do the same. A role may hold
+`INSTALLATION_CONFIGURE` only with the `INSTALLATION` scope: the roles routes refuse
+(409) adding the bit to a role of another scope and moving a role that holds it off
+`INSTALLATION` (a scope narrowing takes the same lock), the `role` table has a
+CHECK for it (`role_configure_needs_installation_scope`, its mask built from
+`PERMISSION_BITS`), and the guard counts only enabled employees whose role holds the
+bit at `INSTALLATION` scope.
+
+Admin routes (`modules/employees`, `roles`, `categories`) never return the CPF
+and read nothing from a request body but fields the contracts declare. A
+reference in a body (`roleId`, `sectorId`, `defaultSectorId`) to a row of
+another company or none is `400`; an id in the path is `404`. Updates read the
+row, then `UPDATE … WHERE version = <read>`, and answer `409` when it changed
+in between; the contracts carry no version, so a client cannot send a stale one.
 
 Login replaces the session (`establishSession`), which rotates its id and
 discards the CSRF secret with it; the principal stored in Redis never carries a
-password, hash or key. Logout is POST and requires CSRF. Keep CSRF enabled for
+password, hash, key or CPF. Logout is POST and requires CSRF. Keep CSRF enabled for
 anonymous writes too. Session cookies are HttpOnly, SameSite=Lax, Secure by
 default, with a 30-minute inactivity timeout; behind a TLS-terminating proxy
 `TRUST_PROXY=true` is required or the Secure cookie is never issued. Set
@@ -383,9 +420,10 @@ tree when this guide was last revised, not permanent architectural requirements.
 - Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
   which rejected every hand-written CHECK constraint as a failed migration. Do
   not swap the ORM without re-running that check.
-- The chamado model is schema only, apart from attachments. There is no service
-  or route over tickets, conversations, messages, categories or sectors, so
-  nothing enforces state transitions or ownership there; `TicketStatus` lists
+- The chamado model is schema only, apart from attachments, ticket submission,
+  list, detail and events, notifications and the category list. There is no
+  service or route over conversations, messages or sectors, and nothing moves a
+  ticket between states, so nothing enforces state transitions; `TicketStatus` lists
   the states the diagram draws, not a validated machine. The Java build's
   unused sector DTOs and `Collaborator` class were not ported.
 - Attachments upload through presigned URLs with a confirmation step, an
@@ -395,18 +433,34 @@ tree when this guide was last revised, not permanent architectural requirements.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.
-- Password recovery, privileged account provisioning, session revocation on
-  account changes remain in the backlog. Only the four public credential endpoints
-  are throttled, per IP (`AUTH_*_RATE_LIMIT`); other throttling remains.
-- Roles are modeled and seeded, but there is no role CRUD surface, no scope
-  enforcement outside ticket reads, and no lockout guard.
+- Password recovery remains in the backlog. Staff are provisioned through `POST /api/admin/employees`. Only the
+  four public credential endpoints are throttled, per IP (`AUTH_*_RATE_LIMIT`);
+  other throttling remains.
+- Roles can be listed, renamed, rescoped and given new permissions through
+  `/api/admin/roles`, but not created or deleted; the lockout guard exists.
+  Scope is enforced for ticket reads and sectors only. A signed-in account is
+  re-read from the database on every request that resolves a company
+  (`modules/auth/current-account.ts`, called by the auth hook): a role or
+  permission edit, a scope or sector change, a rename, or disabling the
+  employee (or a consumer) takes effect on the next request, and an account
+  that is disabled or gone has its session ended and gets 401. The session only
+  says who to reload, so there is nothing to revoke. Still open: nothing asks
+  Gov.br again, so a citizen the provider has since revoked stays in until an
+  administrator disables the row, and the per-request lookup is uncached (one
+  join in its own `withCompany` transaction).
 - Gov.br login has never run against the real provider: no client is
   configured, and the confiability level (selo) is not checked. A refused login
   answers 401 JSON instead of redirecting.
 - An anonymous consumer cannot yet attach contact details to stop being
   anonymous, and there is no key rotation or revocation.
 - Session principals are validated on read, so a shape change only signs
-  affected sessions out; no Redis flush is needed on deploy.
+  affected sessions out; no Redis flush is needed on deploy. The staff
+  principal no longer carries the CPF; sessions that still hold it parse (the
+  key is dropped) and lose it from Redis on their next request.
+- The error plugin logs a failed query as SQLSTATE, constraint, table, schema and
+  column only (`databaseErrorLog` in `db/index.ts`): Drizzle's error message and
+  `params`, and PostgreSQL's `detail`, carry bound values such as a CPF, and the
+  logger's serializer walks `cause`. Log database errors through that, never raw.
 
 <!-- BEGIN:turborepo-agent-rules -->
 

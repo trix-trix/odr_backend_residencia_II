@@ -2,8 +2,22 @@ import { z } from 'zod';
 
 import { ActorKind } from './enums';
 
-/** Header carrying the client's key for a POST that must not run twice. Planned: the API does not read it yet. */
+/**
+ * Header carrying the client's key for a POST that must not run twice. Read by
+ * ticket submission: the same key and body replay the first response, the same
+ * key with another body is a 409.
+ */
 export const IDEMPOTENCY_HEADER_NAME = 'Idempotency-Key';
+
+/** The header as the server sees it, where names are lowercase. */
+export const IDEMPOTENCY_HEADER_KEY = IDEMPOTENCY_HEADER_NAME.toLowerCase() as Lowercase<
+  typeof IDEMPOTENCY_HEADER_NAME
+>;
+
+export const IdempotencyHeaders = z
+  .object({ [IDEMPOTENCY_HEADER_KEY]: z.uuid().optional() })
+  .loose();
+export type IdempotencyHeaders = z.infer<typeof IdempotencyHeaders>;
 
 export const PAGE_SIZE_DEFAULT = 20;
 export const PAGE_SIZE_MAX = 100;
