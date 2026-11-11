@@ -1,0 +1,151 @@
+// Planned: the API has no ticket routes yet; the ticket table exists.
+import { z } from 'zod';
+
+import { ResolutionPath, TicketEventKind, TicketPriority, TicketStatus, TicketType } from './enums';
+import { ActorRef, PageQuery, pageOf } from './common';
+
+export const TICKET_PROBLEM_MAX_LENGTH = 255;
+export const TICKET_DETAILS_MAX_LENGTH = 10000;
+
+/** A row in a staff list or a consumer's own list. */
+export const TicketSummary = z.object({
+  id: z.uuid(),
+  trackingCode: z.string(),
+  type: TicketType,
+  status: TicketStatus,
+  priority: TicketPriority.nullable(),
+  problem: z.string(),
+  categoryId: z.uuid(),
+  categoryName: z.string(),
+  sectorId: z.uuid().nullable(),
+  assigneeId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type TicketSummary = z.infer<typeof TicketSummary>;
+
+/** The full chamado. */
+export const TicketResponse = TicketSummary.extend({
+  details: z.string().nullable(),
+  incidentDate: z.iso.date().nullable(),
+  involved: z.string().nullable(),
+  proposedSolution: z.string().nullable(),
+  resolutionPath: ResolutionPath.nullable(),
+  resolution: z.string().nullable(),
+  resolvedAt: z.iso.datetime().nullable(),
+  closedAt: z.iso.datetime().nullable(),
+  sectorName: z.string().nullable(),
+  assignee: ActorRef.nullable(),
+});
+export type TicketResponse = z.infer<typeof TicketResponse>;
+
+export const TicketListQuery = PageQuery.extend({
+  status: TicketStatus.optional(),
+  type: TicketType.optional(),
+  categoryId: z.uuid().optional(),
+  sectorId: z.uuid().optional(),
+  assigneeId: z.uuid().optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
+  sort: z.enum(['createdAt', '-createdAt', 'updatedAt', '-updatedAt']).default('-createdAt'),
+});
+export type TicketListQuery = z.infer<typeof TicketListQuery>;
+
+export const TicketPage = pageOf(TicketSummary);
+export type TicketPage = z.infer<typeof TicketPage>;
+
+export const CreateTicketRequest = z.object({
+  type: TicketType,
+  categoryId: z.uuid().optional(),
+  problem: z.string().trim().min(1).max(TICKET_PROBLEM_MAX_LENGTH),
+  details: z.string().trim().max(TICKET_DETAILS_MAX_LENGTH).optional(),
+  incidentDate: z.iso.date().optional(),
+  involved: z.string().trim().max(500).optional(),
+  proposedSolution: z.string().trim().max(1000).optional(),
+});
+export type CreateTicketRequest = z.infer<typeof CreateTicketRequest>;
+
+/** Every field of the create request except `type`. */
+export const UpdateTicketRequest = CreateTicketRequest.omit({ type: true })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to change.',
+  });
+export type UpdateTicketRequest = z.infer<typeof UpdateTicketRequest>;
+
+/** An unsent draft, kept by the consumer until they submit it. */
+export const DraftResponse = z.object({
+  data: CreateTicketRequest.partial(),
+  updatedAt: z.iso.datetime(),
+});
+export type DraftResponse = z.infer<typeof DraftResponse>;
+
+export const SaveDraftRequest = z.object({
+  data: CreateTicketRequest.partial(),
+});
+export type SaveDraftRequest = z.infer<typeof SaveDraftRequest>;
+
+/** Confirms the consumer has read the summary before the chamado is filed. */
+export const SubmitTicketRequest = z.object({
+  confirm: z.literal(true),
+});
+export type SubmitTicketRequest = z.infer<typeof SubmitTicketRequest>;
+
+export const SubmitTicketResponse = z.object({
+  ticket: TicketResponse,
+  trackingCode: z.string(),
+  trackingCodeNotice: z.string(),
+});
+export type SubmitTicketResponse = z.infer<typeof SubmitTicketResponse>;
+
+export const TrackingCodeParam = z.object({
+  trackingCode: z.string().trim().min(1).max(32),
+});
+export type TrackingCodeParam = z.infer<typeof TrackingCodeParam>;
+
+export const RouteTicketRequest = z.object({
+  sectorId: z.uuid(),
+});
+export type RouteTicketRequest = z.infer<typeof RouteTicketRequest>;
+
+export const AssignTicketRequest = z.object({
+  assigneeId: z.uuid(),
+});
+export type AssignTicketRequest = z.infer<typeof AssignTicketRequest>;
+
+export const PrioritizeTicketRequest = z.object({
+  priority: TicketPriority,
+});
+export type PrioritizeTicketRequest = z.infer<typeof PrioritizeTicketRequest>;
+
+export const ChooseResolutionPathRequest = z.object({
+  path: ResolutionPath,
+  note: z.string().trim().max(500).optional(),
+});
+export type ChooseResolutionPathRequest = z.infer<typeof ChooseResolutionPathRequest>;
+
+export const ResolveTicketRequest = z.object({
+  resolutionPath: ResolutionPath,
+  resolution: z.string().trim().min(1).max(5000),
+});
+export type ResolveTicketRequest = z.infer<typeof ResolveTicketRequest>;
+
+export const CloseTicketRequest = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+export type CloseTicketRequest = z.infer<typeof CloseTicketRequest>;
+
+/** One entry in a chamado's andamento. `note` is null when the event carries none. */
+export const TicketEventResponse = z.object({
+  id: z.uuid(),
+  ticketId: z.uuid(),
+  kind: TicketEventKind,
+  actor: ActorRef,
+  note: z.string().nullable(),
+  occurredAt: z.iso.datetime(),
+});
+export type TicketEventResponse = z.infer<typeof TicketEventResponse>;
+
+export const TicketEventList = z.array(TicketEventResponse);
+export type TicketEventList = z.infer<typeof TicketEventList>;
