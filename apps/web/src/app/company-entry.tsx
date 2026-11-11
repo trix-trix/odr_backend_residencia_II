@@ -1,8 +1,10 @@
 import { AuthSessionResponse, COMPANY_HEADER_NAME, CompanySlug } from '@residencia/contracts';
+import { ArrowLeftIcon, Building2Icon } from 'lucide-react';
 import { useState } from 'react';
 
-import { PageHeading } from '@/components/page-heading';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useDocumentTitle } from '@/lib/document-title';
 import { companyBasepath, companyFromPath } from '@/lib/company';
@@ -28,7 +30,7 @@ export function CompanyEntry({ unknownSlug }: { unknownSlug?: string }) {
   async function enter() {
     const parsed = CompanySlug.safeParse(slug.trim());
     if (!parsed.success) {
-      setError('Informe o endereço da empresa: 3 a 40 letras minúsculas, números ou hífens.');
+      setError('Endereço inválido: use de 3 a 40 letras minúsculas, números ou hífens.');
       return;
     }
     setPending(true);
@@ -56,51 +58,88 @@ export function CompanyEntry({ unknownSlug }: { unknownSlug?: string }) {
     }
   }
 
+  const preview = CompanySlug.safeParse(slug.trim());
+
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-6 px-4 py-8">
-      {unknownSlug ? (
-        <>
-          <PageHeading
-            title="Empresa não encontrada"
-            description={
+      <p className="flex items-center gap-2 self-center text-sm font-medium text-muted-foreground">
+        <Building2Icon aria-hidden className="size-4" />
+        ODRCOM Residência
+      </p>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h1 className="font-heading text-xl font-medium">
+              {unknownSlug ? 'Empresa não encontrada' : 'Acessar uma empresa'}
+            </h1>
+          </CardTitle>
+          <CardDescription>
+            {unknownSlug ? (
               <>
                 Não existe uma empresa com o endereço <strong>{unknownSlug}</strong>, ou ela não
                 está disponível. Confira o endereço ou informe outro abaixo.
               </>
-            }
-          />
-        </>
-      ) : (
-        <>
-          <PageHeading
-            title="Acessar uma empresa"
-            description="Informe o endereço da empresa com a qual deseja falar."
-          />
-        </>
-      )}
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void enter();
-        }}
-      >
-        <label htmlFor="company">Endereço da empresa</label>
-        <Input
-          id="company"
-          value={slug}
-          onChange={(event) => setSlug(event.target.value)}
-          placeholder="minha-empresa"
-          autoComplete="off"
-          disabled={pending}
-        />
-        {error && <p role="alert">{error}</p>}
-        <Button disabled={pending} type="submit">
-          {pending ? 'Acessando…' : 'Continuar'}
-        </Button>
-      </form>
+            ) : (
+              'Informe o endereço da empresa com a qual deseja falar.'
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void enter();
+            }}
+          >
+            <Field data-invalid={error ? true : undefined}>
+              <FieldLabel htmlFor="company">Endereço da empresa</FieldLabel>
+              <Input
+                id="company"
+                value={slug}
+                onChange={(event) => {
+                  setSlug(event.target.value);
+                  setError('');
+                }}
+                placeholder="minha-empresa"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                disabled={pending}
+                aria-invalid={error ? true : undefined}
+                aria-describedby="company-hint"
+              />
+              {error ? (
+                <FieldError id="company-hint">{error}</FieldError>
+              ) : (
+                <FieldDescription id="company-hint">
+                  {preview.success ? (
+                    <>
+                      Você será levado a{' '}
+                      <span className="font-mono text-foreground">
+                        {companyBasepath(preview.data)}/
+                      </span>
+                    </>
+                  ) : (
+                    'Letras minúsculas, números e hífens, como aparece no link da empresa.'
+                  )}
+                </FieldDescription>
+              )}
+            </Field>
+            <Button disabled={pending} type="submit" size="lg" className="w-full">
+              {pending ? 'Acessando…' : 'Continuar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
       {back && (
-        <a href={`${companyBasepath(back)}/`} className="underline underline-offset-4">
+        <a
+          href={`${companyBasepath(back)}/`}
+          className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'self-center' })}
+        >
+          <ArrowLeftIcon aria-hidden />
           Voltar para {back}
         </a>
       )}

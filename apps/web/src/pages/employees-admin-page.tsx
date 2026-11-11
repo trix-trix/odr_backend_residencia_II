@@ -1,11 +1,12 @@
-import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 
+import { BackLink } from '@/components/back-link';
+import { MetaLine } from '@/components/meta-line';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,9 +78,7 @@ export function EmployeesAdminPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <Link to="/administracao" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-          ← Administração
-        </Link>
+        <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
           title="Funcionários"
           actions={
@@ -136,7 +135,7 @@ export function EmployeesAdminPage() {
           </NativeSelect>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
           <Label htmlFor="employee-search">Buscar</Label>
           <Input
             id="employee-search"
@@ -147,10 +146,12 @@ export function EmployeesAdminPage() {
           />
         </div>
 
-        <Button type="submit">Buscar</Button>
-        <Button type="button" variant="outline" onClick={clearFilters}>
-          Limpar filtros
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit">Buscar</Button>
+          <Button type="button" variant="ghost" onClick={clearFilters}>
+            Limpar filtros
+          </Button>
+        </div>
       </form>
 
       {update.error ? (
@@ -259,13 +260,10 @@ function EmployeeList({
   }
 
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col divide-y rounded-xl border">
       {employees.map((employee) => (
-        <li
-          key={employee.id}
-          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
-        >
-          <div className="flex flex-col gap-1 text-sm">
+        <li key={employee.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+          <div className="flex min-w-0 flex-col gap-1 text-sm">
             <p className="flex flex-wrap items-center gap-2 font-medium">
               {employee.name}
               {employee.enabled ? null : (
@@ -274,12 +272,14 @@ function EmployeeList({
                 </span>
               )}
             </p>
-            {employee.email ? <p className="text-muted-foreground">{employee.email}</p> : null}
-            <p className="text-muted-foreground">{`Cargo: ${employee.roleName}`}</p>
-            <p className="text-muted-foreground">
-              {employee.sectorName ? `Setor: ${employee.sectorName}` : 'Sem setor'}
-            </p>
-            <p className="text-muted-foreground">{`Desde ${formatDate(employee.createdAt)}`}</p>
+            <MetaLine
+              items={[
+                `Cargo: ${employee.roleName}`,
+                employee.sectorName ? `Setor: ${employee.sectorName}` : 'Sem setor',
+                employee.email,
+                `Desde ${formatDate(employee.createdAt)}`,
+              ]}
+            />
           </div>
 
           {canManage ? (

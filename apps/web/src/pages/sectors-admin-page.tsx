@@ -1,11 +1,11 @@
-import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 
+import { BackLink } from '@/components/back-link';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -36,9 +36,7 @@ export function SectorsAdminPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <Link to="/administracao" className={buttonVariants({ variant: 'link' })}>
-          ← Administração
-        </Link>
+        <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
           title="Setores"
           actions={<Button onClick={() => setForm({ sector: null })}>Novo setor</Button>}
@@ -80,7 +78,7 @@ export function SectorsAdminPage() {
       )}
 
       {sectors.isSuccess && sectors.data.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col divide-y rounded-xl border">
           {sectors.data.map((sector) => (
             <SectorItem
               key={sector.id}
@@ -107,7 +105,7 @@ function SectorItem({
   onToggle: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+    <li className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{sector.name}</span>

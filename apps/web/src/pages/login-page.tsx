@@ -3,7 +3,9 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { SimulatedStaffLoginForm } from '@/features/auth/components/simulated-staff-login-form';
 import { useSession } from '@/features/auth/queries';
@@ -19,7 +21,7 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-      <PageHeading title="Entrar" />
+      <PageHeading title="Entrar" description="Acesse para registrar e acompanhar reclamações." />
       <Card>
         <CardContent className="flex flex-col gap-4">
           {search.registered && (
@@ -37,29 +39,59 @@ export function LoginPage() {
 
           <LoginForm onSuccess={() => void navigate({ to: '/' })} />
 
-          {staffSignIn === 'SIMULATED' && (
-            <SimulatedStaffLoginForm onSuccess={() => void navigate({ to: '/' })} />
-          )}
+          <Separator />
 
-          {staffSignIn === 'GOVBR' && company && (
-            <a href={govbrLoginUrl(company)} className="underline underline-offset-4">
-              Entrar com Gov.br (funcionários)
-            </a>
-          )}
-
-          <nav aria-label="Outras formas de acesso" className="flex flex-col gap-2 text-sm">
-            <Link to="/cadastro" className="underline underline-offset-4">
-              Criar conta
-            </Link>
-            <Link to="/anonimo" className="underline underline-offset-4">
-              Continuar sem login
-            </Link>
-            <Link to="/chave" className="underline underline-offset-4">
-              Já tenho uma chave
-            </Link>
+          <nav
+            aria-label="Outras formas de acesso"
+            className="flex flex-col gap-2 text-sm text-muted-foreground"
+          >
+            <p>
+              Não tem conta?{' '}
+              <Link
+                to="/cadastro"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Criar conta
+              </Link>
+            </p>
+            <p>
+              Prefere não se identificar?{' '}
+              <Link
+                to="/anonimo"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Continuar sem login
+              </Link>
+            </p>
+            <p>
+              Registrou sem login?{' '}
+              <Link
+                to="/chave"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Já tenho uma chave
+              </Link>
+            </p>
           </nav>
         </CardContent>
       </Card>
+
+      {staffSignIn === 'SIMULATED' && (
+        <Card size="sm" className="bg-muted/40">
+          <CardContent>
+            <SimulatedStaffLoginForm onSuccess={() => void navigate({ to: '/' })} />
+          </CardContent>
+        </Card>
+      )}
+
+      {staffSignIn === 'GOVBR' && company && (
+        <a
+          href={govbrLoginUrl(company)}
+          className={buttonVariants({ variant: 'outline', className: 'w-full' })}
+        >
+          Entrar com Gov.br (funcionários)
+        </a>
+      )}
     </div>
   );
 }

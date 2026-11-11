@@ -246,7 +246,7 @@ describe('SectorsAdminPage', () => {
   it('links back to the administration menu', async () => {
     renderApp(conta);
 
-    const link = await screen.findByRole('link', { name: '← Administração' });
+    const link = await screen.findByRole('link', { name: 'Voltar para Administração' });
     expect(link.getAttribute('href')).toBe('/administracao');
   });
 });

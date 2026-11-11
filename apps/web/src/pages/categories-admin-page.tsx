@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router';
 import { useId, useState, type FormEvent } from 'react';
 
+import { BackLink } from '@/components/back-link';
+import { MetaLine } from '@/components/meta-line';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
@@ -50,12 +51,7 @@ export function CategoriesAdminPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link
-          to="/administracao"
-          className="w-fit text-sm text-muted-foreground hover:text-foreground"
-        >
-          ← Administração
-        </Link>
+        <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
           title="Categorias"
           actions={<Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>}
@@ -91,7 +87,7 @@ export function CategoriesAdminPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col divide-y rounded-xl border">
           {list.map((category) => (
             <CategoryItem
               key={category.id}
@@ -134,7 +130,7 @@ function CategoryItem({
   onToggle: () => void;
 }) {
   return (
-    <li className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:justify-between">
+    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-medium">{category.name}</p>
@@ -147,12 +143,14 @@ function CategoryItem({
         {category.description ? (
           <p className="text-sm text-muted-foreground">{category.description}</p>
         ) : null}
-        {sectorName ? <p className="text-sm">{`Setor padrão: ${sectorName}`}</p> : null}
-        {category.defaultPriority ? (
-          <p className="text-sm">
-            {`Prioridade padrão: ${ticketPriorityLabels[category.defaultPriority]}`}
-          </p>
-        ) : null}
+        <MetaLine
+          items={[
+            sectorName ? `Setor padrão: ${sectorName}` : null,
+            category.defaultPriority
+              ? `Prioridade padrão: ${ticketPriorityLabels[category.defaultPriority]}`
+              : null,
+          ]}
+        />
       </div>
       <div className="flex shrink-0 gap-2">
         <Button variant="outline" size="sm" onClick={onEdit}>

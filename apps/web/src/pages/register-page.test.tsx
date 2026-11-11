@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -74,9 +74,8 @@ describe('RegisterPage', () => {
     renderAt('/cadastro');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Criar conta' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Já tenho conta' }).getAttribute('href')).toBe(
-      '/entrar',
-    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
   });
 
   it('creates the account, then goes to sign-in with the registered notice', async () => {

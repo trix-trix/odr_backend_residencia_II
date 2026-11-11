@@ -147,7 +147,7 @@ function StaffQueue({
           </NativeSelect>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
           <Label htmlFor="staff-search">Buscar</Label>
           <Input
             id="staff-search"
@@ -158,10 +158,12 @@ function StaffQueue({
           />
         </div>
 
-        <Button type="submit">Buscar</Button>
-        <Button type="button" variant="outline" onClick={clearFilters}>
-          Limpar filtros
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit">Buscar</Button>
+          <Button type="button" variant="ghost" onClick={clearFilters}>
+            Limpar filtros
+          </Button>
+        </div>
       </form>
 
       <StaffTicketList

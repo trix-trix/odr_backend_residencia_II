@@ -1,8 +1,10 @@
 import { Link } from '@tanstack/react-router';
+import { FilePlus2Icon, HandshakeIcon, HeadsetIcon, InboxIcon, SettingsIcon } from 'lucide-react';
 
 import type { AccountResponse } from '@residencia/contracts';
 
 import { SkeletonGroup } from '@/components/loading';
+import { NavCard } from '@/components/nav-card';
 import { PageHeading } from '@/components/page-heading';
 import { QueryError } from '@/components/query-error';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -102,83 +104,67 @@ function VisitorHome() {
 function SignedInHome({ account }: { account: AccountResponse }) {
   const firstName = account.name?.split(' ')[0];
   const title = account.anonymous ? 'Acesso anônimo' : firstName ? `Olá, ${firstName}` : 'Olá';
+  const description =
+    account.kind === 'CONSUMER'
+      ? 'Acompanhe seus casos ou registre um novo.'
+      : account.role
+        ? `${account.role.name} · O que deseja fazer agora?`
+        : 'O que deseja fazer agora?';
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeading title={title} />
+      <PageHeading title={title} description={description} />
 
-      {account.kind === 'CONSUMER' && (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Suas reclamações</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Acompanhe seus casos ou registre um novo.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/reclamacoes" className={buttonVariants({ variant: 'outline' })}>
-                Ver minhas reclamações
-              </Link>
-              <Link to="/reclamacoes/nova" className={buttonVariants()}>
-                Registrar nova reclamação
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {account.kind === 'CONSUMER' && (
+          <>
+            <NavCard
+              to="/reclamacoes/nova"
+              icon={FilePlus2Icon}
+              title="Nova reclamação"
+              description="Conte o que aconteceu e acompanhe a resposta da empresa."
+              label="Registrar nova reclamação"
+            />
+            <NavCard
+              to="/reclamacoes"
+              icon={InboxIcon}
+              title="Minhas reclamações"
+              description="Veja o andamento e responda aos seus casos."
+              label="Ver minhas reclamações"
+            />
+          </>
+        )}
 
-      {hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']) && (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Atendimentos</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Acompanhe os casos sob sua responsabilidade.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/atendimentos" className={buttonVariants()}>
-                Abrir atendimentos
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        {hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']) && (
+          <NavCard
+            to="/atendimentos"
+            icon={HeadsetIcon}
+            title="Atendimentos"
+            description="Acompanhe os casos sob sua responsabilidade."
+            label="Abrir atendimentos"
+          />
+        )}
 
-      {hasPermission(account, 'MEDIATION_CONDUCT') && (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Mediações</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">Veja as mediações aguardando resposta.</p>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/mediacoes" className={buttonVariants()}>
-                Abrir mediações
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        {hasPermission(account, 'MEDIATION_CONDUCT') && (
+          <NavCard
+            to="/mediacoes"
+            icon={HandshakeIcon}
+            title="Mediações"
+            description="Veja as mediações aguardando resposta."
+            label="Abrir mediações"
+          />
+        )}
 
-      {hasAnyPermission(account, adminPermissions) && (
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Administração</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Gerencie categorias, setores, equipe e cargos.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/administracao" className={buttonVariants()}>
-                Abrir administração
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        {hasAnyPermission(account, adminPermissions) && (
+          <NavCard
+            to="/administracao"
+            icon={SettingsIcon}
+            title="Administração"
+            description="Gerencie categorias, setores, equipe e cargos."
+            label="Abrir administração"
+          />
+        )}
+      </div>
     </div>
   );
 }

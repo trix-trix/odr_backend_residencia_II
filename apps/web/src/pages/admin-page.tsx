@@ -1,9 +1,6 @@
-import { Link } from '@tanstack/react-router';
-
+import { NavCard } from '@/components/nav-card';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
-import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminSections } from '@/features/admin/sections';
 import { useSession } from '@/features/auth/queries';
@@ -21,27 +18,20 @@ export function AdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeading title="Administração" />
+      <PageHeading
+        title="Administração"
+        description="Configure como a empresa recebe e distribui os chamados."
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {visibleSections.map((section) => (
-          <Card key={section.to}>
-            <CardHeader>
-              <h2 className="font-heading text-base font-medium">{section.title}</h2>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">{section.description}</p>
-              <div>
-                <Link
-                  to={section.to}
-                  aria-label={`Abrir ${section.title}`}
-                  className={buttonVariants({ variant: 'outline' })}
-                >
-                  Abrir
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+          <NavCard
+            key={section.to}
+            to={section.to}
+            icon={section.icon}
+            title={section.title}
+            description={section.description}
+          />
         ))}
       </div>
     </div>

@@ -1,13 +1,14 @@
-import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import type { RoleDetail } from '@residencia/contracts';
 
+import { BackLink } from '@/components/back-link';
+import { MetaLine } from '@/components/meta-line';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
@@ -27,11 +28,10 @@ export function RolesAdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <Link to="/administracao" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-        ← Administração
-      </Link>
-
-      <PageHeading title="Cargos e permissões" />
+      <div className="flex flex-col gap-2">
+        <BackLink to="/administracao">Administração</BackLink>
+        <PageHeading title="Cargos e permissões" />
+      </div>
 
       <p role="note" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
         Alterar um cargo muda o acesso de todos que o têm. O sistema não deixa a instalação sem
@@ -57,11 +57,11 @@ export function RolesAdminPage() {
       ) : null}
 
       {roles.data && roles.data.length > 0 ? (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col divide-y rounded-xl border">
           {roles.data.map((role) => (
             <li
               key={role.id}
-              className="flex flex-col gap-3 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between"
+              className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="flex min-w-0 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -71,12 +71,14 @@ export function RolesAdminPage() {
                 {role.description ? (
                   <p className="text-muted-foreground">{role.description}</p>
                 ) : null}
-                <p className="text-muted-foreground">{`Alcance: ${accessScopeLabels[role.scope]}`}</p>
-                <p className="text-muted-foreground">
-                  {role.permissions.length === 1
-                    ? '1 permissão'
-                    : `${role.permissions.length} permissões`}
-                </p>
+                <MetaLine
+                  items={[
+                    `Alcance: ${accessScopeLabels[role.scope]}`,
+                    role.permissions.length === 1
+                      ? '1 permissão'
+                      : `${role.permissions.length} permissões`,
+                  ]}
+                />
               </div>
 
               {canEdit ? (

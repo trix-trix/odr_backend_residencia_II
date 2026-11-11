@@ -54,7 +54,7 @@ export function SimulatedStaffLoginForm({
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-lg border border-dashed p-4"
+      className="flex flex-col gap-3"
       noValidate
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void submit(event)}
