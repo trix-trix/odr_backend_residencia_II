@@ -1,6 +1,7 @@
 import type { AttachmentResponse, MessageResponse } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -63,28 +64,17 @@ export function MessageList({
 }: MessageListProps) {
   if (loading) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-3">
+      <SkeletonGroup className="flex flex-col gap-3">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
-      </div>
+      </SkeletonGroup>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-col items-start gap-3">
-            <span>{error}</span>
-            {onRetry ? (
-              <Button variant="outline" size="sm" onClick={onRetry}>
-                Tentar de novo
-              </Button>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {error ? <QueryError message={error} onRetry={onRetry} /> : null}
 
       {hasMore ? (
         <Button variant="outline" size="sm" disabled={loadingMore} onClick={onLoadMore}>

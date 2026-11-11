@@ -10,7 +10,12 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     <div className="mx-auto flex max-w-md flex-col gap-4 p-4">
       <Alert variant="destructive">
         <AlertTitle>Não foi possível mostrar esta página</AlertTitle>
-        <AlertDescription>{messageForError(error)}</AlertDescription>
+        <AlertDescription>
+          {messageForError(
+            error,
+            'Algo deu errado ao abrir esta página. Tente de novo ou volte ao início.',
+          )}
+        </AlertDescription>
       </Alert>
       <div className="flex flex-wrap gap-2">
         <Button onClick={reset}>Tentar de novo</Button>

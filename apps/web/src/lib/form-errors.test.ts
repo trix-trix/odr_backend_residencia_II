@@ -4,6 +4,8 @@ import { ApiRequestError } from '@/lib/api/client';
 
 import { toFormFailure } from './form-errors';
 
+const FALLBACK = 'Não foi possível salvar. Tente de novo.';
+
 describe('toFormFailure', () => {
   it('uses the catalog message and keeps the server field errors', () => {
     const error = new ApiRequestError(
@@ -11,7 +13,7 @@ describe('toFormFailure', () => {
       { message: 'm', fieldErrors: { email: 'x' }, code: 'EMPTY_REPORT' },
       'm',
     );
-    expect(toFormFailure(error)).toEqual({
+    expect(toFormFailure(error, FALLBACK)).toEqual({
       message: 'Descreva o que aconteceu para continuar.',
       fieldErrors: { email: 'x' },
     });
@@ -19,12 +21,12 @@ describe('toFormFailure', () => {
 
   it('falls back to the status message when the API sent no code', () => {
     const error = new ApiRequestError(429, null, 'Request failed with status 429');
-    expect(toFormFailure(error).message).toContain('muitas solicitações');
+    expect(toFormFailure(error, FALLBACK).message).toContain('muitas solicitações');
   });
 
   it('handles an error that is not an API error', () => {
-    expect(toFormFailure(new Error('rede'))).toEqual({
-      message: 'Algo deu errado. Tente novamente.',
+    expect(toFormFailure(new Error('rede'), FALLBACK)).toEqual({
+      message: FALLBACK,
       fieldErrors: {},
     });
   });

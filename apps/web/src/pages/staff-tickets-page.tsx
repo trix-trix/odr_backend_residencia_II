@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +27,7 @@ export function StaffTicketsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">Atendimentos</h1>
+      <PageHeading title="Atendimentos" />
 
       {/* The route guard loads the session first; the list waits here for an account so no query goes out without one. */}
       {account ? (
@@ -166,7 +167,14 @@ function StaffQueue({
       <StaffTicketList
         tickets={tickets.data?.data ?? []}
         loading={tickets.isPending}
-        error={tickets.error ? messageForError(tickets.error) : null}
+        error={
+          tickets.error
+            ? messageForError(
+                tickets.error,
+                'Não foi possível carregar os chamados. Use o botão Tentar de novo.',
+              )
+            : null
+        }
         onRetry={() => void tickets.refetch()}
         onOpen={onOpen}
         emptyMessage={

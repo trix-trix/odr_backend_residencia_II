@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import type { NotificationResponse } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -38,7 +40,7 @@ export function NotificationsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">Notificações</h1>
+      <PageHeading title="Notificações" />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
@@ -62,23 +64,19 @@ export function NotificationsPage() {
       </div>
 
       {notifications.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
+        <SkeletonGroup className="flex flex-col gap-3">
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : notifications.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{messageForError(notifications.error)}</AlertDescription>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2 justify-self-start"
-            onClick={() => void notifications.refetch()}
-          >
-            Tentar de novo
-          </Button>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            notifications.error,
+            'Não foi possível carregar suas notificações. Tente novamente em instantes.',
+          )}
+          onRetry={() => void notifications.refetch()}
+        />
       ) : items.length === 0 ? (
         <Empty>
           <EmptyDescription>

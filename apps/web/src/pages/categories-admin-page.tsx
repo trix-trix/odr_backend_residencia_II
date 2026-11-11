@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import { useId, useState, type FormEvent } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,34 +56,34 @@ export function CategoriesAdminPage() {
         >
           ← Administração
         </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-heading text-2xl font-medium">Categorias</h1>
-          <Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>
-        </div>
+        <PageHeading
+          title="Categorias"
+          actions={<Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>}
+        />
       </div>
 
       {toggle.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(toggle.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(toggle.error, 'Não foi possível alterar a categoria. Tente de novo.')}
+          </AlertDescription>
         </Alert>
       ) : null}
 
       {categories.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
-          <span className="sr-only">Carregando categorias…</span>
+        <SkeletonGroup label="Carregando categorias…" className="flex flex-col gap-3">
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />
-        </div>
+        </SkeletonGroup>
       ) : categories.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{messageForError(categories.error)}</span>
-            <Button variant="outline" size="sm" onClick={() => void categories.refetch()}>
-              Tentar de novo
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            categories.error,
+            'Não foi possível carregar as categorias. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => void categories.refetch()}
+        />
       ) : list.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -225,7 +228,13 @@ function CategoryFormDialog({
     setFailure(null);
     const options = {
       onSuccess: () => onClose(),
-      onError: (error: unknown) => setFailure(toFormFailure(error)),
+      onError: (error: unknown) =>
+        setFailure(
+          toFormFailure(
+            error,
+            'Não foi possível salvar a categoria. Confira os dados e tente de novo.',
+          ),
+        ),
     };
     if (category) {
       update.mutate({ id: category.id, body: result.data }, options);

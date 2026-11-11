@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
 import { Button } from '@/components/ui/button';
 import { TicketList } from '@/features/tickets/components/ticket-list';
 import { useMyTickets } from '@/features/tickets/queries';
@@ -14,12 +15,19 @@ export function MyTicketsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">Minhas reclamações</h1>
+      <PageHeading title="Minhas reclamações" />
 
       <TicketList
         tickets={tickets.data?.data ?? []}
         loading={tickets.isPending}
-        error={tickets.error ? messageForError(tickets.error) : null}
+        error={
+          tickets.error
+            ? messageForError(
+                tickets.error,
+                'Não foi possível carregar suas reclamações. Tente novamente em instantes.',
+              )
+            : null
+        }
         onRetry={() => void tickets.refetch()}
         onOpen={(ticket) =>
           void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId: ticket.id } })

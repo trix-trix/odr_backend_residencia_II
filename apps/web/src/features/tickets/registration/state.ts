@@ -81,9 +81,12 @@ const blankToUndefined = (text: string) => (text.trim() === '' ? undefined : tex
 
 /** The request the API takes: text is trimmed and an empty field is left out. */
 export function toCreateRequest(values: RegistrationValues): CreateTicketRequest {
+  // The category step refuses an empty choice, so this only guards a caller that skipped it:
+  // better a plain error than a ZodError reaching the screen.
+  if (values.categoryId === '') throw new Error('Escolha uma categoria antes de enviar.');
   return CreateTicketRequest.parse({
     type: values.type,
-    categoryId: values.categoryId === '' ? undefined : values.categoryId,
+    categoryId: values.categoryId,
     problem: values.problem,
     details: blankToUndefined(values.details),
     incidentDate: blankToUndefined(values.incidentDate),

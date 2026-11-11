@@ -48,6 +48,18 @@ async function errorOf(promise: Promise<unknown>): Promise<ApiRequestError> {
 }
 
 describe('apiRequest', () => {
+  it('sends the selected company on authenticated and public credential requests', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/e/acme/reclamacoes' } });
+    fetchMock.mockResolvedValueOnce(json({ id: 'ticket-1' }));
+    await apiRequest({ path: '/api/tickets/1', schema: Item });
+    expect(callAt(0).headers.get('X-Company')).toBe('acme');
+    fetchMock.mockResolvedValueOnce(csrf('token-1'));
+    fetchMock.mockResolvedValueOnce(json({ id: 'account-1' }));
+    await apiRequest({ path: '/api/auth/login', method: 'POST', body: {}, schema: Item });
+    expect(callAt(1).headers.has('X-Company')).toBe(false);
+    expect(callAt(2).headers.get('X-Company')).toBe('acme');
+  });
+
   it('returns the validated body of a GET and sends the session cookie', async () => {
     fetchMock.mockResolvedValueOnce(json({ id: 'ticket-1' }));
 

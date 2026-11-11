@@ -2,16 +2,28 @@ import { Link } from '@tanstack/react-router';
 
 import type { AccountResponse } from '@residencia/contracts';
 
+import { SkeletonGroup } from '@/components/loading';
+import { PageHeading } from '@/components/page-heading';
+import { QueryError } from '@/components/query-error';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminPermissions } from '@/features/admin/sections';
 import { useSession } from '@/features/auth/queries';
+import { messageForError } from '@/lib/error-messages';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 export function HomePage() {
-  const { data: session } = useSession();
+  const { data: session, error, refetch } = useSession();
 
+  if (!session && error) {
+    return (
+      <QueryError
+        message={messageForError(error, 'Não foi possível carregar a página. Tente de novo.')}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
   if (!session) return <HomeSkeleton />;
   if (session.authenticated && session.account) return <SignedInHome account={session.account} />;
   return <VisitorHome />;
@@ -19,23 +31,21 @@ export function HomePage() {
 
 function HomeSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-4">
+    <SkeletonGroup className="flex flex-col gap-4">
       <Skeleton className="h-8 w-3/4" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-32 w-full" />
-    </div>
+    </SkeletonGroup>
   );
 }
 
 function VisitorHome() {
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-2xl font-medium">Resolva seu conflito com segurança</h1>
-        <p className="text-muted-foreground">
-          Registre uma reclamação com ou sem login e acompanhe o andamento em um só lugar.
-        </p>
-      </div>
+      <PageHeading
+        title="Resolva seu conflito com segurança"
+        description="Registre uma reclamação com ou sem login e acompanhe o andamento em um só lugar."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
@@ -95,7 +105,7 @@ function SignedInHome({ account }: { account: AccountResponse }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">{title}</h1>
+      <PageHeading title={title} />
 
       {account.kind === 'CONSUMER' && (
         <Card>

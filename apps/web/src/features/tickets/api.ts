@@ -22,12 +22,16 @@ const TICKETS_PATH = '/api/tickets';
 const DRAFT_PATH = '/api/drafts/current';
 
 /** Creates the chamado at submission; the draft is kept apart until then. */
-export function createTicket(body: CreateTicketRequest): Promise<SubmitTicketResponse> {
+export function createTicket(
+  body: CreateTicketRequest,
+  idempotencyKey?: string,
+): Promise<SubmitTicketResponse> {
   return apiRequest({
     path: TICKETS_PATH,
     method: 'POST',
     body,
     idempotent: true,
+    idempotencyKey,
     schema: SubmitTicketResponse,
   });
 }

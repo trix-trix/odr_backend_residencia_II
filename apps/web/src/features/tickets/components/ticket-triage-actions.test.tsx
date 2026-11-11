@@ -175,6 +175,6 @@ describe('TicketTriageActions', () => {
     await user.click(screen.getByRole('button', { name: 'Definir prioridade' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Algo deu errado. Tente novamente.');
+    expect(alert.textContent).toBe('Não foi possível alterar a prioridade. Tente de novo.');
   });
 });

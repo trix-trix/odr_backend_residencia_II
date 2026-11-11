@@ -1,6 +1,7 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { TicketListQuery } from '@residencia/contracts';
+import type { CreateTicketRequest, TicketListQuery } from '@residencia/contracts';
 
 import {
   assignTicket,
@@ -51,9 +52,19 @@ export function useTicketEvents(ticketId: string) {
 
 export function useCreateTicket() {
   const queryClient = useQueryClient();
+  const attempt = useRef<{ body: string; key: string } | null>(null);
   return useMutation({
-    mutationFn: createTicket,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ticketKeys.all }),
+    mutationFn: (body: CreateTicketRequest) => {
+      const serialized = JSON.stringify(body);
+      if (attempt.current?.body !== serialized)
+        attempt.current = { body: serialized, key: crypto.randomUUID() };
+      return createTicket(body, attempt.current.key);
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ticketKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      ]),
   });
 }
 

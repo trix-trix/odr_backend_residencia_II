@@ -42,7 +42,10 @@ export function useAttachmentUploads(files: readonly File[]) {
       await uploadTicketAttachment(ticketId, file);
       setItems((current) => patchItem(current, index, { status: 'done', error: null }));
     } catch (error) {
-      const message = messageForError(error);
+      const message = messageForError(
+        error,
+        'Não foi possível enviar este arquivo. Remova-o ou tente enviá-lo de novo.',
+      );
       setItems((current) => patchItem(current, index, { status: 'error', error: message }));
     }
   }, []);

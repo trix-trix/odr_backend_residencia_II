@@ -88,7 +88,9 @@ describe('TicketAttachments', () => {
     renderAttachments();
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Algo deu errado. Tente novamente.');
+    expect(alert.textContent).toContain(
+      'Não foi possível carregar os anexos. Use o botão Tentar de novo.',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 

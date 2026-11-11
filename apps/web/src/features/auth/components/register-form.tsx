@@ -2,11 +2,11 @@ import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { type AccountResponse, PASSWORD_MIN_LENGTH, RegisterRequest } from '@residencia/contracts';
 
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { toFormFailure } from '@/lib/form-errors';
 import { type FieldErrors, validate } from '@/lib/validate';
 
@@ -65,7 +65,7 @@ export function RegisterForm({
       account = await register.mutateAsync(result.data);
     } catch (error) {
       // Deliberately neutral for an existing e-mail: the form never says whether an account exists.
-      const failure = toFormFailure(error);
+      const failure = toFormFailure(error, 'Não foi possível criar sua conta. Tente de novo.');
       setFormError(failure.message);
       setServerErrors(failure.fieldErrors);
       return;
@@ -154,7 +154,7 @@ export function RegisterForm({
       <Button type="submit" disabled={register.isPending} className="w-full">
         {register.isPending ? (
           <>
-            <Spinner />
+            <LoadingSpinner />
             Criando conta…
           </>
         ) : (

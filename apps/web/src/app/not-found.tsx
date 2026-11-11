@@ -1,14 +1,18 @@
 import { Link } from '@tanstack/react-router';
 
+import { PageHeading } from '@/components/page-heading';
 import { buttonVariants } from '@/components/ui/button';
+import { useDocumentTitle } from '@/lib/document-title';
 
 export function NotFound() {
+  useDocumentTitle('Página não encontrada');
+
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">Página não encontrada</h1>
-      <p className="text-sm text-muted-foreground">
-        O endereço que você abriu não existe ou foi movido.
-      </p>
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+      <PageHeading
+        title="Página não encontrada"
+        description="O endereço que você abriu não existe ou foi movido."
+      />
       <div>
         <Link to="/" className={buttonVariants({ variant: 'outline' })}>
           Voltar ao início

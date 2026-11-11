@@ -7,6 +7,7 @@ import {
 } from '@residencia/contracts';
 
 import { apiRequest } from '@/lib/api/client';
+import { selectedCompany } from '@/lib/company';
 
 export function requestTicketUpload(
   ticketId: string,
@@ -81,9 +82,14 @@ export function getAttachment(attachmentId: string): Promise<AttachmentResponse>
   });
 }
 
-/** A link target: the API answers with a 302 to storage, so never fetch this path. */
+/**
+ * A link target: the API answers with a 302 to storage, so never fetch this path. A plain
+ * link cannot send `X-Company`, so the company travels in the query string instead.
+ */
 export function attachmentContentPath(attachmentId: string): string {
-  return `/api/attachments/${encodeURIComponent(attachmentId)}/content`;
+  const path = `/api/attachments/${encodeURIComponent(attachmentId)}/content`;
+  const company = selectedCompany();
+  return company ? `${path}?${new URLSearchParams({ company })}` : path;
 }
 
 export async function uploadTicketAttachment(

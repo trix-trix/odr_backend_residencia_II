@@ -1,11 +1,11 @@
 import { KeyLoginRequest, type AccountResponse } from '@residencia/contracts';
 import { useState, type FormEvent } from 'react';
 
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { useKeyLogin } from '@/features/auth/queries';
 import { toFormFailure } from '@/lib/form-errors';
 import { validate, type FieldErrors } from '@/lib/validate';
@@ -33,7 +33,9 @@ export function KeyLoginForm({ onSuccess }: { onSuccess: (account: AccountRespon
     } catch (error) {
       // The server gives the same answer for a missing, malformed or wrong key,
       // so the field is not marked invalid here.
-      setFormError(toFormFailure(error).message);
+      setFormError(
+        toFormFailure(error, 'Não foi possível entrar com a chave. Tente de novo.').message,
+      );
       return;
     }
     onSuccess(account);
@@ -76,7 +78,7 @@ export function KeyLoginForm({ onSuccess }: { onSuccess: (account: AccountRespon
       <Button type="submit" disabled={keyLogin.isPending}>
         {keyLogin.isPending ? (
           <>
-            <Spinner aria-hidden="true" />
+            <LoadingSpinner aria-hidden="true" />
             Verificando…
           </>
         ) : (

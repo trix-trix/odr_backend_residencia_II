@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router';
 
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,7 +21,7 @@ export function AdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">Administração</h1>
+      <PageHeading title="Administração" />
 
       <div className="grid gap-4 sm:grid-cols-2">
         {visibleSections.map((section) => (
@@ -48,10 +50,10 @@ export function AdminPage() {
 
 function AdminSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-4">
+    <SkeletonGroup className="flex flex-col gap-4">
       <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-32 w-full" />
       <Skeleton className="h-32 w-full" />
-    </div>
+    </SkeletonGroup>
   );
 }

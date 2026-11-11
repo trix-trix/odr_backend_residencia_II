@@ -4,8 +4,9 @@ import { useState } from 'react';
 
 import { AccessKeyNotice } from '@/features/auth/components/access-key-notice';
 import { AnonymousStart } from '@/features/auth/components/anonymous-start';
+import { PageHeading } from '@/components/page-heading';
 import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 
 export function AnonymousPage() {
   const navigate = useNavigate();
@@ -13,11 +14,9 @@ export function AnonymousPage() {
   const [result, setResult] = useState<AnonymousRegistrationResponse | null>(null);
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-4">
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+      <PageHeading title="Continuar sem login" />
       <Card>
-        <CardHeader>
-          <h1 className="text-xl font-semibold">Continuar sem login</h1>
-        </CardHeader>
         <CardContent>
           {result === null ? (
             <div className="flex flex-col gap-4">

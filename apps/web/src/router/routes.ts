@@ -5,6 +5,7 @@ import { NotFound } from '@/app/not-found';
 import { RootLayout } from '@/app/root-layout';
 import { RouteError } from '@/app/route-error';
 import { adminPermissions } from '@/features/admin/sections';
+import { formatTitle } from '@/lib/document-title';
 import { AdminPage } from '@/pages/admin-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
@@ -34,6 +35,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  head: () => ({ meta: [{ title: formatTitle('Início') }] }),
   component: HomePage,
 });
 
@@ -48,6 +50,7 @@ const loginRoute = createRoute({
   path: '/entrar',
   beforeLoad: requireGuest,
   validateSearch: (search: Record<string, unknown>) => loginSearch.parse(search),
+  head: () => ({ meta: [{ title: formatTitle('Entrar') }] }),
   component: LoginPage,
 });
 
@@ -55,6 +58,7 @@ const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/cadastro',
   beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Criar conta') }] }),
   component: RegisterPage,
 });
 
@@ -62,6 +66,7 @@ const anonymousRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/anonimo',
   beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Continuar sem login') }] }),
   component: AnonymousPage,
 });
 
@@ -69,6 +74,7 @@ const keyLoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chave',
   beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Chave de acesso') }] }),
   component: KeyLoginPage,
 });
 
@@ -77,6 +83,7 @@ const myTicketsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reclamacoes',
   beforeLoad: requireAuth,
+  head: () => ({ meta: [{ title: formatTitle('Minhas reclamações') }] }),
   component: MyTicketsPage,
 });
 
@@ -84,6 +91,7 @@ const newTicketRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reclamacoes/nova',
   beforeLoad: requireAuth,
+  head: () => ({ meta: [{ title: formatTitle('Nova reclamação') }] }),
   component: NewTicketPage,
 });
 
@@ -91,6 +99,7 @@ const ticketDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reclamacoes/$ticketId',
   beforeLoad: requireAuth,
+  head: () => ({ meta: [{ title: formatTitle('Reclamação') }] }),
   component: TicketDetailPage,
 });
 
@@ -98,6 +107,7 @@ const notificationsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/notificacoes',
   beforeLoad: requireAuth,
+  head: () => ({ meta: [{ title: formatTitle('Notificações') }] }),
   component: NotificationsPage,
 });
 
@@ -106,6 +116,7 @@ const staffTicketsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/atendimentos',
   beforeLoad: requireAnyPermission(['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']),
+  head: () => ({ meta: [{ title: formatTitle('Atendimentos') }] }),
   component: StaffTicketsPage,
 });
 
@@ -113,6 +124,7 @@ const mediationsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/mediacoes',
   beforeLoad: requirePermission('MEDIATION_CONDUCT'),
+  head: () => ({ meta: [{ title: formatTitle('Mediações') }] }),
   component: MediationsPage,
 });
 
@@ -121,13 +133,15 @@ const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao',
   beforeLoad: requireAnyPermission(adminPermissions),
+  head: () => ({ meta: [{ title: formatTitle('Administração') }] }),
   component: AdminPage,
 });
 
 const categoriesAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/categorias',
-  beforeLoad: requirePermission('CATEGORY_MANAGE'),
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Categorias') }] }),
   component: CategoriesAdminPage,
 });
 
@@ -135,20 +149,23 @@ const sectorsAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/setores',
   beforeLoad: requirePermission('SECTOR_MANAGE'),
+  head: () => ({ meta: [{ title: formatTitle('Setores') }] }),
   component: SectorsAdminPage,
 });
 
 const employeesAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/funcionarios',
-  beforeLoad: requirePermission('STAFF_VIEW'),
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Funcionários') }] }),
   component: EmployeesAdminPage,
 });
 
 const rolesAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/cargos',
-  beforeLoad: requirePermission('STAFF_PERMISSIONS'),
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Cargos e permissões') }] }),
   component: RolesAdminPage,
 });
 

@@ -21,7 +21,11 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 const categoria = {
   id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
@@ -79,7 +83,11 @@ afterEach(() => {
 
 describe('NewTicketPage', () => {
   it('opens the registration wizard at its first step', async () => {
-    renderAt('/reclamacoes/nova', { authenticated: true, account: conta });
+    renderAt('/reclamacoes/nova', {
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+    });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Nova reclamação' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Informar problema' })).toBeTruthy();
@@ -92,7 +100,11 @@ describe('NewTicketPage', () => {
   });
 
   it('explains that cancelling keeps the draft for an identified consumer', async () => {
-    renderAt('/reclamacoes/nova', { authenticated: true, account: conta });
+    renderAt('/reclamacoes/nova', {
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+    });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Cancelar' }));
@@ -106,6 +118,7 @@ describe('NewTicketPage', () => {
   it('warns an anonymous consumer that cancelling discards the text', async () => {
     renderAt('/reclamacoes/nova', {
       authenticated: true,
+      company: { slug: 'acme', name: 'Acme' },
       account: { ...conta, name: null, email: null, anonymous: true },
     });
     const user = userEvent.setup();
@@ -121,7 +134,11 @@ describe('NewTicketPage', () => {
   });
 
   it('returns to the complaint list when the cancellation is confirmed', async () => {
-    const router = renderAt('/reclamacoes/nova', { authenticated: true, account: conta });
+    const router = renderAt('/reclamacoes/nova', {
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+    });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Cancelar' }));

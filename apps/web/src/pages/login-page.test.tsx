@@ -21,7 +21,11 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-let session: AuthSessionResponse = { authenticated: false, account: null };
+let session: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -61,7 +65,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   resetCsrfToken();
-  session = { authenticated: false, account: null };
+  session = { authenticated: false, account: null, company: { slug: 'acme', name: 'Acme' } };
 });
 
 describe('LoginPage', () => {
@@ -113,7 +117,7 @@ describe('LoginPage', () => {
   it('signs in, then leaves for the home page', async () => {
     const fetchMock = stubServer({
       'POST /api/auth/login': () => {
-        session = { authenticated: true, account: conta };
+        session = { authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } };
         return json(conta);
       },
     });

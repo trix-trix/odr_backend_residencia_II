@@ -1,12 +1,16 @@
 import type { Permission } from '@residencia/contracts';
 
-/** The administration screens, each reachable by whoever holds its permission. */
+/**
+ * The administration screens, each reachable by whoever holds its permission. Everything under
+ * `/api/admin/` answers only to INSTALLATION_CONFIGURE, so the screens that call it need that and
+ * not the finer permission of their subject; Setores uses `/api/company/sectors`.
+ */
 export const adminSections = [
   {
     to: '/administracao/categorias',
     title: 'Categorias',
     description: 'Defina as categorias de reclamação, o setor e a prioridade padrão de cada uma.',
-    permission: 'CATEGORY_MANAGE',
+    permission: 'INSTALLATION_CONFIGURE',
   },
   {
     to: '/administracao/setores',
@@ -18,13 +22,13 @@ export const adminSections = [
     to: '/administracao/funcionarios',
     title: 'Funcionários',
     description: 'Cadastre a equipe, atribua cargo e setor e ative ou desative o acesso.',
-    permission: 'STAFF_VIEW',
+    permission: 'INSTALLATION_CONFIGURE',
   },
   {
     to: '/administracao/cargos',
     title: 'Cargos e permissões',
     description: 'Edite o nome, o alcance e as permissões de cada cargo.',
-    permission: 'STAFF_PERMISSIONS',
+    permission: 'INSTALLATION_CONFIGURE',
   },
 ] as const satisfies readonly {
   to: string;

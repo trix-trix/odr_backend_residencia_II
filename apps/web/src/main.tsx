@@ -1,28 +1,40 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
+import type { AuthSessionResponse } from '@residencia/contracts';
 
 import { setSessionExpiredHandler } from '@/lib/api/client';
 import { createQueryClient } from '@/lib/query-client';
 import { authKeys } from '@/features/auth/queries';
 import { createAppRouter } from '@/router';
 
+import { CompanyEntry } from '@/app/company-entry';
+import { CompanyGate } from '@/app/company-gate';
+import { companyBasepath, selectedCompany } from '@/lib/company';
+
 import './index.css';
 
 const queryClient = createQueryClient();
-const router = createAppRouter(queryClient);
+const company = selectedCompany();
+const router = createAppRouter(
+  queryClient,
+  undefined,
+  company ? companyBasepath(company) : undefined,
+);
 
 // A 401 on a protected call means the session ended: forget the account and sign in again.
 setSessionExpiredHandler(() => {
-  queryClient.setQueryData(authKeys.session, { authenticated: false, account: null });
+  queryClient.setQueryData(authKeys.session, (previous: AuthSessionResponse | undefined) =>
+    previous ? { ...previous, authenticated: false, account: null } : undefined,
+  );
   void router.navigate({ to: '/entrar', search: { expired: true } });
 });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {company ? <CompanyGate router={router} slug={company} /> : <CompanyEntry />}
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -21,7 +21,11 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const signedOut: AuthSessionResponse = { authenticated: false, account: null };
+const signedOut: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

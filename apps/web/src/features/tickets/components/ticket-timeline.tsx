@@ -1,5 +1,6 @@
 import type { TicketEventResponse } from '@residencia/contracts';
 
+import { SkeletonGroup } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,11 +35,11 @@ export function TicketTimeline({ events, loading = false, error = null }: Ticket
       <h2 className="text-lg font-semibold">Andamento</h2>
 
       {loading ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
+        <SkeletonGroup className="flex flex-col gap-3">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : (
         <>
           {error ? (

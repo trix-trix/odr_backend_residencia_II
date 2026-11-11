@@ -155,6 +155,17 @@ describe('attachmentContentPath', () => {
   it('returns the redirecting content path for a link', () => {
     expect(attachmentContentPath('abc')).toBe('/api/attachments/abc/content');
   });
+
+  it('names the company, because a plain link cannot send the header', () => {
+    vi.stubGlobal('window', { location: { pathname: '/e/minha-empresa/reclamacoes' } });
+    try {
+      expect(attachmentContentPath('abc')).toBe(
+        '/api/attachments/abc/content?company=minha-empresa',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('uploadTicketAttachment', () => {

@@ -3,13 +3,21 @@ import { createRouter, type RouterHistory } from '@tanstack/react-router';
 
 import { routeTree } from './routes';
 
-/** `history` is for tests, which render the app on an in-memory history. */
-export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
+/**
+ * `basepath` is `/e/<slug>` in the browser, where the address bar carries the company.
+ * `history` is for tests, which render the app on an in-memory history without one.
+ */
+export function createAppRouter(
+  queryClient: QueryClient,
+  history?: RouterHistory,
+  basepath?: string,
+) {
   return createRouter({
     routeTree,
     context: { queryClient },
     defaultPreload: 'intent',
     ...(history ? { history } : {}),
+    ...(basepath ? { basepath } : {}),
   });
 }
 

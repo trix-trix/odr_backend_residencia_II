@@ -1,5 +1,7 @@
+import { selectedCompany } from '@/lib/company';
 import {
   ApiError,
+  COMPANY_HEADER_NAME,
   CsrfResponse,
   IDEMPOTENCY_HEADER_NAME,
   type ErrorCode,
@@ -18,6 +20,7 @@ export interface RequestOptions {
   body?: unknown;
   /** Sends an `Idempotency-Key` header, reused if the request is retried. */
   idempotent?: boolean;
+  idempotencyKey?: string;
   signal?: AbortSignal;
 }
 
@@ -51,14 +54,16 @@ export function apiRequest(options: RequestOptions): Promise<void>;
 export async function apiRequest(
   options: RequestOptions & { schema?: z.ZodType },
 ): Promise<unknown> {
-  const { path, method = 'GET', query, body, idempotent, signal, schema } = options;
+  const { path, method = 'GET', query, body, idempotent, idempotencyKey, signal, schema } = options;
   const url = buildUrl(path, query);
   const payload = body === undefined ? undefined : JSON.stringify(body);
 
   const headers: Record<string, string> = { Accept: 'application/json' };
+  const company = selectedCompany();
+  if (company) headers[COMPANY_HEADER_NAME] = company;
   if (payload !== undefined) headers['Content-Type'] = 'application/json';
   // One key for the whole call, so a retry is the same logical request.
-  if (idempotent) headers[IDEMPOTENCY_HEADER_NAME] = crypto.randomUUID();
+  if (idempotent) headers[IDEMPOTENCY_HEADER_NAME] = idempotencyKey ?? crypto.randomUUID();
 
   const send = async (): Promise<Response> => {
     const requestHeaders = { ...headers };

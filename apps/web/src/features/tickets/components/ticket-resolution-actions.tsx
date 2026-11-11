@@ -85,16 +85,18 @@ function ActionFeedback({
   error,
   succeeded,
   successMessage,
+  failureMessage,
 }: {
   failed: boolean;
   error: unknown;
   succeeded: boolean;
   successMessage: string;
+  failureMessage: string;
 }) {
   if (failed) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>{messageForError(error)}</AlertDescription>
+        <AlertDescription>{messageForError(error, failureMessage)}</AlertDescription>
       </Alert>
     );
   }
@@ -215,6 +217,7 @@ function ChoosePathBlock({ ticketId }: { ticketId: string }) {
         error={mutation.error}
         succeeded={mutation.isSuccess}
         successMessage="Caminho registrado."
+        failureMessage="Não foi possível registrar o caminho de resolução. Tente de novo."
       />
     </section>
   );
@@ -253,6 +256,7 @@ function MediationBlock({ ticketId }: { ticketId: string }) {
         error={mutation.error}
         succeeded={mutation.isSuccess}
         successMessage="Caso encaminhado à mediação."
+        failureMessage="Não foi possível encaminhar o caso à mediação. Tente de novo."
       />
     </section>
   );
@@ -322,6 +326,7 @@ function ResolveBlock({ ticketId }: { ticketId: string }) {
         error={mutation.error}
         succeeded={mutation.isSuccess}
         successMessage="Caso resolvido."
+        failureMessage="Não foi possível registrar a resolução. Tente de novo."
       />
     </section>
   );
@@ -382,6 +387,7 @@ function CloseBlock({ ticketId }: { ticketId: string }) {
         error={mutation.error}
         succeeded={mutation.isSuccess}
         successMessage="Caso encerrado."
+        failureMessage="Não foi possível encerrar o caso. Tente de novo."
       />
     </section>
   );

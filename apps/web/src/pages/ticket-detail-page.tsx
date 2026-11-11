@@ -1,7 +1,9 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { buttonVariants, Button } from '@/components/ui/button';
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
+import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
 import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
@@ -60,7 +62,14 @@ export function TicketDetailPage() {
           <TicketTimeline
             events={events.data ?? []}
             loading={events.isPending}
-            error={events.error ? messageForError(events.error) : null}
+            error={
+              events.error
+                ? messageForError(
+                    events.error,
+                    'Não foi possível carregar o andamento. Atualize a página e tente de novo.',
+                  )
+                : null
+            }
           />
         </>
       ) : null}
@@ -70,11 +79,11 @@ export function TicketDetailPage() {
 
 function TicketSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-4">
+    <SkeletonGroup className="flex flex-col gap-4">
       <Skeleton className="h-8 w-3/4" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-32 w-full" />
-    </div>
+    </SkeletonGroup>
   );
 }
 
@@ -82,15 +91,16 @@ function TicketError({ error, onRetry }: { error: Error; onRetry: () => void }) 
   // The API answers 404 both for a missing chamado and for one that belongs to someone
   // else, so the page must not tell the two apart.
   if (error instanceof ApiRequestError && error.status === 404) {
-    return <h1 className="text-xl font-semibold">Reclamação não encontrada.</h1>;
+    return <PageHeading title="Reclamação não encontrada." />;
   }
 
   return (
-    <Alert variant="destructive" className="flex flex-col gap-3">
-      <AlertDescription>{messageForError(error)}</AlertDescription>
-      <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>
-        Tentar de novo
-      </Button>
-    </Alert>
+    <QueryError
+      message={messageForError(
+        error,
+        'Não foi possível carregar a reclamação. Use o botão Tentar de novo.',
+      )}
+      onRetry={onRetry}
+    />
   );
 }

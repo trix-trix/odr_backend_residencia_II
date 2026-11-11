@@ -7,6 +7,8 @@ import type {
 } from '@residencia/contracts';
 import { RefuseMediationRequest } from '@residencia/contracts';
 
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -41,9 +43,9 @@ export function MediationPanel({ ticketId, account }: MediationPanelProps) {
     return (
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Mediação</h2>
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <SkeletonGroup className="flex flex-col gap-2">
           <Skeleton className="h-16 w-full" />
-        </div>
+        </SkeletonGroup>
       </section>
     );
   }
@@ -52,20 +54,15 @@ export function MediationPanel({ ticketId, account }: MediationPanelProps) {
     return (
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Mediação</h2>
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-col items-start gap-3">
-            <span>{messageForError(error)}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Tentar de novo
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            error,
+            'Não foi possível carregar a mediação. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       </section>
     );
   }
@@ -308,7 +305,12 @@ function MediationItem({ ticketId, mediation, canConduct }: MediationItemProps) 
 
       {failure !== null ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(failure)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              failure,
+              'Não foi possível registrar sua resposta à mediação. Tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       ) : null}
       {successMessage !== null ? (

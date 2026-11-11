@@ -2,8 +2,8 @@ import { useId } from 'react';
 
 import type { CategoryResponse } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -43,18 +43,13 @@ export function CategoryStep({
       </div>
 
       {loading ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <SkeletonGroup className="flex flex-col gap-2">
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : loadError ? (
-        <Alert variant="destructive" className="flex flex-col items-start gap-3">
-          <AlertDescription>{loadError}</AlertDescription>
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        </Alert>
+        <QueryError message={loadError} onRetry={onRetry} />
       ) : enabled.length === 0 ? (
         <Empty>
           <EmptyDescription>Nenhuma categoria disponível no momento.</EmptyDescription>

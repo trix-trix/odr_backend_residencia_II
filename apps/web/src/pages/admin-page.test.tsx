@@ -9,7 +9,11 @@ import type { AccountResponse, AuthSessionResponse, Permission } from '@residenc
 import { resetCsrfToken } from '@/lib/api/client';
 import { createAppRouter } from '@/router';
 
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 /** A staff account; the menu and the admin home follow its permissions, not its role. */
 function equipe(permissions: Permission[]): AuthSessionResponse {
@@ -29,7 +33,7 @@ function equipe(permissions: Permission[]): AuthSessionResponse {
     },
     permissions,
   };
-  return { authenticated: true, account };
+  return { authenticated: true, account, company: { slug: 'acme', name: 'Acme' } };
 }
 
 function json(corpo: unknown, status = 200): Response {
@@ -70,7 +74,7 @@ afterEach(() => {
 
 describe('AdminPage', () => {
   it('shows a card with a link for each section the account may manage', async () => {
-    renderApp(equipe(['CATEGORY_MANAGE', 'SECTOR_MANAGE', 'STAFF_VIEW', 'STAFF_PERMISSIONS']));
+    renderApp(equipe(['INSTALLATION_CONFIGURE', 'SECTOR_MANAGE']));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
@@ -99,6 +103,24 @@ describe('AdminPage', () => {
     expect(main.queryByRole('link', { name: 'Abrir Categorias' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Funcionários' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Cargos e permissões' })).toBeNull();
+  });
+
+  it('shows only the screens that call /api/admin/ to INSTALLATION_CONFIGURE', async () => {
+    renderApp(equipe(['INSTALLATION_CONFIGURE']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Administração' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getAllByRole('link')).toHaveLength(3);
+    expect(main.queryByRole('link', { name: 'Abrir Setores' })).toBeNull();
+  });
+
+  it('does not offer the admin screens to a manager with only the finer permissions', async () => {
+    renderApp(equipe(['SECTOR_MANAGE', 'CATEGORY_MANAGE', 'STAFF_VIEW', 'STAFF_PERMISSIONS']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Administração' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getAllByRole('link')).toHaveLength(1);
+    expect(main.getByRole('link', { name: 'Abrir Setores' })).toBeTruthy();
   });
 
   it('sends a staff account with no administration permission to the home page', async () => {

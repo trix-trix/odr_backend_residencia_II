@@ -1,7 +1,7 @@
 import type { AttachmentResponse } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { attachmentContentPath } from '@/features/attachments/api';
 import { useTicketAttachments } from '@/features/attachments/queries';
@@ -50,25 +50,20 @@ export function TicketAttachments({ ticketId }: TicketAttachmentsProps) {
       <h2 className="text-lg font-semibold">Anexos</h2>
 
       {isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <SkeletonGroup className="flex flex-col gap-2">
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-12 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : isError ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-col items-start gap-3">
-            <span>{messageForError(error)}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Tentar de novo
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            error,
+            'Não foi possível carregar os anexos. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : data.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum anexo neste caso.</p>
       ) : (

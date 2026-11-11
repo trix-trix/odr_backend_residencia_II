@@ -46,9 +46,21 @@ const semPermissao: AccountResponse = {
   permissions: ['TICKET_VIEW_ASSIGNED'],
 };
 
-const sessaoAutenticada: AuthSessionResponse = { authenticated: true, account: conta };
-const sessaoSemPermissao: AuthSessionResponse = { authenticated: true, account: semPermissao };
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const sessaoAutenticada: AuthSessionResponse = {
+  authenticated: true,
+  account: conta,
+  company: { slug: 'acme', name: 'Acme' },
+};
+const sessaoSemPermissao: AuthSessionResponse = {
+  authenticated: true,
+  account: semPermissao,
+  company: { slug: 'acme', name: 'Acme' },
+};
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 const mediacao: MediationResponse = {
   id: 'a1b2c3d4-0000-4000-8000-000000000001',

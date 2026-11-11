@@ -45,7 +45,9 @@ describe('RouteError', () => {
     renderInRouter(new Error('segredo interno'));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Algo deu errado. Tente novamente.');
+    expect(alert.textContent).toContain(
+      'Algo deu errado ao abrir esta página. Tente de novo ou volte ao início.',
+    );
     expect(document.body.textContent).not.toContain('segredo interno');
   });
 

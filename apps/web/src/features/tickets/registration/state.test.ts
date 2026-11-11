@@ -77,6 +77,12 @@ describe('toCreateRequest', () => {
     });
   });
 
+  it('refuses a form without a category instead of letting a schema error out', () => {
+    expect(() => toCreateRequest({ ...valid, categoryId: '' })).toThrow(
+      'Escolha uma categoria antes de enviar.',
+    );
+  });
+
   it('keeps the optional fields that were filled in', () => {
     const request = toCreateRequest({
       ...valid,

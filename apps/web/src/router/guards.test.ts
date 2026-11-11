@@ -8,7 +8,11 @@ import { authKeys } from '@/features/auth/queries';
 import type { RouterContext } from './context';
 import { requireAnyPermission, requireAuth, requireGuest, requirePermission } from './guards';
 
-const visitor: AuthSessionResponse = { authenticated: false, account: null };
+const visitor: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 const ana: AccountResponse = {
   id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
@@ -21,7 +25,11 @@ const ana: AccountResponse = {
   permissions: ['TICKET_VIEW_ALL'],
 };
 
-const signedIn: AuthSessionResponse = { authenticated: true, account: ana };
+const signedIn: AuthSessionResponse = {
+  authenticated: true,
+  account: ana,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 /**
  * `ensureQueryData` returns the cached session without calling the network
@@ -67,6 +75,7 @@ describe('requirePermission', () => {
   it('redirects an account without the permission to the home page', async () => {
     const withoutPermission: AuthSessionResponse = {
       authenticated: true,
+      company: { slug: 'acme', name: 'Acme' },
       account: { ...ana, permissions: [] },
     };
     await expect(guard({ context: contextWith(withoutPermission) })).rejects.toMatchObject({
@@ -83,6 +92,7 @@ describe('requirePermission', () => {
   it('authorises by permission whatever the role code is', async () => {
     const customRole: AuthSessionResponse = {
       authenticated: true,
+      company: { slug: 'acme', name: 'Acme' },
       account: {
         ...ana,
         role: {

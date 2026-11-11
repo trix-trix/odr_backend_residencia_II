@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts';
@@ -20,12 +21,17 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 /** A staff account; the home page follows its permissions, not its role. */
 function equipe(permissions: AccountResponse['permissions']): AuthSessionResponse {
   return {
     authenticated: true,
+    company: { slug: 'acme', name: 'Acme' },
     account: {
       id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
       name: 'Marina Lopes',
@@ -90,6 +96,25 @@ describe('HomePage', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
+  it('says so, and retries, when the session cannot be loaded', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: ['/'] }));
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    const main = within(await screen.findByRole('main'));
+    expect(await main.findByRole('alert')).toBeTruthy();
+    expect(main.queryByRole('status')).toBeNull();
+    const before = fetchMock.mock.calls.length;
+    await userEvent.click(main.getByRole('button', { name: 'Tentar de novo' }));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it('invites a visitor to register a complaint, track it, or sign in', async () => {
     renderHome(visitante);
 
@@ -108,14 +133,14 @@ describe('HomePage', () => {
   });
 
   it('greets a signed-in consumer by first name', async () => {
-    renderHome({ authenticated: true, account: conta });
+    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
     expect(screen.queryByText('Esta área estará disponível em breve.')).toBeNull();
   });
 
   it('offers the complaint list and the new complaint form to a signed-in consumer', async () => {
-    renderHome({ authenticated: true, account: conta });
+    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     const main = within(screen.getByRole('main'));
@@ -130,6 +155,7 @@ describe('HomePage', () => {
   it('labels an anonymous account as anonymous access', async () => {
     renderHome({
       authenticated: true,
+      company: { slug: 'acme', name: 'Acme' },
       account: { ...conta, name: null, email: null, anonymous: true },
     });
 
@@ -176,7 +202,7 @@ describe('HomePage', () => {
   });
 
   it('offers the administration card to an employee with an administration permission', async () => {
-    renderHome(equipe(['STAFF_VIEW']));
+    renderHome(equipe(['INSTALLATION_CONFIGURE']));
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
     const main = within(screen.getByRole('main'));
@@ -187,7 +213,7 @@ describe('HomePage', () => {
   });
 
   it('does not offer the administration card to a consumer', async () => {
-    renderHome({ authenticated: true, account: conta });
+    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     expect(screen.queryByRole('link', { name: 'Abrir administração' })).toBeNull();

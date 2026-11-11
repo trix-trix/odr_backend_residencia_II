@@ -220,7 +220,7 @@ describe('MediationPanel', () => {
     renderPanel(consumer);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Algo deu errado. Tente novamente.',
+      'Não foi possível carregar a mediação. Use o botão Tentar de novo.',
     );
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 

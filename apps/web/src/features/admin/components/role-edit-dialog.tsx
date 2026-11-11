@@ -104,7 +104,12 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
       }
       onClose();
     } catch (error) {
-      setFormError(messageForError(error));
+      setFormError(
+        messageForError(
+          error,
+          'Não foi possível salvar o cargo. Confira os dados e tente de novo.',
+        ),
+      );
     }
   }
 

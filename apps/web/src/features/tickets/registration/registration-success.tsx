@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { formatFileSize } from '@/lib/format';
 
 import type { UploadItem } from './uploads';
@@ -28,7 +29,7 @@ function UploadRow({ item, onRetry }: { item: UploadItem; onRetry: () => void })
       <div className="flex shrink-0 items-center gap-2 text-sm">
         {status === 'pending' || status === 'uploading' ? (
           <>
-            <Spinner />
+            <LoadingSpinner />
             <span>Enviando…</span>
           </>
         ) : null}
@@ -94,9 +95,12 @@ export function RegistrationSuccess({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-medium outline-none">
-          Reclamação registrada
-        </h2>
+        <PageHeading
+          ref={headingRef}
+          tabIndex={-1}
+          className="outline-none"
+          title="Reclamação registrada"
+        />
 
         <div className="flex flex-col gap-1">
           <span className="text-sm text-muted-foreground">Código de acompanhamento</span>
@@ -128,7 +132,7 @@ export function RegistrationSuccess({
 
       {uploads.length > 0 ? (
         <section className="flex flex-col gap-3">
-          <h3 className="text-base font-medium">Anexos</h3>
+          <h2 className="text-lg font-medium">Anexos</h2>
           {anyFailed ? (
             <Alert variant="destructive">
               <AlertTitle>Anexos pendentes</AlertTitle>

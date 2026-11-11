@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useCategories } from '@/features/catalog/queries';
@@ -27,6 +28,9 @@ import {
 } from './state';
 import { useAttachmentUploads } from './use-attachment-uploads';
 
+const SUBMIT_FAILED =
+  'Não foi possível enviar sua reclamação. Os dados continuam nesta tela; tente novamente em instantes.';
+
 interface Created {
   ticketId: string;
   trackingCode: string;
@@ -43,17 +47,22 @@ function stepClassName(isCurrent: boolean, isDone: boolean): string {
 function Stepper({ current }: { current: RegistrationStep }) {
   const currentIndex = REGISTRATION_STEPS.indexOf(current);
   return (
-    <ol aria-label="Etapas" className="flex flex-wrap gap-2 text-sm">
-      {REGISTRATION_STEPS.map((step, index) => (
-        <li
-          key={step}
-          aria-current={index === currentIndex ? 'step' : undefined}
-          className={stepClassName(index === currentIndex, index < currentIndex)}
-        >
-          {`${index + 1}. ${STEP_TITLES[step]}`}
-        </li>
-      ))}
-    </ol>
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted-foreground">
+        {`Etapa ${currentIndex + 1} de ${REGISTRATION_STEPS.length}`}
+      </p>
+      <ol aria-label="Etapas" className="flex flex-wrap gap-2 text-sm">
+        {REGISTRATION_STEPS.map((step, index) => (
+          <li
+            key={step}
+            aria-current={index === currentIndex ? 'step' : undefined}
+            className={stepClassName(index === currentIndex, index < currentIndex)}
+          >
+            {`${index + 1}. ${STEP_TITLES[step]}`}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -81,11 +90,25 @@ function WizardRun({
   const createTicket = useCreateTicket();
   const uploads = useAttachmentUploads(files);
   const stepRef = useRef<HTMLDivElement>(null);
+  // Bumped when validation fails, so focus moves once the errors are on screen.
+  const [invalidAttempt, setInvalidAttempt] = useState(0);
 
   // Moves focus to the new step so a screen reader announces it.
   useEffect(() => {
     stepRef.current?.focus();
   }, [step]);
+
+  // After a failed "Continuar", focus goes to the first field with a problem. This runs
+  // after the step effect, so it wins when the step changed too.
+  useEffect(() => {
+    if (invalidAttempt === 0) return;
+    const invalid = stepRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // A group of radios marks the fieldset; the person lands on its first option.
+    const target = invalid?.matches('fieldset')
+      ? invalid.querySelector<HTMLElement>('input:not(:disabled)')
+      : invalid;
+    target?.focus();
+  }, [invalidAttempt]);
 
   const stepIndex = REGISTRATION_STEPS.indexOf(step);
   const categoryName = categories.find((category) => category.id === values.categoryId)?.name;
@@ -106,7 +129,8 @@ function WizardRun({
     const stepErrors = validateStep(step, values);
     setErrors(stepErrors);
     const next = REGISTRATION_STEPS[stepIndex + 1];
-    if (Object.keys(stepErrors).length === 0 && next) setStep(next);
+    if (Object.keys(stepErrors).length > 0) setInvalidAttempt((count) => count + 1);
+    else if (next) setStep(next);
   }
 
   async function submit() {
@@ -114,6 +138,7 @@ function WizardRun({
     if (validation.firstInvalidStep !== null) {
       setErrors(validation.errors);
       setStep(validation.firstInvalidStep);
+      setInvalidAttempt((count) => count + 1);
       return;
     }
     setSubmitError(null);
@@ -127,8 +152,8 @@ function WizardRun({
       // The registration stands even if an attachment fails; the success screen shows which.
       void uploads.start(result.ticket.id);
     } catch (error) {
-      const failure = toFormFailure(error);
-      setSubmitError(failure.message);
+      const failure = toFormFailure(error, SUBMIT_FAILED);
+      setSubmitError(messageForError(error, SUBMIT_FAILED));
       setErrors(failure.fieldErrors);
     }
   }
@@ -151,7 +176,7 @@ function WizardRun({
 
   return (
     <section className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold">Nova reclamação</h1>
+      <PageHeading title="Nova reclamação" />
       <Stepper current={step} />
 
       <div ref={stepRef} tabIndex={-1} className="outline-none">
@@ -165,7 +190,14 @@ function WizardRun({
             onChange={handleChange}
             categories={categories}
             loading={categoriesQuery.isPending}
-            loadError={categoriesQuery.error ? messageForError(categoriesQuery.error) : null}
+            loadError={
+              categoriesQuery.error
+                ? messageForError(
+                    categoriesQuery.error,
+                    'Não foi possível carregar as categorias. Use o botão Tentar de novo.',
+                  )
+                : null
+            }
             onRetry={() => void categoriesQuery.refetch()}
           />
         )}

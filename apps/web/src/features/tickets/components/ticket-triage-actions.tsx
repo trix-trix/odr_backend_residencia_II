@@ -79,7 +79,12 @@ export function TicketTriageActions({
           </div>
           {prioritize.isError && (
             <Alert variant="destructive">
-              <AlertDescription>{messageForError(prioritize.error)}</AlertDescription>
+              <AlertDescription>
+                {messageForError(
+                  prioritize.error,
+                  'Não foi possível alterar a prioridade. Tente de novo.',
+                )}
+              </AlertDescription>
             </Alert>
           )}
           {prioritize.isSuccess && (
@@ -107,7 +112,12 @@ export function TicketTriageActions({
           )}
           {assign.isError && (
             <Alert variant="destructive">
-              <AlertDescription>{messageForError(assign.error)}</AlertDescription>
+              <AlertDescription>
+                {messageForError(
+                  assign.error,
+                  'Não foi possível atribuir o chamado. Tente de novo.',
+                )}
+              </AlertDescription>
             </Alert>
           )}
           {assign.isSuccess && (
@@ -144,7 +154,12 @@ function RoutingAction({ ticket }: { ticket: TicketResponse }) {
       {sectors.isPending && <p className="text-sm text-muted-foreground">Carregando setores…</p>}
       {sectors.isError && (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(sectors.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              sectors.error,
+              'Não foi possível carregar os setores. Atualize a página e tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       )}
       {sectors.isSuccess && (
@@ -177,7 +192,12 @@ function RoutingAction({ ticket }: { ticket: TicketResponse }) {
       )}
       {route.isError && (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(route.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              route.error,
+              'Não foi possível encaminhar o chamado ao setor. Tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       )}
       {route.isSuccess && (

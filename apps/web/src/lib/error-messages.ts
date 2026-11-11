@@ -3,6 +3,9 @@ import type { ErrorCode } from '@residencia/contracts';
 const AI_REVIEW_UNAVAILABLE =
   'Não conseguimos revisar seu relato agora. Você pode enviá-lo assim mesmo: ele será analisado por uma pessoa e aparecerá como não filtrado.';
 
+const NOT_FOUND_TEXT =
+  'Não encontramos o que você procura ou ele não está mais disponível. Volte e tente novamente.';
+
 export const errorMessages: Record<ErrorCode, string> = {
   INVALID_REQUEST:
     'Não foi possível processar sua solicitação. Confira os campos e tente novamente.',
@@ -16,7 +19,7 @@ export const errorMessages: Record<ErrorCode, string> = {
     'Chave de acesso não encontrada. Confira os caracteres. Por segurança, não é possível recuperar uma chave perdida.',
   FORBIDDEN: 'Você não tem permissão para fazer isso.',
   INVALID_CSRF_TOKEN: 'Sua sessão expirou. Entre novamente para continuar.',
-  RESOURCE_NOT_FOUND: 'Conteúdo não encontrado.',
+  RESOURCE_NOT_FOUND: NOT_FOUND_TEXT,
   INVALID_STATE: 'Essa ação não é possível no estado atual. Atualize a página e tente de novo.',
   DUPLICATE_SUBMISSION: 'Este registro já foi enviado.',
   AGREEMENT_NOT_PENDING: 'Este acordo não aceita mais respostas.',
@@ -83,15 +86,23 @@ function isErrorCode(value: unknown): value is ErrorCode {
   return typeof value === 'string' && Object.hasOwn(errorMessages, value);
 }
 
-export function messageForError(
-  error: unknown,
-  fallback = 'Algo deu errado. Tente novamente.',
-): string {
-  if (typeof error !== 'object' || error === null) return fallback;
+const GENERIC_FAILURE = 'Algo deu errado. Tente novamente.';
+/**
+ * Text for a failed call. `fallback` names the action that failed and is used
+ * when the error carries no better message of its own: a 404, an unknown code
+ * or a status without a text. A 401 always reads as an expired session.
+ */
+export function messageForError(error: unknown, fallback?: string): string {
+  if (typeof error !== 'object' || error === null) return fallback ?? GENERIC_FAILURE;
 
   const status = 'status' in error ? error.status : undefined;
   const code = 'code' in error ? error.code : undefined;
   const correlationId = 'correlationId' in error ? error.correlationId : undefined;
+
+  // A 404 says only that something is missing; the action tells the user more.
+  if (status === 404 && (code === undefined || code === 'RESOURCE_NOT_FOUND')) {
+    return fallback ?? NOT_FOUND_TEXT;
+  }
 
   let message: string | undefined;
   let isInternal = false;
@@ -107,7 +118,7 @@ export function messageForError(
     }
   }
 
-  if (message === undefined) return fallback;
+  if (message === undefined) return fallback ?? GENERIC_FAILURE;
   if (isInternal && typeof correlationId === 'string') {
     return `${message} Se continuar, informe o código de suporte: ${correlationId}.`;
   }

@@ -134,7 +134,11 @@ describe('MessageComposer', () => {
     await user.type(textbox(), 'Olá');
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(await screen.findByText('Algo deu errado. Tente novamente.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'Não foi possível enviar sua mensagem. O texto continua aqui; tente de novo.',
+      ),
+    ).toBeTruthy();
     expect(textbox().value).toBe('Olá');
     expect(screen.getByText('foto.png')).toBeTruthy();
     expect(upload).not.toHaveBeenCalled();

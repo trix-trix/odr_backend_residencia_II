@@ -109,7 +109,10 @@ afterEach(() => {
 
 describe('StaffTicketsPage', () => {
   it('shows the queue heading and the tickets assigned to the signed-in staff', async () => {
-    renderApp({ authenticated: true, account: atendente }, () => json(pagina([chamado])));
+    renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
+    );
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Atendimentos' })).toBeTruthy();
     expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
@@ -117,8 +120,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('lists "Meus atendimentos" by filtering on the signed-in staff member', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, () =>
-      json(pagina([chamado])),
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
 
     await screen.findByText('Cobrança duplicada');
@@ -127,7 +131,10 @@ describe('StaffTicketsPage', () => {
   });
 
   it('offers no "Todos" scope to a staff member without TICKET_VIEW_ALL', async () => {
-    renderApp({ authenticated: true, account: atendente }, () => json(pagina([chamado])));
+    renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
+    );
 
     await screen.findByText('Cobrança duplicada');
 
@@ -135,8 +142,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('drops the assignee filter when "Todos" is chosen by someone who can see all', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: gerente }, () =>
-      json(pagina([chamado])),
+    const { chamadas } = renderApp(
+      { authenticated: true, account: gerente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
     await screen.findByText('Cobrança duplicada');
 
@@ -147,8 +155,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('sends the chosen situation as the status filter', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, () =>
-      json(pagina([chamado])),
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
     await screen.findByText('Cobrança duplicada');
 
@@ -158,8 +167,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('sends the search text as q when the search is submitted', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, () =>
-      json(pagina([chamado])),
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
     await screen.findByText('Cobrança duplicada');
 
@@ -171,8 +181,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('clears every filter with "Limpar filtros"', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, () =>
-      json(pagina([chamado])),
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
     await screen.findByText('Cobrança duplicada');
     await userEvent.selectOptions(screen.getByLabelText('Situação'), 'IN_MEDIATION');
@@ -194,8 +205,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('opens the ticket detail when a ticket is clicked', async () => {
-    const { router } = renderApp({ authenticated: true, account: atendente }, () =>
-      json(pagina([chamado])),
+    const { router } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
 
     await userEvent.click(await screen.findByRole('button', { name: /Cobrança duplicada/ }));
@@ -208,20 +220,26 @@ describe('StaffTicketsPage', () => {
   });
 
   it('says the staff member has no attendances when "Meus atendimentos" is empty', async () => {
-    renderApp({ authenticated: true, account: atendente }, () => json(pagina([])));
+    renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([])),
+    );
 
     expect(await screen.findByText('Você não tem atendimentos.')).toBeTruthy();
   });
 
   it('shows a service error and retries the queue when asked', async () => {
     let chamadasDaLista = 0;
-    renderApp({ authenticated: true, account: atendente }, () => {
-      chamadasDaLista += 1;
-      if (chamadasDaLista === 1) {
-        return json({ message: 'indisponivel', fieldErrors: {} }, 503);
-      }
-      return json(pagina([chamado]));
-    });
+    renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      () => {
+        chamadasDaLista += 1;
+        if (chamadasDaLista === 1) {
+          return json({ message: 'indisponivel', fieldErrors: {} }, 503);
+        }
+        return json(pagina([chamado]));
+      },
+    );
 
     const alerta = await screen.findByRole('alert');
     expect(alerta.textContent).toContain(
@@ -235,8 +253,9 @@ describe('StaffTicketsPage', () => {
   });
 
   it('sends a signed-in account without any queue permission back to the home page', async () => {
-    const { router, chamadas } = renderApp({ authenticated: true, account: semPermissao }, () =>
-      json(pagina([chamado])),
+    const { router, chamadas } = renderApp(
+      { authenticated: true, account: semPermissao, company: { slug: 'acme', name: 'Acme' } },
+      () => json(pagina([chamado])),
     );
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
@@ -244,10 +263,13 @@ describe('StaffTicketsPage', () => {
   });
 
   it('pages through the queue with the previous and next buttons', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, (url) => {
-      const page = Number(url.searchParams.get('page'));
-      return json(page === 2 ? pagina([chamado], 2, 2) : pagina([chamado], 1, 2));
-    });
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      (url) => {
+        const page = Number(url.searchParams.get('page'));
+        return json(page === 2 ? pagina([chamado], 2, 2) : pagina([chamado], 1, 2));
+      },
+    );
 
     expect(await screen.findByText('Página 1 de 2')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Anterior' }) as HTMLButtonElement).disabled).toBe(
@@ -264,10 +286,13 @@ describe('StaffTicketsPage', () => {
   });
 
   it('goes back to the first page when a filter changes', async () => {
-    const { chamadas } = renderApp({ authenticated: true, account: atendente }, (url) => {
-      const page = Number(url.searchParams.get('page'));
-      return json(page === 2 ? pagina([chamado], 2, 2) : pagina([chamado], 1, 2));
-    });
+    const { chamadas } = renderApp(
+      { authenticated: true, account: atendente, company: { slug: 'acme', name: 'Acme' } },
+      (url) => {
+        const page = Number(url.searchParams.get('page'));
+        return json(page === 2 ? pagina([chamado], 2, 2) : pagina([chamado], 1, 2));
+      },
+    );
     await screen.findByText('Página 1 de 2');
     await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
     await screen.findByText('Página 2 de 2');

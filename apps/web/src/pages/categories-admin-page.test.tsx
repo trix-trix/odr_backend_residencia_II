@@ -30,15 +30,20 @@ const equipe: AccountResponse = {
     code: null,
     name: 'Gestora',
     scope: 'INSTALLATION',
-    permissions: ['CATEGORY_MANAGE'],
+    permissions: ['INSTALLATION_CONFIGURE'],
   },
-  permissions: ['CATEGORY_MANAGE'],
+  permissions: ['INSTALLATION_CONFIGURE'],
 };
 
-const sessaoEquipe: AuthSessionResponse = { authenticated: true, account: equipe };
+const sessaoEquipe: AuthSessionResponse = {
+  authenticated: true,
+  account: equipe,
+  company: { slug: 'acme', name: 'Acme' },
+};
 const semPermissao: AuthSessionResponse = {
   authenticated: true,
   account: { ...equipe, role: null, permissions: [] },
+  company: { slug: 'acme', name: 'Acme' },
 };
 
 const categoria: CategoryResponse = {
@@ -258,7 +263,7 @@ describe('CategoriesAdminPage', () => {
     expect(chamadasDaLista).toBe(2);
   });
 
-  it('sends an account without CATEGORY_MANAGE back to the home page', async () => {
+  it('sends an account without INSTALLATION_CONFIGURE back to the home page', async () => {
     const { router } = renderApp({ sessao: semPermissao });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));

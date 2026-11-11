@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import type { ConversationResponse } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,24 +24,20 @@ export function ConversationPanel({ ticketId }: { ticketId: string }) {
       <h2 className="text-lg font-semibold">Conversa</h2>
 
       {conversations.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
+        <SkeletonGroup className="flex flex-col gap-3">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : null}
 
       {conversations.isError ? (
-        <Alert variant="destructive" className="flex flex-col gap-3">
-          <AlertDescription>{messageForError(conversations.error)}</AlertDescription>
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onClick={() => void conversations.refetch()}
-          >
-            Tentar de novo
-          </Button>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            conversations.error,
+            'Não foi possível carregar a conversa. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => void conversations.refetch()}
+        />
       ) : null}
 
       {conversations.data?.length === 0 ? (
@@ -106,7 +103,14 @@ function ConversationView({ conversation }: { conversation: ConversationResponse
       <MessageList
         messages={flattenMessages(messages.data?.pages)}
         loading={messages.isPending}
-        error={messages.isError ? messageForError(messages.error) : null}
+        error={
+          messages.isError
+            ? messageForError(
+                messages.error,
+                'Não foi possível carregar as mensagens. Use o botão Tentar de novo.',
+              )
+            : null
+        }
         onRetry={() => void messages.refetch()}
         hasMore={messages.hasNextPage}
         loadingMore={messages.isFetchingNextPage}

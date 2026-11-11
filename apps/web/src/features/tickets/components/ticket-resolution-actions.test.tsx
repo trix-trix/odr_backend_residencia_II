@@ -253,7 +253,9 @@ describe('TicketResolutionActions', () => {
     await user.click(resolve.getByRole('button', { name: 'Resolver caso' }));
 
     expect(await resolve.findByRole('alert')).toBeTruthy();
-    expect(resolve.getByRole('alert').textContent).toBe('Algo deu errado. Tente novamente.');
+    expect(resolve.getByRole('alert').textContent).toBe(
+      'Não foi possível registrar a resolução. Tente de novo.',
+    );
     expect(block('Caminho de resolução').queryByRole('alert')).toBeNull();
     expect(block('Mediação').queryByRole('alert')).toBeNull();
   });

@@ -1,17 +1,16 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeading } from '@/components/page-heading';
+import { Card, CardContent } from '@/components/ui/card';
 import { RegisterForm } from '@/features/auth/components/register-form';
 
 export function RegisterPage() {
   const navigate = useNavigate();
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-4 p-4">
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+      <PageHeading title="Criar conta" />
       <Card>
-        <CardHeader>
-          <h1 className="font-heading text-lg font-medium">Criar conta</h1>
-        </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <RegisterForm
             onRegistered={() => void navigate({ to: '/entrar', search: { registered: true } })}
@@ -23,6 +22,6 @@ export function RegisterPage() {
           </p>
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }

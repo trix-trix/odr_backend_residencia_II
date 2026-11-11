@@ -8,6 +8,7 @@ import {
   type SectorResponse,
 } from '@residencia/contracts';
 
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,7 +22,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
 import { toFormFailure } from '@/lib/form-errors';
 import { type FieldErrors, validate } from '@/lib/validate';
 
@@ -150,7 +150,10 @@ function EmployeeForm({
         await create.mutateAsync(createBody);
       }
     } catch (error) {
-      const failure = toFormFailure(error);
+      const failure = toFormFailure(
+        error,
+        'Não foi possível salvar o funcionário. Confira os dados e tente de novo.',
+      );
       setFormError(failure.message);
       setErrors(failure.fieldErrors);
       return;
@@ -280,7 +283,7 @@ function EmployeeForm({
           <Button type="submit" disabled={pending}>
             {pending ? (
               <>
-                <Spinner />
+                <LoadingSpinner />
                 Salvando…
               </>
             ) : (

@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -36,35 +39,36 @@ export function SectorsAdminPage() {
         <Link to="/administracao" className={buttonVariants({ variant: 'link' })}>
           ← Administração
         </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-heading text-2xl font-medium">Setores</h1>
-          <Button onClick={() => setForm({ sector: null })}>Novo setor</Button>
-        </div>
+        <PageHeading
+          title="Setores"
+          actions={<Button onClick={() => setForm({ sector: null })}>Novo setor</Button>}
+        />
       </div>
 
       {toggle.isError && (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(toggle.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(toggle.error, 'Não foi possível alterar o setor. Tente de novo.')}
+          </AlertDescription>
         </Alert>
       )}
 
       {sectors.isPending && (
-        <div aria-busy="true" className="flex flex-col gap-3">
+        <SkeletonGroup className="flex flex-col gap-3">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
-        </div>
+        </SkeletonGroup>
       )}
 
       {sectors.isError && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span>{messageForError(sectors.error)}</span>
-            <Button variant="outline" size="sm" onClick={() => void sectors.refetch()}>
-              Tentar de novo
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            sectors.error,
+            'Não foi possível carregar os setores. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => void sectors.refetch()}
+        />
       )}
 
       {sectors.isSuccess && sectors.data.length === 0 && (
@@ -182,7 +186,12 @@ function SectorFormDialog({
 
           {apiError && (
             <Alert variant="destructive">
-              <AlertDescription>{messageForError(apiError)}</AlertDescription>
+              <AlertDescription>
+                {messageForError(
+                  apiError,
+                  'Não foi possível salvar o setor. Confira os dados e tente de novo.',
+                )}
+              </AlertDescription>
             </Alert>
           )}
 

@@ -29,8 +29,16 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const autenticado: AuthSessionResponse = { authenticated: true, account: conta };
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const autenticado: AuthSessionResponse = {
+  authenticated: true,
+  account: conta,
+  company: { slug: 'acme', name: 'Acme' },
+};
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 const chamado: TicketResponse = {
   id: TICKET_ID,
@@ -199,7 +207,9 @@ describe('TicketDetailPage', () => {
       scope: 'SECTOR',
       permissions: ['TICKET_PRIORITIZE'],
     };
-    stubServer({ sessao: { authenticated: true, account: equipe } });
+    stubServer({
+      sessao: { authenticated: true, account: equipe, company: { slug: 'acme', name: 'Acme' } },
+    });
     renderAt(`/reclamacoes/${TICKET_ID}`);
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();

@@ -2,7 +2,9 @@ import { MediationStatus, type MediationResponse } from '@residencia/contracts';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
@@ -25,7 +27,7 @@ export function MediationsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-heading text-2xl font-medium">Mediações</h1>
+      <PageHeading title="Mediações" />
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="mediacoes-situacao">Situação</Label>
@@ -48,25 +50,21 @@ export function MediationsPage() {
       </div>
 
       {mediations.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-3">
+        <SkeletonGroup className="flex flex-col gap-3">
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
-        </div>
+        </SkeletonGroup>
       ) : (
         <div className="flex flex-col gap-4">
           {mediations.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{messageForError(mediations.error)}</AlertDescription>
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-fit"
-                onClick={() => void mediations.refetch()}
-              >
-                Tentar de novo
-              </Button>
-            </Alert>
+            <QueryError
+              message={messageForError(
+                mediations.error,
+                'Não foi possível carregar as mediações. Use o botão Tentar de novo.',
+              )}
+              onRetry={() => void mediations.refetch()}
+            />
           ) : null}
 
           {items.length === 0 && !mediations.error ? (

@@ -10,9 +10,9 @@ export interface FormFailure {
 }
 
 /** Turns whatever a failed submit threw into what a form shows. */
-export function toFormFailure(error: unknown): FormFailure {
+export function toFormFailure(error: unknown, fallback: string): FormFailure {
   return {
-    message: messageForError(error),
+    message: messageForError(error, fallback),
     fieldErrors: error instanceof ApiRequestError ? error.fieldErrors : {},
   };
 }

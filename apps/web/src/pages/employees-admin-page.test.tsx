@@ -90,7 +90,11 @@ function renderApp(
   lista: (url: URL) => Response,
   atualizar: (id: string, body: UpdateEmployeeRequest) => Response = () => json(paulo),
 ) {
-  const sessao: AuthSessionResponse = { authenticated: true, account: conta(permissions) };
+  const sessao: AuthSessionResponse = {
+    authenticated: true,
+    account: conta(permissions),
+    company: { slug: 'acme', name: 'Acme' },
+  };
   const chamadas: string[] = [];
   const atualizacoes: Array<{ id: string; body: UpdateEmployeeRequest }> = [];
   vi.stubGlobal(
@@ -160,7 +164,7 @@ afterEach(() => {
 
 describe('EmployeesAdminPage', () => {
   it('lists each employee with role, sector and start date, and never the CPF', async () => {
-    renderApp(['STAFF_VIEW'], () => json(pagina([paulo])));
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([paulo])));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Funcionários' })).toBeTruthy();
     expect(await screen.findByText('Paulo Nunes')).toBeTruthy();
@@ -172,13 +176,13 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('says "Sem setor" when the employee has no sector', async () => {
-    renderApp(['STAFF_VIEW'], () => json(pagina([semSetor])));
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([semSetor])));
 
     expect(await screen.findByText('Sem setor')).toBeTruthy();
   });
 
   it('offers no create, edit or deactivate action to someone who can only view', async () => {
-    renderApp(['STAFF_VIEW'], () => json(pagina([paulo])));
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([paulo])));
 
     await screen.findByText('Paulo Nunes');
 
@@ -190,7 +194,7 @@ describe('EmployeesAdminPage', () => {
   it('deactivates an employee with a PATCH and then shows the deactivated state', async () => {
     let ativo = true;
     const { atualizacoes } = renderApp(
-      ['STAFF_VIEW', 'STAFF_MANAGE'],
+      ['INSTALLATION_CONFIGURE', 'STAFF_MANAGE'],
       () => json(pagina([{ ...paulo, enabled: ativo }])),
       (id, body) => {
         ativo = body.enabled ?? ativo;
@@ -207,7 +211,7 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('opens the dialog empty for a new employee and with the employee to edit it', async () => {
-    renderApp(['STAFF_VIEW', 'STAFF_MANAGE'], () => json(pagina([paulo])));
+    renderApp(['INSTALLATION_CONFIGURE', 'STAFF_MANAGE'], () => json(pagina([paulo])));
     await screen.findByText('Paulo Nunes');
 
     await userEvent.click(screen.getByRole('button', { name: 'Novo funcionário' }));
@@ -218,7 +222,7 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('filters by role, situation and search text, and clears them all', async () => {
-    const { chamadas } = renderApp(['STAFF_VIEW'], () => json(pagina([paulo])));
+    const { chamadas } = renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([paulo])));
     await screen.findByText('Paulo Nunes');
 
     await userEvent.selectOptions(screen.getByLabelText('Cargo'), ATENDENTE_ID);
@@ -245,7 +249,7 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('sends enabled=false for the deactivated situation', async () => {
-    const { chamadas } = renderApp(['STAFF_VIEW'], () => json(pagina([])));
+    const { chamadas } = renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([])));
     await screen.findByText('Nenhum funcionário encontrado.');
 
     await userEvent.selectOptions(screen.getByLabelText('Situação'), 'Desativados');
@@ -254,14 +258,14 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('says no employee was found when the list is empty', async () => {
-    renderApp(['STAFF_VIEW'], () => json(pagina([])));
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([])));
 
     expect(await screen.findByText('Nenhum funcionário encontrado.')).toBeTruthy();
   });
 
   it('shows a service error and retries the list when asked', async () => {
     let chamadasDaLista = 0;
-    renderApp(['STAFF_VIEW'], () => {
+    renderApp(['INSTALLATION_CONFIGURE'], () => {
       chamadasDaLista += 1;
       if (chamadasDaLista === 1) {
         return json({ message: 'indisponivel', fieldErrors: {} }, 503);
@@ -280,7 +284,7 @@ describe('EmployeesAdminPage', () => {
     expect(chamadasDaLista).toBe(2);
   });
 
-  it('sends a signed-in account without STAFF_VIEW back to the home page', async () => {
+  it('sends a signed-in account without INSTALLATION_CONFIGURE back to the home page', async () => {
     const { router, chamadas } = renderApp([], () => json(pagina([paulo])));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
@@ -288,7 +292,7 @@ describe('EmployeesAdminPage', () => {
   });
 
   it('pages through the list and goes back to the first page when a filter changes', async () => {
-    const { chamadas } = renderApp(['STAFF_VIEW'], (url) => {
+    const { chamadas } = renderApp(['INSTALLATION_CONFIGURE'], (url) => {
       const page = Number(url.searchParams.get('page'));
       return json(page === 2 ? pagina([semSetor], 2, 2) : pagina([paulo], 1, 2));
     });

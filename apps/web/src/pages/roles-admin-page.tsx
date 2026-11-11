@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import type { RoleDetail } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
@@ -29,7 +31,7 @@ export function RolesAdminPage() {
         ← Administração
       </Link>
 
-      <h1 className="font-heading text-2xl font-medium">Cargos e permissões</h1>
+      <PageHeading title="Cargos e permissões" />
 
       <p role="note" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
         Alterar um cargo muda o acesso de todos que o têm. O sistema não deixa a instalação sem
@@ -39,17 +41,13 @@ export function RolesAdminPage() {
       {roles.isPending ? <RolesSkeleton /> : null}
 
       {roles.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{messageForError(roles.error)}</AlertDescription>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-fit"
-            onClick={() => void roles.refetch()}
-          >
-            Tentar de novo
-          </Button>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            roles.error,
+            'Não foi possível carregar os cargos. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => void roles.refetch()}
+        />
       ) : null}
 
       {roles.data && roles.data.length === 0 ? (
@@ -98,10 +96,10 @@ export function RolesAdminPage() {
 
 function RolesSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-3">
+    <SkeletonGroup className="flex flex-col gap-3">
       <Skeleton className="h-24 w-full" />
       <Skeleton className="h-24 w-full" />
       <Skeleton className="h-24 w-full" />
-    </div>
+    </SkeletonGroup>
   );
 }

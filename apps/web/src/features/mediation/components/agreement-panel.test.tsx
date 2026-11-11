@@ -31,7 +31,6 @@ vi.mock('@/features/mediation/api', async (importOriginal) => ({
 const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
 const AGREEMENT_ID = 'b2c3d4e5-0000-4000-8000-000000000002';
 const TERMS_HASH = 'a'.repeat(64);
-const GENERIC_ERROR = 'Algo deu errado. Tente novamente.';
 
 const consumidor: AccountResponse = {
   id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
@@ -236,7 +235,9 @@ describe('AgreementPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Aceitar acordo' }));
     await user.click(screen.getByRole('button', { name: 'Sim' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(GENERIC_ERROR);
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Não foi possível registrar sua resposta ao acordo. Tente de novo.',
+    );
   });
 
   it('shows terms containing markup as literal text', async () => {
@@ -354,6 +355,8 @@ describe('AgreementPanel', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Registrar acordo' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(GENERIC_ERROR);
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Não foi possível propor o acordo. Os dados continuam aqui; tente de novo.',
+    );
   });
 });

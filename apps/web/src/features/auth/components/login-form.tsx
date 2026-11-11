@@ -2,11 +2,11 @@ import { useId, useState, type FormEvent } from 'react';
 
 import { LoginRequest, type AccountResponse } from '@residencia/contracts';
 
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { useLogin } from '@/features/auth/queries';
 import { toFormFailure } from '@/lib/form-errors';
 import { validate, type FieldErrors } from '@/lib/validate';
@@ -38,7 +38,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       onSuccess(await login.mutateAsync(result.data));
     } catch (error) {
       // The message is deliberately generic: it never says which field is wrong.
-      const failure = toFormFailure(error);
+      const failure = toFormFailure(error, 'Não foi possível entrar. Tente de novo.');
       setFormError(failure.message);
       setErrors(failure.fieldErrors);
     }
@@ -96,7 +96,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       <Button type="submit" size="lg" className="w-full" disabled={login.isPending}>
         {login.isPending ? (
           <>
-            <Spinner />
+            <LoadingSpinner />
             Entrando…
           </>
         ) : (

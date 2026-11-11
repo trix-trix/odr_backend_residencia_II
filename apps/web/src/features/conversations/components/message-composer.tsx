@@ -96,7 +96,10 @@ function ComposerForm({ conversationId }: { conversationId: string }) {
         await uploadMessageAttachment(id, file);
         setUploads((current) => patchAt(current, index, { status: 'done' }));
       } catch (error) {
-        const message = messageForError(error);
+        const message = messageForError(
+          error,
+          'Não foi possível enviar este anexo. Tente enviá-lo de novo.',
+        );
         setUploads((current) => patchAt(current, index, { status: 'error', error: message }));
       }
     }
@@ -122,7 +125,12 @@ function ComposerForm({ conversationId }: { conversationId: string }) {
         message = await send.mutateAsync(content);
       } catch (error) {
         // Nothing is cleared, so the person can try again with the same text and files.
-        setMessageError(messageForError(error));
+        setMessageError(
+          messageForError(
+            error,
+            'Não foi possível enviar sua mensagem. O texto continua aqui; tente de novo.',
+          ),
+        );
         return;
       }
 

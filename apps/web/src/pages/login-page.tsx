@@ -1,7 +1,9 @@
+import { govbrLoginUrl, selectedCompany } from '@/lib/company';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 
+import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { LoginForm } from '@/features/auth/components/login-form';
 
 const loginRoute = getRouteApi('/entrar');
@@ -9,13 +11,12 @@ const loginRoute = getRouteApi('/entrar');
 export function LoginPage() {
   const search = loginRoute.useSearch();
   const navigate = useNavigate();
+  const company = selectedCompany();
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-4 p-4">
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+      <PageHeading title="Entrar" />
       <Card>
-        <CardHeader>
-          <h1 className="font-heading text-lg font-medium">Entrar</h1>
-        </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {search.registered && (
             <Alert>
@@ -32,6 +33,12 @@ export function LoginPage() {
 
           <LoginForm onSuccess={() => void navigate({ to: '/' })} />
 
+          {company && (
+            <a href={govbrLoginUrl(company)} className="underline underline-offset-4">
+              Entrar com Gov.br (funcionários)
+            </a>
+          )}
+
           <nav aria-label="Outras formas de acesso" className="flex flex-col gap-2 text-sm">
             <Link to="/cadastro" className="underline underline-offset-4">
               Criar conta
@@ -45,6 +52,6 @@ export function LoginPage() {
           </nav>
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }

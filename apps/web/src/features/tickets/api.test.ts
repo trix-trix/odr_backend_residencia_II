@@ -36,7 +36,11 @@ beforeEach(() => {
 
 describe('tickets api', () => {
   it('createTicket posts the chamado as idempotent and reads the submission', async () => {
-    const body = { type: 'RECLAMACAO' as const, problem: 'Produto com defeito' };
+    const body = {
+      type: 'RECLAMACAO' as const,
+      categoryId: '8c0d6b1a-2f3e-4a5b-9c7d-1e2f3a4b5c6d',
+      problem: 'Produto com defeito',
+    };
 
     await createTicket(body);
 

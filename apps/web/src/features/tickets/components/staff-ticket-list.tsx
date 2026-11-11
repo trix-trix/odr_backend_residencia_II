@@ -1,7 +1,7 @@
 import type { TicketSummary } from '@residencia/contracts';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime } from '@/lib/format';
@@ -28,26 +28,17 @@ export function StaffTicketList({
 }: StaffTicketListProps) {
   if (loading) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-3">
+      <SkeletonGroup className="flex flex-col gap-3">
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />
-      </div>
+      </SkeletonGroup>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-          {onRetry ? (
-            <Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
-              Tentar de novo
-            </Button>
-          ) : null}
-        </Alert>
-      ) : null}
+      {error ? <QueryError message={error} onRetry={onRetry} /> : null}
 
       {tickets.length === 0 && !error ? (
         <Empty>

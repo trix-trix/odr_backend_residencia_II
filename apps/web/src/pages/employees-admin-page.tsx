@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -73,14 +76,16 @@ export function EmployeesAdminPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <Link to="/administracao" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            ← Administração
-          </Link>
-          <h1 className="font-heading text-2xl font-medium">Funcionários</h1>
-        </div>
-        {canManage ? <Button onClick={() => openDialog(null)}>Novo funcionário</Button> : null}
+      <div className="flex flex-col gap-2">
+        <Link to="/administracao" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+          ← Administração
+        </Link>
+        <PageHeading
+          title="Funcionários"
+          actions={
+            canManage ? <Button onClick={() => openDialog(null)}>Novo funcionário</Button> : null
+          }
+        />
       </div>
 
       <form role="search" onSubmit={submitSearch} className="flex flex-wrap items-end gap-4">
@@ -150,14 +155,26 @@ export function EmployeesAdminPage() {
 
       {update.error ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(update.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              update.error,
+              'Não foi possível atualizar o funcionário. Tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       ) : null}
 
       <EmployeeList
         employees={employees.data?.data ?? []}
         loading={employees.isPending}
-        error={employees.error ? messageForError(employees.error) : null}
+        error={
+          employees.error
+            ? messageForError(
+                employees.error,
+                'Não foi possível carregar os funcionários. Use o botão Tentar de novo.',
+              )
+            : null
+        }
         onRetry={() => void employees.refetch()}
         canManage={canManage}
         togglePending={update.isPending}
@@ -219,25 +236,16 @@ function EmployeeList({
 }) {
   if (loading) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-3">
+      <SkeletonGroup className="flex flex-col gap-3">
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-20 w-full" />
-      </div>
+      </SkeletonGroup>
     );
   }
 
   if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription className="flex flex-wrap items-center gap-4">
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        </AlertDescription>
-      </Alert>
-    );
+    return <QueryError message={error} onRetry={onRetry} />;
   }
 
   if (employees.length === 0) {

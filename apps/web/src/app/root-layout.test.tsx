@@ -21,13 +21,19 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
-const autenticada: AuthSessionResponse = { authenticated: true, account: { ...conta } };
+const empresa = { slug: 'minha-empresa', name: 'Minha Empresa Ltda' };
+const visitante: AuthSessionResponse = { authenticated: false, account: null, company: empresa };
+const autenticada: AuthSessionResponse = {
+  authenticated: true,
+  account: { ...conta },
+  company: empresa,
+};
 
 /** A staff account; the menu follows its permissions, not its role. */
 function equipe(permissions: AccountResponse['permissions']): AuthSessionResponse {
   return {
     authenticated: true,
+    company: empresa,
     account: {
       id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
       name: 'Marina Lopes',
@@ -49,6 +55,7 @@ function equipe(permissions: AccountResponse['permissions']): AuthSessionRespons
 const anonima: AuthSessionResponse = {
   authenticated: true,
   account: { ...conta, name: null, email: null, anonymous: true },
+  company: empresa,
 };
 
 function json(body: unknown): Response {
@@ -59,15 +66,20 @@ function json(body: unknown): Response {
 }
 
 /** Stands in for the API, answering by URL. */
-function stubServer(session: AuthSessionResponse) {
+function stubServer(
+  session: AuthSessionResponse | 'fails',
+  options: { logoutFails?: boolean } = {},
+) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input.toString();
     const method = init?.method ?? 'GET';
-    if (url === '/api/auth/session') return json(session);
+    if (url === '/api/auth/session') {
+      return session === 'fails' ? new Response(null, { status: 500 }) : json(session);
+    }
     if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
     if (url === '/api/notifications/unread-count') return json({ count: 2 });
     if (url === '/api/auth/logout' && method === 'POST') {
-      return new Response(null, { status: 204 });
+      return new Response(null, { status: options.logoutFails ? 500 : 204 });
     }
     return new Response(null, { status: 404 });
   });
@@ -75,9 +87,9 @@ function stubServer(session: AuthSessionResponse) {
   return fetchMock;
 }
 
-function renderApp() {
+function renderApp(path = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: ['/'] }));
+  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -85,31 +97,56 @@ function renderApp() {
   );
 }
 
+/** The account menu holds the greeting and the sign-out; open it as a person would. */
+async function openAccountMenu() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Conta' }));
+}
+
 afterEach(() => {
   cleanup();
+  window.history.pushState({}, '', '/');
+  document.title = '';
   vi.unstubAllGlobals();
   resetCsrfToken();
 });
 
 describe('RootLayout', () => {
-  it('offers sign-in links to a visitor and no sign-out button', async () => {
+  it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
     stubServer(visitante);
     renderApp();
 
-    const nav = await screen.findByRole('navigation', { name: 'Principal' });
-    expect(await within(nav).findByRole('link', { name: 'Entrar' })).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Criar conta' })).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Continuar sem login' })).toBeTruthy();
+    const header = within(await screen.findByRole('banner'));
+    expect(await header.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+    expect(header.getByRole('link', { name: 'Criar conta' })).toBeTruthy();
+    expect(header.queryByRole('navigation', { name: 'Principal' })).toBeNull();
+    expect(header.queryByRole('link', { name: 'Continuar sem login' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sair' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Conta' })).toBeNull();
+  });
+
+  it('keeps Trocar empresa out of the account menu and in the company menu', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    await openAccountMenu();
+    await screen.findByRole('menuitem', { name: 'Sair' });
+    expect(screen.queryByRole('menuitem', { name: 'Trocar empresa' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Opções da empresa' }));
+    expect(
+      (await screen.findByRole('menuitem', { name: 'Trocar empresa' })).getAttribute('href'),
+    ).toBe('/');
   });
 
   it('greets a signed-in consumer by first name and hides the sign-in link', async () => {
     stubServer(autenticada);
     renderApp();
 
-    const nav = await screen.findByRole('navigation', { name: 'Principal' });
-    expect(await within(nav).findByText('Olá, Ana')).toBeTruthy();
-    expect(within(nav).getByRole('button', { name: 'Sair' })).toBeTruthy();
+    await openAccountMenu();
+
+    expect(await within(await screen.findByRole('menu')).findByText('Olá, Ana')).toBeTruthy();
+    expect(await screen.findByRole('menuitem', { name: 'Sair' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
   });
 
@@ -130,18 +167,18 @@ describe('RootLayout', () => {
     stubServer(visitante);
     renderApp();
 
-    const nav = await screen.findByRole('navigation', { name: 'Principal' });
-    await within(nav).findByRole('link', { name: 'Entrar' });
-    expect(within(nav).queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
-    expect(within(nav).queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
+    await within(await screen.findByRole('banner')).findByRole('link', { name: 'Entrar' });
+    expect(screen.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull();
   });
 
   it('offers the notifications link with the unread count to a signed-in account', async () => {
     stubServer(autenticada);
     renderApp();
 
-    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
-    const link = await nav.findByRole('link', { name: 'Notificações, 2 não lidas' });
+    const header = within(await screen.findByRole('banner'));
+    const link = await header.findByRole('link', { name: 'Notificações, 2 não lidas' });
     expect(link.getAttribute('href')).toBe('/notificacoes');
   });
 
@@ -149,9 +186,9 @@ describe('RootLayout', () => {
     const fetchMock = stubServer(visitante);
     renderApp();
 
-    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
-    await nav.findByRole('link', { name: 'Entrar' });
-    expect(nav.queryByRole('link', { name: /^Notificações/ })).toBeNull();
+    const header = within(await screen.findByRole('banner'));
+    await header.findByRole('link', { name: 'Entrar' });
+    expect(header.queryByRole('link', { name: /^Notificações/ })).toBeNull();
     expect(
       fetchMock.mock.calls.some(([url]) => url.toString() === '/api/notifications/unread-count'),
     ).toBe(false);
@@ -161,8 +198,9 @@ describe('RootLayout', () => {
     stubServer(anonima);
     renderApp();
 
-    const nav = await screen.findByRole('navigation', { name: 'Principal' });
-    expect(await within(nav).findByText('Acesso anônimo')).toBeTruthy();
+    await openAccountMenu();
+
+    expect(await within(await screen.findByRole('menu')).findByText('Acesso anônimo')).toBeTruthy();
   });
 
   it('offers a skip link to the main content', async () => {
@@ -179,7 +217,8 @@ describe('RootLayout', () => {
     const fetchMock = stubServer(autenticada);
     renderApp();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    await openAccountMenu();
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sair' }));
 
     await waitFor(() =>
       expect(
@@ -225,7 +264,7 @@ describe('RootLayout', () => {
   });
 
   it('offers the administration link to an employee who manages a section', async () => {
-    stubServer(equipe(['CATEGORY_MANAGE']));
+    stubServer(equipe(['SECTOR_MANAGE']));
     renderApp();
 
     const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
@@ -250,5 +289,136 @@ describe('RootLayout', () => {
     const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
     await nav.findByRole('link', { name: 'Mediações' });
     expect(nav.queryByRole('link', { name: 'Administração' })).toBeNull();
+  });
+
+  it('titles the header with the company trade name, not its slug', async () => {
+    window.history.pushState({}, '', '/e/minha-empresa/');
+    stubServer(visitante);
+    renderApp();
+
+    const header = within(await screen.findByRole('banner'));
+    const title = await header.findByRole('link', { name: 'Minha Empresa Ltda' });
+    expect(title.getAttribute('href')).toBe('/');
+    expect(header.queryByText('minha-empresa')).toBeNull();
+    expect(header.queryByText('ODRCOM Residência')).toBeNull();
+  });
+
+  it('falls back to the slug in the address when the session cannot be loaded', async () => {
+    window.history.pushState({}, '', '/e/minha-empresa/');
+    stubServer('fails');
+    renderApp();
+
+    const header = within(await screen.findByRole('banner'));
+    expect(await header.findByRole('link', { name: 'minha-empresa' })).toBeTruthy();
+  });
+
+  it('shows a skeleton, not the slug, while the company name loads', async () => {
+    window.history.pushState({}, '', '/e/minha-empresa/');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    renderApp();
+
+    const header = within(await screen.findByRole('banner'));
+    expect(header.queryByText('minha-empresa')).toBeNull();
+    expect(header.getByRole('button', { name: 'Opções da empresa' })).toBeTruthy();
+  });
+
+  it('credits the product in the footer', async () => {
+    stubServer(visitante);
+    renderApp();
+
+    const footer = within(await screen.findByRole('contentinfo'));
+    expect(footer.getByText('Atendimento por ODRCOM Residência')).toBeTruthy();
+  });
+
+  it('marks the current page in the navigation', async () => {
+    stubServer(autenticada);
+    renderApp('/reclamacoes/nova');
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect(
+      (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      nav.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  it('sets the tab title from the route', async () => {
+    stubServer(visitante);
+    renderApp('/entrar');
+
+    await waitFor(() => expect(document.title).toBe('Entrar · Minha Empresa Ltda'));
+  });
+
+  it('collapses everything into a sheet of three sections that closes after a link', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('heading', { name: 'Navegação' })).toBeTruthy();
+    expect(dialog.getByRole('heading', { name: 'Conta' })).toBeTruthy();
+    expect(dialog.getByRole('heading', { name: 'Empresa' })).toBeTruthy();
+    expect(dialog.getByText('Olá, Ana')).toBeTruthy();
+    expect(dialog.getByRole('button', { name: 'Sair' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Trocar empresa' }).getAttribute('href')).toBe('/');
+
+    const menu = within(screen.getByRole('navigation', { name: 'Menu principal' }));
+    await userEvent.click(menu.getByRole('link', { name: 'Nova reclamação' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('navigation', { name: 'Menu principal' })).toBeNull(),
+    );
+  });
+
+  it('gives a visitor sign-in and company sections, and no navigation, in the sheet', async () => {
+    stubServer(visitante);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByRole('heading', { name: 'Navegação' })).toBeNull();
+    expect(dialog.getByRole('link', { name: 'Entrar' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Criar conta' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Trocar empresa' })).toBeTruthy();
+  });
+
+  it('reserves the place of the navigation while the session loads', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    renderApp();
+
+    const header = within(await screen.findByRole('banner'));
+    expect(header.queryByRole('navigation')).toBeNull();
+    expect(header.queryByRole('link', { name: 'Entrar' })).toBeNull();
+  });
+
+  it('says so, and offers to retry, when the session cannot be loaded', async () => {
+    const fetchMock = stubServer('fails');
+    renderApp();
+
+    const header = within(await screen.findByRole('banner'));
+    expect(await header.findByText('Não foi possível carregar o menu.')).toBeTruthy();
+    expect(header.queryByRole('navigation')).toBeNull();
+    const before = fetchMock.mock.calls.length;
+    await userEvent.click(header.getByRole('button', { name: 'Recarregar' }));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('tells the person when signing out fails', async () => {
+    stubServer(autenticada, { logoutFails: true });
+    renderApp();
+
+    await openAccountMenu();
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sair' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Tentar de novo');
+    expect(within(alert).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
   });
 });

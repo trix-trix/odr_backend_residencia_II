@@ -124,7 +124,9 @@ describe('ConversationPanel', () => {
     renderPanel();
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Algo deu errado. Tente novamente.');
+    expect(alert.textContent).toContain(
+      'Não foi possível carregar a conversa. Use o botão Tentar de novo.',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 

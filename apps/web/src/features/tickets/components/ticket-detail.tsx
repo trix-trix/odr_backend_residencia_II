@@ -6,6 +6,8 @@ import { resolutionPathLabels, ticketTypeLabels } from '@/lib/labels';
 
 import { PriorityBadge, StatusBadge } from './status-badge';
 
+import { PageHeading } from '@/components/page-heading';
+
 type TicketDetailProps = {
   ticket: TicketResponse;
 };
@@ -30,9 +32,8 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
   return (
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold leading-snug break-words whitespace-pre-wrap">
-          {ticket.problem}
-        </h1>
+        {/* The complaint's own text is the title, so it runs smaller than a page name. */}
+        <PageHeading title={ticket.problem} className="text-xl whitespace-pre-wrap" />
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={ticket.status} />
           {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}

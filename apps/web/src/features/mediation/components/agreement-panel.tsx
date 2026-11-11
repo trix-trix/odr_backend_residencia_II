@@ -6,6 +6,8 @@ import {
 } from '@residencia/contracts';
 import { useId, useState, type FormEvent } from 'react';
 
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,9 +42,9 @@ export function AgreementPanel({ ticketId, account }: AgreementPanelProps) {
 
   if (isPending) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-3">
+      <SkeletonGroup className="flex flex-col gap-3">
         <Skeleton className="h-32 w-full" />
-      </div>
+      </SkeletonGroup>
     );
   }
 
@@ -50,20 +52,15 @@ export function AgreementPanel({ ticketId, account }: AgreementPanelProps) {
     return (
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Acordo</h2>
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-col items-start gap-3">
-            <span>{messageForError(error)}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Tentar de novo
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryError
+          message={messageForError(
+            error,
+            'Não foi possível carregar o acordo. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       </section>
     );
   }
@@ -185,7 +182,12 @@ function AgreementItem({
       ) : null}
       {answer.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(answer.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              answer.error,
+              'Não foi possível registrar sua resposta ao acordo. Tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       ) : null}
     </article>
@@ -319,7 +321,12 @@ function NewAgreementForm({ ticketId }: { ticketId: string }) {
       ) : null}
       {create.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(create.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              create.error,
+              'Não foi possível propor o acordo. Os dados continuam aqui; tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -388,7 +395,12 @@ function NoAgreementForm({ ticketId }: { ticketId: string }) {
       ) : null}
       {record.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{messageForError(record.error)}</AlertDescription>
+          <AlertDescription>
+            {messageForError(
+              record.error,
+              'Não foi possível registrar o resultado. Os dados continuam aqui; tente de novo.',
+            )}
+          </AlertDescription>
         </Alert>
       ) : null}
     </div>

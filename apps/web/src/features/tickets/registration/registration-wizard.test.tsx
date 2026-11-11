@@ -145,7 +145,34 @@ describe('RegistrationWizard', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nova reclamação' })).toBeTruthy();
     expect(currentStepText()).toBe('1. Informar problema');
+    expect(screen.getByText('Etapa 1 de 5')).toBeTruthy();
     expect(screen.getByLabelText('Descreva o problema')).toBeTruthy();
+  });
+
+  it('moves focus to the first invalid field when "Continuar" is refused', async () => {
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(continueButton());
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText('Descreva o problema')),
+    );
+  });
+
+  it('moves focus to the first category option when none is chosen', async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    await user.type(screen.getByLabelText('Descreva o problema'), PROBLEM);
+    await user.click(continueButton());
+    await screen.findByRole('radio', { name: /Cobrança indevida/ });
+    expect(screen.getByText('Etapa 2 de 5')).toBeTruthy();
+
+    await user.click(continueButton());
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: /Cobrança indevida/ })),
+    );
   });
 
   it('does not advance past an empty problem and says why', async () => {

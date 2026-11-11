@@ -42,7 +42,7 @@ describe('RegistrationSuccess', () => {
   it('shows the heading, the tracking code and the notice', () => {
     renderSuccess();
 
-    expect(screen.getByRole('heading', { name: 'Reclamação registrada' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Reclamação registrada' })).toBeTruthy();
     expect(screen.getByTestId('tracking-code').textContent).toBe('ABCD-1234-WXYZ');
     expect(screen.getByText('Código de acompanhamento')).toBeTruthy();
     expect(screen.getByText('Guarde este código.')).toBeTruthy();

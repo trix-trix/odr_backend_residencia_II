@@ -52,11 +52,15 @@ export function useLogout() {
     mutationFn: logout,
     onSuccess: () => {
       // Drop every cached account-scoped query, then mark the visitor as signed out.
+      const previous = queryClient.getQueryData<AuthSessionResponse>(authKeys.session);
       queryClient.clear();
-      queryClient.setQueryData(authKeys.session, {
-        authenticated: false,
-        account: null,
-      } satisfies AuthSessionResponse);
+      if (previous) {
+        queryClient.setQueryData(authKeys.session, {
+          ...previous,
+          authenticated: false,
+          account: null,
+        } satisfies AuthSessionResponse);
+      }
     },
   });
 }

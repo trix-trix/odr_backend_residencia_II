@@ -26,8 +26,16 @@ const conta: AccountResponse = {
   permissions: [],
 };
 
-const sessaoAutenticada: AuthSessionResponse = { authenticated: true, account: conta };
-const visitante: AuthSessionResponse = { authenticated: false, account: null };
+const sessaoAutenticada: AuthSessionResponse = {
+  authenticated: true,
+  account: conta,
+  company: { slug: 'acme', name: 'Acme' },
+};
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 const chamado: TicketSummary = {
   id: '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21',

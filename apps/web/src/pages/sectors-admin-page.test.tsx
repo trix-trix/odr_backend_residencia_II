@@ -45,7 +45,11 @@ const contaSemPermissao: AccountResponse = {
   permissions: [],
 };
 
-const sessao: AuthSessionResponse = { authenticated: true, account: conta };
+const sessao: AuthSessionResponse = {
+  authenticated: true,
+  account: conta,
+  company: { slug: 'acme', name: 'Acme' },
+};
 
 interface Chamada {
   url: string;

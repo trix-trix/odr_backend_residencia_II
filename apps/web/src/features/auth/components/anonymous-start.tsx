@@ -1,8 +1,8 @@
 import type { AnonymousRegistrationResponse } from '@residencia/contracts';
 
+import { LoadingSpinner } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { useAnonymousRegistration } from '@/features/auth/queries';
 import { toFormFailure } from '@/lib/form-errors';
 
@@ -33,14 +33,21 @@ export function AnonymousStart({
 
       {registration.isError ? (
         <Alert variant="destructive">
-          <AlertDescription>{toFormFailure(registration.error).message}</AlertDescription>
+          <AlertDescription>
+            {
+              toFormFailure(
+                registration.error,
+                'Não foi possível criar seu acesso anônimo. Tente de novo.',
+              ).message
+            }
+          </AlertDescription>
         </Alert>
       ) : null}
 
       <Button type="button" onClick={handleClick} disabled={registration.isPending}>
         {registration.isPending ? (
           <>
-            <Spinner aria-hidden="true" />
+            <LoadingSpinner aria-hidden="true" />
             Criando acesso…
           </>
         ) : (

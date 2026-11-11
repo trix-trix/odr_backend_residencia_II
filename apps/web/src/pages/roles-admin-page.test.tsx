@@ -22,12 +22,15 @@ const gestora: AccountResponse = {
     code: null,
     name: 'Gestora',
     scope: 'INSTALLATION',
-    permissions: ['STAFF_PERMISSIONS'],
+    permissions: ['INSTALLATION_CONFIGURE', 'STAFF_PERMISSIONS'],
   },
-  permissions: ['STAFF_PERMISSIONS'],
+  permissions: ['INSTALLATION_CONFIGURE', 'STAFF_PERMISSIONS'],
 };
 
-const semPermissao: AccountResponse = { ...gestora, permissions: ['STAFF_VIEW'] };
+const semPermissao: AccountResponse = {
+  ...gestora,
+  permissions: ['STAFF_VIEW', 'STAFF_PERMISSIONS'],
+};
 
 const mediador: RoleDetail = {
   id: '6c5d1f44-9e3a-4f2b-8da4-5a8c3b1e0f43',
@@ -73,8 +76,12 @@ function renderApp(respostas: Respostas) {
       if (url.includes('/api/auth/session')) {
         const sessao: AuthSessionResponse =
           respostas.conta === null
-            ? { authenticated: false, account: null }
-            : { authenticated: true, account: respostas.conta };
+            ? { authenticated: false, account: null, company: { slug: 'acme', name: 'Acme' } }
+            : {
+                authenticated: true,
+                account: respostas.conta,
+                company: { slug: 'acme', name: 'Acme' },
+              };
         return json(sessao);
       }
       if (url.includes('/api/auth/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
@@ -199,7 +206,7 @@ describe('RolesAdminPage', () => {
     expect(chamadasDaLista).toBe(2);
   });
 
-  it('sends an account without STAFF_PERMISSIONS to the home page', async () => {
+  it('sends an account without INSTALLATION_CONFIGURE to the home page', async () => {
     const { router } = renderApp({ conta: semPermissao, cargos: () => json([mediador]) });
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
