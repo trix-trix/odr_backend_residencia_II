@@ -64,6 +64,32 @@ The API applies pending migrations at startup (`DATABASE_MIGRATE_ON_START`,
 default `true`). `pnpm --filter @residencia/api db:migrate` applies them
 without starting the server.
 
+### Demo data and signing in as staff
+
+Staff sign in through Gov.br only, and no Gov.br client is configured locally.
+For development and demonstrations, a simulated Gov.br step takes its place.
+Set `STAFF_LOGIN_SIMULATION=true` in `apps/api/.env`, then create the demo
+company and its staff:
+
+```sh
+pnpm --filter @residencia/api seed:demo
+```
+
+The seed is idempotent. It makes sure the company `demo-residencia` exists
+(created through the same function as signup), with two sectors (Atendimento,
+Financeiro), five categories and four employees: an administrator, a manager
+and two mediators, with fixed, obviously fake CPFs. Running it again, or against
+a `demo-residencia` created by hand, only adds what is missing and never changes
+an existing row. It prints the staff table at the end. Open
+`/e/demo-residencia/entrar` in the frontend and, under "Entrar como funcionário
+(simulação do gov.br)", type one of the printed CPFs. It refuses to run when
+`NODE_ENV` is `production`.
+
+**The simulation signs in anyone who knows a staff CPF, with no password.** The
+API refuses to start with `STAFF_LOGIN_SIMULATION=true` and `NODE_ENV=production`,
+so every deployment must set `NODE_ENV=production`. It is off by default, logs a
+warning at startup when on, and is ignored when a Gov.br client is configured.
+
 Every variable the API reads is listed with its default in
 [`apps/api/.env.example`](apps/api/.env.example). Configuration is checked at
 startup and the API refuses to start with every problem listed: a missing
@@ -183,16 +209,19 @@ There are three ways in, and none of them can produce staff access:
 - **Identified consumer** — register, then log in with email and password.
 - **Anonymous consumer** — mint an account holding no identity at all, and sign
   in with the access key it issues.
-- **Employee** — Gov.br only. Employees have no password.
+- **Employee** — Gov.br only. Employees have no password. For development and
+  demos only, `STAFF_LOGIN_SIMULATION` adds a stand-in for the Gov.br step (see
+  [Demo data and signing in as staff](#demo-data-and-signing-in-as-staff)).
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null,"company":{"slug":"…","name":"…"}}` for a visitor with no session; otherwise includes the current account under `account`. `company.name` is the company's trade name (never the legal name or CPF/CNPJ). Does not create a session by itself. |
+| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null,"company":{"slug":"…","name":"…"},"staffSignIn":"NONE"}` for a visitor with no session; otherwise includes the current account under `account`. `company.name` is the company's trade name (never the legal name or CPF/CNPJ). `staffSignIn` is `GOVBR` when a Gov.br client is configured (it wins), `SIMULATED` when only `STAFF_LOGIN_SIMULATION` is on, else `NONE`; clients offer the matching staff sign-in. Does not create a session by itself. |
 | `GET /api/auth/csrf` | Public, no company needed. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
 | `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
 | `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
+| `POST /api/auth/simulated-staff-login` | Development only: installed only when `STAFF_LOGIN_SIMULATION=true` and no Gov.br client is configured, otherwise the path does not exist. Public with CSRF, throttled per IP like `/api/auth/login`. Accepts `cpf` (eleven digits with valid check digits; formatting is ignored). Signs in the enabled employee of the request's company with that CPF, with their role's permissions, and returns the account. It never binds or changes the Gov.br subject. An unknown CPF, a disabled employee and another company's employee all answer the same `401`. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
 | `POST /api/auth/logout` | Requires CSRF, no company needed; ends the Redis session, clears the cookie, and returns `204`. |
 | `GET /oauth2/authorization/govbr?company=<slug>` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff cannot sign in at all. A browser navigation cannot carry `X-Company`, so the company rides in the query: `400` without a valid one, `404` for an unknown or disabled one. |
@@ -251,7 +280,10 @@ answers `401` with an `ApiError`.
 
 Because staff rows must pre-exist, a company's first administrator comes from
 its signup. Nothing else creates staff yet. Gov.br login has never run against
-the real provider, and the confiability level (selo) is not checked.
+the real provider, and the confiability level (selo) is not checked. The
+simulated login in development ends the same way the callback does (find the
+employee, require it enabled, build the account from its role) but trusts a
+typed CPF, which is why it cannot be enabled in production.
 
 ### Roles and permissions
 
@@ -708,7 +740,9 @@ selection through `/api/auth/session` and remembers it in sessionStorage for tha
 tab. API calls send `X-Company`; the staff login link sends `?company=` to Gov.br.
 “Trocar empresa” opens the selector and reloads the app after a successful selection,
 discarding cached company data. This does not create concurrent company sessions:
-the backend still uses one session cookie. Gov.br requires provider configuration.
+the backend still uses one session cookie. Gov.br requires provider configuration;
+without it, the sign-in page follows `staffSignIn` from the session: a Gov.br link
+(`GOVBR`), the simulated CPF form (`SIMULATED`) or nothing for staff (`NONE`).
 
 For local development, Vite proxies `/api`, `/oauth2` and `/login/oauth2` to
 `VITE_API_PROXY_TARGET` (default `http://localhost:8080`). Configure the Gov.br

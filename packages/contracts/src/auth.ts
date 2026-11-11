@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { AccessScope, AccountKind, Permission, RoleCode } from './enums';
+import { Cpf } from './company';
+import { AccessScope, AccountKind, Permission, RoleCode, StaffSignIn } from './enums';
 
 /** The header every POST, PUT, PATCH and DELETE carries its CSRF token in. */
 export const CSRF_HEADER_NAME = 'X-CSRF-TOKEN';
@@ -30,6 +31,13 @@ export const KeyLoginRequest = z.object({
   key: z.string().trim().min(1).max(128),
 });
 export type KeyLoginRequest = z.infer<typeof KeyLoginRequest>;
+
+/**
+ * The development-only stand-in for the Gov.br step: the CPF Gov.br would have confirmed. Formatted
+ * input is accepted and reduced to its digits.
+ */
+export const SimulatedStaffLoginRequest = z.object({ cpf: Cpf });
+export type SimulatedStaffLoginRequest = z.infer<typeof SimulatedStaffLoginRequest>;
 
 /**
  * The cargo an employee holds. `code` is null for a role the installation
@@ -65,7 +73,8 @@ export type AccountResponse = z.infer<typeof AccountResponse>;
  * Whether this request carries a signed-in account. `account` is null for a
  * visitor with no session at all, which is not the same as an anonymous
  * consumer: that one is signed in and reports `anonymous: true`. `company` is the company the
- * request resolved to; only its slug and trade name are public.
+ * request resolved to; only its slug and trade name are public. `staffSignIn` says which staff
+ * sign-in the installation offers.
  */
 export const SessionCompany = z.object({
   slug: z.string(),
@@ -77,6 +86,7 @@ export const AuthSessionResponse = z.object({
   authenticated: z.boolean(),
   account: AccountResponse.nullable(),
   company: SessionCompany,
+  staffSignIn: StaffSignIn,
 });
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponse>;
 

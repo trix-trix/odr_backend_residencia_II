@@ -103,6 +103,7 @@ describe('sessions follow the account', () => {
         authenticated: false,
         account: null,
         company: { slug: 'test-company', name: 'test-company' },
+        staffSignIn: 'NONE',
       });
       expect((await staff.get('/api/auth/me')).statusCode).toBe(401);
     });

@@ -25,6 +25,7 @@ const visitante: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 const categoria = {
@@ -87,6 +88,7 @@ describe('NewTicketPage', () => {
       authenticated: true,
       account: conta,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
     });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Nova reclamação' })).toBeTruthy();
@@ -104,6 +106,7 @@ describe('NewTicketPage', () => {
       authenticated: true,
       account: conta,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
     });
     const user = userEvent.setup();
 
@@ -119,6 +122,7 @@ describe('NewTicketPage', () => {
     renderAt('/reclamacoes/nova', {
       authenticated: true,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
       account: { ...conta, name: null, email: null, anonymous: true },
     });
     const user = userEvent.setup();
@@ -138,6 +142,7 @@ describe('NewTicketPage', () => {
       authenticated: true,
       account: conta,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
     });
     const user = userEvent.setup();
 

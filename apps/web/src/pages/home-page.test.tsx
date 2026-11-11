@@ -25,6 +25,7 @@ const visitante: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 /** A staff account; the home page follows its permissions, not its role. */
@@ -32,6 +33,7 @@ function equipe(permissions: AccountResponse['permissions']): AuthSessionRespons
   return {
     authenticated: true,
     company: { slug: 'acme', name: 'Acme' },
+    staffSignIn: 'NONE',
     account: {
       id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
       name: 'Marina Lopes',
@@ -133,14 +135,24 @@ describe('HomePage', () => {
   });
 
   it('greets a signed-in consumer by first name', async () => {
-    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
+    renderHome({
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
+    });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
     expect(screen.queryByText('Esta área estará disponível em breve.')).toBeNull();
   });
 
   it('offers the complaint list and the new complaint form to a signed-in consumer', async () => {
-    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
+    renderHome({
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
+    });
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     const main = within(screen.getByRole('main'));
@@ -156,6 +168,7 @@ describe('HomePage', () => {
     renderHome({
       authenticated: true,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
       account: { ...conta, name: null, email: null, anonymous: true },
     });
 
@@ -213,7 +226,12 @@ describe('HomePage', () => {
   });
 
   it('does not offer the administration card to a consumer', async () => {
-    renderHome({ authenticated: true, account: conta, company: { slug: 'acme', name: 'Acme' } });
+    renderHome({
+      authenticated: true,
+      account: conta,
+      company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
+    });
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     expect(screen.queryByRole('link', { name: 'Abrir administração' })).toBeNull();

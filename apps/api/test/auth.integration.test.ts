@@ -64,6 +64,7 @@ describe('authentication', () => {
       authenticated: false,
       account: null,
       company: { slug: 'test-company', name: 'test-company' },
+      staffSignIn: 'NONE',
     });
     expect(visitor.cookie).toBeUndefined();
 

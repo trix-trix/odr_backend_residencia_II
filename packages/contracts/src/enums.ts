@@ -55,6 +55,14 @@ export type RoleCode = z.infer<typeof RoleCode>;
 export const AccountKind = z.enum(['CONSUMER', 'EMPLOYEE']);
 export type AccountKind = z.infer<typeof AccountKind>;
 
+/**
+ * How staff can sign in on this installation, reported by the session endpoint so a client
+ * offers the right control. `SIMULATED` is a development stand-in for Gov.br, never available
+ * in production; `NONE` means staff cannot sign in at all.
+ */
+export const StaffSignIn = z.enum(['GOVBR', 'SIMULATED', 'NONE']);
+export type StaffSignIn = z.infer<typeof StaffSignIn>;
+
 /** Who did something: a consumer, an employee, or the installation itself. */
 export const ActorKind = z.enum(['CONSUMER', 'EMPLOYEE', 'SYSTEM']);
 export type ActorKind = z.infer<typeof ActorKind>;

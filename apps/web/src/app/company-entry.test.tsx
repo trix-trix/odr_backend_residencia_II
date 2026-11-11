@@ -36,6 +36,7 @@ it('goes to the company address with a full page load once the server knows it',
     authenticated: false,
     account: null,
     company: { slug: 'acme', name: 'Acme' },
+    staffSignIn: 'NONE',
   });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })));
   const assign = vi.fn();

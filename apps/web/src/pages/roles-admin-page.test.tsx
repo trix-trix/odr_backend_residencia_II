@@ -76,11 +76,17 @@ function renderApp(respostas: Respostas) {
       if (url.includes('/api/auth/session')) {
         const sessao: AuthSessionResponse =
           respostas.conta === null
-            ? { authenticated: false, account: null, company: { slug: 'acme', name: 'Acme' } }
+            ? {
+                authenticated: false,
+                account: null,
+                company: { slug: 'acme', name: 'Acme' },
+                staffSignIn: 'NONE',
+              }
             : {
                 authenticated: true,
                 account: respostas.conta,
                 company: { slug: 'acme', name: 'Acme' },
+                staffSignIn: 'NONE',
               };
         return json(sessao);
       }

@@ -22,12 +22,20 @@ const app = await buildApp({
   storage: await createStorage(config),
   govBr: config.govBr ? await createGovBrClient(config.govBr) : null,
   logger:
-    process.stdout.isTTY && process.env['NODE_ENV'] !== 'production'
+    process.stdout.isTTY && !config.production
       ? { level: config.logLevel, transport: { target: 'pino-pretty' } }
       : { level: config.logLevel },
 });
 
-if (!config.govBr) {
+if (config.govBr) {
+  if (config.staffLoginSimulation) {
+    app.log.warn('STAFF_LOGIN_SIMULATION is ignored because a Gov.br client is configured');
+  }
+} else if (config.staffLoginSimulation) {
+  app.log.warn(
+    'STAFF_LOGIN_SIMULATION is ON: any CPF of an enabled employee signs in without Gov.br. Development only',
+  );
+} else {
   app.log.warn('No Gov.br client is configured, so staff cannot sign in');
 }
 

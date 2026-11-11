@@ -13,6 +13,7 @@ const visitante: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 /** A staff account; the menu and the admin home follow its permissions, not its role. */
@@ -33,7 +34,12 @@ function equipe(permissions: Permission[]): AuthSessionResponse {
     },
     permissions,
   };
-  return { authenticated: true, account, company: { slug: 'acme', name: 'Acme' } };
+  return {
+    authenticated: true,
+    account,
+    company: { slug: 'acme', name: 'Acme' },
+    staffSignIn: 'NONE',
+  };
 }
 
 function json(corpo: unknown, status = 200): Response {

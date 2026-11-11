@@ -25,6 +25,7 @@ const signedOut: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 function json(body: unknown, status = 200): Response {

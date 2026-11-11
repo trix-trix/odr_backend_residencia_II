@@ -16,6 +16,7 @@ import {
   logout,
   register,
   registerAnonymous,
+  simulatedStaffLogin,
 } from './api';
 
 vi.mock('@/lib/api/client', () => ({
@@ -126,6 +127,29 @@ describe('auth api', () => {
         schema: AccountResponse,
       }),
     );
+    expect(resetCsrfTokenMock).not.toHaveBeenCalled();
+  });
+
+  it('simulatedStaffLogin posts the CPF and resets the CSRF token', async () => {
+    const body = { cpf: '52998224725' };
+
+    await simulatedStaffLogin(body);
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: '/api/auth/simulated-staff-login',
+        method: 'POST',
+        body,
+        schema: AccountResponse,
+      }),
+    );
+    expect(resetCsrfTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('simulatedStaffLogin leaves the CSRF token alone when the request fails', async () => {
+    apiRequestMock.mockRejectedValueOnce(new Error('unauthorized'));
+
+    await expect(simulatedStaffLogin({ cpf: '52998224725' })).rejects.toThrow('unauthorized');
     expect(resetCsrfTokenMock).not.toHaveBeenCalled();
   });
 });

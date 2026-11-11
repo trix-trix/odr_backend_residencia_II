@@ -94,6 +94,7 @@ function renderApp(
     authenticated: true,
     account: conta(permissions),
     company: { slug: 'acme', name: 'Acme' },
+    staffSignIn: 'NONE',
   };
   const chamadas: string[] = [];
   const atualizacoes: Array<{ id: string; body: UpdateEmployeeRequest }> = [];

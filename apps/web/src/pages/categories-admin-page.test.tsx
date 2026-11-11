@@ -39,11 +39,13 @@ const sessaoEquipe: AuthSessionResponse = {
   authenticated: true,
   account: equipe,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 const semPermissao: AuthSessionResponse = {
   authenticated: true,
   account: { ...equipe, role: null, permissions: [] },
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 const categoria: CategoryResponse = {

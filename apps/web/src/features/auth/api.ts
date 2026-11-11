@@ -5,6 +5,7 @@ import {
   type KeyLoginRequest,
   type LoginRequest,
   type RegisterRequest,
+  type SimulatedStaffLoginRequest,
 } from '@residencia/contracts';
 
 import { apiRequest, resetCsrfToken } from '@/lib/api/client';
@@ -48,6 +49,21 @@ export async function login(body: LoginRequest): Promise<AccountResponse> {
 export async function loginWithKey(body: KeyLoginRequest): Promise<AccountResponse> {
   const account = await apiRequest({
     path: '/api/auth/key',
+    method: 'POST',
+    body,
+    schema: AccountResponse,
+  });
+  // Signing in rotates the session and discards the CSRF secret with it.
+  resetCsrfToken();
+  return account;
+}
+
+/** Development only: the API offers it when the session reports `staffSignIn: 'SIMULATED'`. */
+export async function simulatedStaffLogin(
+  body: SimulatedStaffLoginRequest,
+): Promise<AccountResponse> {
+  const account = await apiRequest({
+    path: '/api/auth/simulated-staff-login',
     method: 'POST',
     body,
     schema: AccountResponse,

@@ -49,6 +49,7 @@ const sessao: AuthSessionResponse = {
   authenticated: true,
   account: conta,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 interface Chamada {

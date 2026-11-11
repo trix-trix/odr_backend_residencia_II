@@ -22,11 +22,17 @@ const conta: AccountResponse = {
 };
 
 const empresa = { slug: 'minha-empresa', name: 'Minha Empresa Ltda' };
-const visitante: AuthSessionResponse = { authenticated: false, account: null, company: empresa };
+const visitante: AuthSessionResponse = {
+  authenticated: false,
+  account: null,
+  company: empresa,
+  staffSignIn: 'NONE',
+};
 const autenticada: AuthSessionResponse = {
   authenticated: true,
   account: { ...conta },
   company: empresa,
+  staffSignIn: 'NONE',
 };
 
 /** A staff account; the menu follows its permissions, not its role. */
@@ -34,6 +40,7 @@ function equipe(permissions: AccountResponse['permissions']): AuthSessionRespons
   return {
     authenticated: true,
     company: empresa,
+    staffSignIn: 'NONE',
     account: {
       id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
       name: 'Marina Lopes',
@@ -56,6 +63,7 @@ const anonima: AuthSessionResponse = {
   authenticated: true,
   account: { ...conta, name: null, email: null, anonymous: true },
   company: empresa,
+  staffSignIn: 'NONE',
 };
 
 function json(body: unknown): Response {

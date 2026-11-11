@@ -19,11 +19,17 @@ const ANONYMOUS_ACCOUNT = {
   permissions: [],
 };
 
-const SIGNED_OUT = { authenticated: false, account: null, company: { slug: 'acme', name: 'Acme' } };
+const SIGNED_OUT = {
+  authenticated: false,
+  account: null,
+  company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
+};
 const SIGNED_IN = {
   authenticated: true,
   account: ANONYMOUS_ACCOUNT,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 const CSRF = { headerName: 'X-CSRF-TOKEN', token: 't' };
 

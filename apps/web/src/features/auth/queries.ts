@@ -2,7 +2,15 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 
 import type { AuthSessionResponse } from '@residencia/contracts';
 
-import { fetchSession, login, loginWithKey, logout, register, registerAnonymous } from './api';
+import {
+  fetchSession,
+  login,
+  loginWithKey,
+  logout,
+  register,
+  registerAnonymous,
+  simulatedStaffLogin,
+} from './api';
 
 export const authKeys = {
   session: ['auth', 'session'] as const,
@@ -42,6 +50,14 @@ export function useKeyLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: loginWithKey,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
+  });
+}
+
+export function useSimulatedStaffLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: simulatedStaffLogin,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
   });
 }

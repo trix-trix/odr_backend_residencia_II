@@ -45,6 +45,7 @@ it('renders the app, under the base path, for a known company', async () => {
         authenticated: false,
         account: null,
         company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
       }),
       { status: 200 },
     ),

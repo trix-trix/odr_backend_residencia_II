@@ -50,16 +50,19 @@ const sessaoAutenticada: AuthSessionResponse = {
   authenticated: true,
   account: conta,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 const sessaoSemPermissao: AuthSessionResponse = {
   authenticated: true,
   account: semPermissao,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 const visitante: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 const mediacao: MediationResponse = {

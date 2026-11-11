@@ -111,7 +111,9 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Run Gov.br login against the real provider and decide whether to require a
   confiability level (selo). It has only been exercised through a mocked OIDC
   user (Java) and a stand-in session route (Node), and no client is configured,
-  so staff cannot sign in at all yet. The Node callback answers a refused login
+  so staff cannot sign in at all yet (development and demos use the simulated
+  staff login, `STAFF_LOGIN_SIMULATION`, which replaces nothing in production and
+  does not close this item). The Node callback answers a refused login
   with a 401 JSON error rather than redirecting; confirm what the frontend wants.
 - [ ] Implement password recovery and email verification for identified
   consumers. Employees need neither, holding no password.

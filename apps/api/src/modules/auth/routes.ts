@@ -7,6 +7,8 @@ import {
   KeyLoginRequest,
   LoginRequest,
   RegisterRequest,
+  SimulatedStaffLoginRequest,
+  type StaffSignIn,
 } from '@residencia/contracts';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -20,11 +22,11 @@ import { apiError } from '../../plugins/errors';
 import { rateLimit } from '../../plugins/rate-limit';
 import { csrfToken, signIn, signOut } from '../../plugins/session';
 import { presentAccessKey } from './access-key';
-import { consumerAccount, staffAccount, toAccountResponse } from './account';
+import { consumerAccount, toAccountResponse } from './account';
 import { loginWithKey, loginWithPassword, registerAnonymous, registerConsumer } from './accounts';
 import { findCompanyById, findCompanyBySlug } from '../companies/companies';
 import { type GovBrClient, cpfOf } from './govbr';
-import { findRole, resolveGovLogin } from './staff';
+import { accountForEmployee, resolveGovLogin, resolveSimulatedLogin } from './staff';
 
 // Consumers sign in with a password or an access key; staff only through
 // Gov.br. Nothing here can produce staff access for a consumer. Every account
@@ -39,6 +41,12 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
   // be cleared whichever company it was for.
   const companyFreeRoute = { access: 'public', company: 'none' } as const;
   const limits = app.config.authRateLimits;
+  // Gov.br wins when both are configured: the simulation then adds no route and is not reported.
+  const staffSignIn: StaffSignIn = govBr
+    ? 'GOVBR'
+    : app.config.staffLoginSimulation
+      ? 'SIMULATED'
+      : 'NONE';
   // By IP, never by account: these endpoints mint or accept accounts, so an account-keyed
   // bucket would be a fresh one for anyone who can make an account.
   const limit = (name: keyof typeof limits) =>
@@ -60,6 +68,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
         authenticated: request.account !== null,
         account: request.account ? toAccountResponse(request.account) : null,
         company: { slug, name: tradeName },
+        staffSignIn,
       };
     },
   );
@@ -145,6 +154,31 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
     },
   );
 
+  // Development and demos only (STAFF_LOGIN_SIMULATION; config refuses it in production). The
+  // typed CPF stands in for the identity Gov.br would confirm, so everything after that point is
+  // the callback's: an enabled employee of this company, signed in with their role's permissions.
+  // Unknown CPF, disabled employee and another company's employee are one indistinguishable 401.
+  if (staffSignIn === 'SIMULATED') {
+    app.post(
+      '/api/auth/simulated-staff-login',
+      {
+        config: publicRoute,
+        preHandler: limit('login'),
+        schema: { body: SimulatedStaffLoginRequest, response: { 200: AccountResponse } },
+      },
+      async (request) => {
+        const staff = await withCompany(app.db, companyOf(request).id, (tx) =>
+          resolveSimulatedLogin(tx, request.body.cpf),
+        );
+        if (!staff) {
+          throw httpErrors.unauthorized('This CPF is not provisioned as staff for this company.');
+        }
+        await signIn(request, staff);
+        return toAccountResponse(staff);
+      },
+    );
+  }
+
   // Without a Gov.br client these routes do not exist and staff cannot sign in.
   // The paths are Spring Security's, so a client already registered keeps its redirect URI.
   if (!govBr) {
@@ -191,15 +225,12 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
     }
     // Gov.br authorizes nothing: only a provisioned employee of this company gets in, with their
     // role's permissions.
-    const staff = await withCompany(app.db, pending.companyId, async (tx) => {
-      const employee = await resolveGovLogin(
+    const staff = await withCompany(app.db, pending.companyId, async (tx) =>
+      accountForEmployee(
         tx,
-        cpfOf(identity, govBr.config.cpfClaim),
-        identity.subject,
-      );
-      const role = employee ? await findRole(tx, employee.roleId) : null;
-      return employee && role ? staffAccount(employee, role) : null;
-    });
+        await resolveGovLogin(tx, cpfOf(identity, govBr.config.cpfClaim), identity.subject),
+      ),
+    );
     if (!staff) {
       return reply
         .code(401)

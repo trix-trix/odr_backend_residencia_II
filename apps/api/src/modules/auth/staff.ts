@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import type { Executor } from '../../db';
 import { type Employee, employee, role } from '../../db/schema';
+import { type Account, staffAccount } from './account';
 
 /** The eleven digits of a CPF, or null; formatting never blocks a match. */
 export function normalizeCpf(cpf: string | null | undefined): string | null {
@@ -52,4 +53,26 @@ export async function resolveGovLogin(
 export async function findRole(db: Executor, roleId: string) {
   const [found] = await db.select().from(role).where(eq(role.id, roleId));
   return found ?? null;
+}
+
+/**
+ * The account an employee signs in as, built from their role: the step both the Gov.br callback
+ * and the simulated login end with. Null when the employee is missing or their role is.
+ */
+export async function accountForEmployee(
+  db: Executor,
+  found: Employee | null,
+): Promise<Account | null> {
+  const staffRole = found ? await findRole(db, found.roleId) : null;
+  return found && staffRole ? staffAccount(found, staffRole) : null;
+}
+
+/**
+ * What the simulated login does once the typed CPF stands in for Gov.br's confirmation: an
+ * enabled employee of this company, matched on CPF alone. Unlike `resolveGovLogin` it neither
+ * binds nor reads a Gov.br subject, so a simulated sign-in leaves the row exactly as it was.
+ */
+export async function resolveSimulatedLogin(db: Executor, cpf: string): Promise<Account | null> {
+  const [found] = await db.select().from(employee).where(eq(employee.cpf, cpf));
+  return found?.enabled ? accountForEmployee(db, found) : null;
 }

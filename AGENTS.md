@@ -241,6 +241,16 @@ There are three ways in, and none of them can produce staff access:
   `/api/auth/key` signs them back in later.
 - **Employee** — Gov.br only, through OIDC authorization code with PKCE
   (`modules/auth/govbr.ts`). Employees have no `password_hash` column.
+  **Development only:** `STAFF_LOGIN_SIMULATION=true` installs
+  `POST /api/auth/simulated-staff-login`, which signs in the enabled employee of
+  the request's company from a typed CPF, through the same `accountForEmployee`
+  step as the callback and without touching `gov_sub`. `loadConfig` refuses it
+  when `NODE_ENV=production`, so deployments must set that; Gov.br configured
+  wins and the route is then absent. `AuthSessionResponse.staffSignIn`
+  (`GOVBR | SIMULATED | NONE`) tells the frontend which sign-in to show. Never
+  add a second way to trust a typed identity, and never enable this outside
+  development or demos. `pnpm --filter @residencia/api seed:demo` creates the
+  `demo-residencia` company with fake staff for it.
 
 The access key is split into a selector and a verifier because a stored value
 must be both hashed and findable: a per-row salted hash cannot be looked up
@@ -449,7 +459,8 @@ tree when this guide was last revised, not permanent architectural requirements.
   administrator disables the row, and the per-request lookup is uncached (one
   join in its own `withCompany` transaction).
 - Gov.br login has never run against the real provider: no client is
-  configured, and the confiability level (selo) is not checked. A refused login
+  configured, and the confiability level (selo) is not checked. The simulated
+  staff login stands in for it in development and demos only. A refused login
   answers 401 JSON instead of redirecting.
 - An anonymous consumer cannot yet attach contact details to stop being
   anonymous, and there is no key rotation or revocation.

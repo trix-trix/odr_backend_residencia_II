@@ -33,11 +33,13 @@ const autenticado: AuthSessionResponse = {
   authenticated: true,
   account: conta,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 const visitante: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 const chamado: TicketResponse = {
@@ -208,7 +210,12 @@ describe('TicketDetailPage', () => {
       permissions: ['TICKET_PRIORITIZE'],
     };
     stubServer({
-      sessao: { authenticated: true, account: equipe, company: { slug: 'acme', name: 'Acme' } },
+      sessao: {
+        authenticated: true,
+        account: equipe,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+      },
     });
     renderAt(`/reclamacoes/${TICKET_ID}`);
 

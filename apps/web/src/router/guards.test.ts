@@ -12,6 +12,7 @@ const visitor: AuthSessionResponse = {
   authenticated: false,
   account: null,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 const ana: AccountResponse = {
@@ -29,6 +30,7 @@ const signedIn: AuthSessionResponse = {
   authenticated: true,
   account: ana,
   company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
 };
 
 /**
@@ -76,6 +78,7 @@ describe('requirePermission', () => {
     const withoutPermission: AuthSessionResponse = {
       authenticated: true,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
       account: { ...ana, permissions: [] },
     };
     await expect(guard({ context: contextWith(withoutPermission) })).rejects.toMatchObject({
@@ -93,6 +96,7 @@ describe('requirePermission', () => {
     const customRole: AuthSessionResponse = {
       authenticated: true,
       company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
       account: {
         ...ana,
         role: {
