@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 
 import { Button } from '@/components/ui/button';
 import { useLogout, useSession } from '@/features/auth/queries';
+import { NotificationsLink } from '@/features/notifications/components/notifications-link';
 
 const linkClass =
   'rounded-md px-2 py-1 font-medium text-foreground underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -52,6 +53,7 @@ export function RootLayout() {
                 <Link to="/reclamacoes/nova" className={linkClass}>
                   Nova reclamação
                 </Link>
+                <NotificationsLink className={linkClass} />
                 {account?.anonymous ? (
                   <span className="px-2 text-muted-foreground">Acesso anônimo</span>
                 ) : account?.name ? (

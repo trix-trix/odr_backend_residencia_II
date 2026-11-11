@@ -112,6 +112,13 @@ de cada uma está no arquivo indicado de `packages/contracts/src`.
 | `GET /api/tickets/{id}/attachments`, `GET /api/messages/{id}/attachments` | `attachments.ts` | lista |
 | `GET /api/attachments/{id}` | `attachments.ts` | metadados |
 | `GET /api/attachments/{id}/content` | `attachments.ts` | **redireciona** para uma URL curta de download |
+| `GET /api/tickets/{id}/conversations` | `conversations.ts` | `ConversationList`; caminho é suposição do frontend (onda W3) |
+| `GET /api/conversations/{id}/messages` | `conversations.ts` | `MessagePage` por cursor; `nextCursor` leva às mais **antigas** (suposição); `cursor` e `pageSize` |
+| `POST /api/conversations/{id}/messages` | `conversations.ts` | `SendMessageRequest` só com `content` (anexos sobem depois, pela rota de mensagem); `Idempotency-Key`; conversa encerrada → `409` |
+| `GET /api/notifications` | `notifications.ts` | `NotificationQuery` (`page`, `pageSize`, `unread`), devolve `NotificationPage` |
+| `GET /api/notifications/unread-count` | `notifications.ts` | `UnreadCountResponse` |
+| `POST /api/notifications/{id}/read` | `notifications.ts` | devolve a `NotificationResponse` com `readAt` |
+| `POST /api/notifications/read-all` | `notifications.ts` | `204` |
 
 Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
 `/__mock/storage/{id}`, `access` sem sessão nem CSRF, só para o par de URLs de
@@ -120,15 +127,16 @@ Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
 
 ### Planejadas pelos contratos, ainda sem cliente (prioridade 2 em diante)
 
+Conversas e notificações (onda W3) já têm cliente e estão na tabela acima.
+
 Para cada arquivo abaixo, **ler o contrato e derivar as rotas dele**; não inventar
 caminhos. Se o contrato não disser o caminho, usar o padrão REST dos de cima e
 registrar a escolha no README do pacote. Implementar na ordem das ondas de
 [../../apps/web/PLAN.md](../../apps/web/PLAN.md) conforme cada onda for começar:
 
-1. `conversations.ts`, `notifications.ts` (onda W3).
-2. `mediation.ts` e as ações de equipe em `tickets.ts` (onda W5).
-3. `admin.ts` (onda W6).
-4. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
+1. `mediation.ts` e as ações de equipe em `tickets.ts` (onda W5).
+2. `admin.ts` (onda W6).
+3. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
 
 Rotas de IA (onda W4) só depois de a decisão de produto existir.
 

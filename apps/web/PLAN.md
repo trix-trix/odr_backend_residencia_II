@@ -54,10 +54,30 @@ Pendente dentro desta onda: ligar o rascunho do usuário logado ao assistente
 (`useDraft`, `useSaveDraft`, `useDiscardDraft` já existem em
 `src/features/tickets/queries.ts`).
 
-### W3 — Conversas e notificações — ⬜
+### W3 — Conversas e notificações — ✅
 
-Conversa do caso (uma por tipo: `ATTENDANCE`, `MEDIATION`), envio de mensagens com
-anexos, central de notificações. Contratos: `conversations.ts`, `notifications.ts`.
+Painel de conversa no detalhe do caso (uma conversa por tipo, `ATTENDANCE` e
+`MEDIATION`, com alternador quando há mais de uma), lista de mensagens com "Ver mensagens
+anteriores", envio de mensagem com anexos, link "Notificações" com contador de não lidas
+no menu e a página `/notificacoes`. Contratos: `conversations.ts`, `notifications.ts`.
+Código em `src/features/conversations` e `src/features/notifications`.
+
+Suposições desta onda, a confirmar quando a API existir:
+
+- Caminhos (os contratos só definem as formas): `GET /api/tickets/{id}/conversations`,
+  `GET` e `POST /api/conversations/{id}/messages`, `GET /api/notifications`,
+  `GET /api/notifications/unread-count`, `POST /api/notifications/{id}/read`,
+  `POST /api/notifications/read-all`.
+- `nextCursor` das mensagens leva às **mais antigas**; a lista é exibida da mais antiga
+  para a mais nova.
+- Anexo de mensagem: o envio exige o id da mensagem
+  (`POST /api/messages/{id}/attachments`), embora `SendMessageRequest` aceite
+  `attachmentIds`. O frontend envia a mensagem primeiro e os arquivos depois, e uma falha de
+  anexo não desfaz a mensagem. O contrato precisa resolver essa contradição.
+- Sem canal ao vivo: mensagens atualizam a cada 15 s e o contador de não lidas a cada 60 s
+  (`MESSAGES_POLL_MS`, `UNREAD_POLL_MS`). O canal de WebSocket é uma etapa futura.
+- Uma falha de anexo permanece na lista do compositor até o próximo envio, que a descarta
+  sem aviso.
 
 ### W4 — Ciclo de IA — ⬜
 

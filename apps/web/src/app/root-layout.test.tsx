@@ -42,6 +42,7 @@ function stubServer(session: AuthSessionResponse) {
     const method = init?.method ?? 'GET';
     if (url === '/api/auth/session') return json(session);
     if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
+    if (url === '/api/notifications/unread-count') return json({ count: 2 });
     if (url === '/api/auth/logout' && method === 'POST') {
       return new Response(null, { status: 204 });
     }
@@ -110,6 +111,27 @@ describe('RootLayout', () => {
     await within(nav).findByRole('link', { name: 'Entrar' });
     expect(within(nav).queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
     expect(within(nav).queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
+  });
+
+  it('offers the notifications link with the unread count to a signed-in account', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    const link = await nav.findByRole('link', { name: 'Notificações, 2 não lidas' });
+    expect(link.getAttribute('href')).toBe('/notificacoes');
+  });
+
+  it('does not offer notifications, or call the unread count, to a visitor', async () => {
+    const fetchMock = stubServer(visitante);
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    await nav.findByRole('link', { name: 'Entrar' });
+    expect(nav.queryByRole('link', { name: /^Notificações/ })).toBeNull();
+    expect(
+      fetchMock.mock.calls.some(([url]) => url.toString() === '/api/notifications/unread-count'),
+    ).toBe(false);
   });
 
   it('shows the anonymous label for an anonymous account', async () => {

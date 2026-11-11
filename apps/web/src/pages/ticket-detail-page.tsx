@@ -3,6 +3,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
 import { TicketDetail } from '@/features/tickets/components/ticket-detail';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
@@ -32,6 +33,7 @@ export function TicketDetailPage() {
       {ticket.data ? (
         <>
           <TicketDetail ticket={ticket.data} />
+          <ConversationPanel ticketId={ticketId} />
           <TicketAttachments ticketId={ticketId} />
           <TicketTimeline
             events={events.data ?? []}

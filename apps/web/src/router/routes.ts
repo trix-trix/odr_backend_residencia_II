@@ -10,6 +10,7 @@ import { KeyLoginPage } from '@/pages/key-login-page';
 import { LoginPage } from '@/pages/login-page';
 import { MyTicketsPage } from '@/pages/my-tickets-page';
 import { NewTicketPage } from '@/pages/new-ticket-page';
+import { NotificationsPage } from '@/pages/notifications-page';
 import { RegisterPage } from '@/pages/register-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
 
@@ -85,6 +86,13 @@ const ticketDetailRoute = createRoute({
   component: TicketDetailPage,
 });
 
+const notificationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/notificacoes',
+  beforeLoad: requireAuth,
+  component: NotificationsPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -94,4 +102,5 @@ export const routeTree = rootRoute.addChildren([
   myTicketsRoute,
   newTicketRoute,
   ticketDetailRoute,
+  notificationsRoute,
 ]);
