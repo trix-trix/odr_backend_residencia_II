@@ -12,6 +12,8 @@ coverage/
 
 # Local attachment storage (STORAGE_LOCAL_ROOT).
 data/
+!apps/web/src/data/
+!apps/web/src/data/demo-data.ts
 
 # Editors.
 .idea/
