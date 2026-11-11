@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { useLogout, useSession } from '@/features/auth/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 const linkClass =
   'rounded-md px-2 py-1 font-medium text-foreground underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -47,12 +48,26 @@ export function RootLayout() {
 
             {session?.authenticated && (
               <>
-                <Link to="/reclamacoes" className={linkClass}>
-                  Minhas reclamações
-                </Link>
-                <Link to="/reclamacoes/nova" className={linkClass}>
-                  Nova reclamação
-                </Link>
+                {account?.kind === 'CONSUMER' && (
+                  <>
+                    <Link to="/reclamacoes" className={linkClass}>
+                      Minhas reclamações
+                    </Link>
+                    <Link to="/reclamacoes/nova" className={linkClass}>
+                      Nova reclamação
+                    </Link>
+                  </>
+                )}
+                {hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']) && (
+                  <Link to="/atendimentos" className={linkClass}>
+                    Atendimentos
+                  </Link>
+                )}
+                {hasPermission(account, 'MEDIATION_CONDUCT') && (
+                  <Link to="/mediacoes" className={linkClass}>
+                    Mediações
+                  </Link>
+                )}
                 <NotificationsLink className={linkClass} />
                 {account?.anonymous ? (
                   <span className="px-2 text-muted-foreground">Acesso anônimo</span>

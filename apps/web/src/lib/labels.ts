@@ -1,5 +1,9 @@
 import type {
+  AgreementParty,
+  AgreementStatus,
   ConversationType,
+  MediationStatus,
+  NoAgreementReason,
   ResolutionPath,
   TicketEventKind,
   TicketPriority,
@@ -39,6 +43,32 @@ export const resolutionPathLabels: Record<ResolutionPath, string> = {
 export const conversationTypeLabels: Record<ConversationType, string> = {
   ATTENDANCE: 'Atendimento',
   MEDIATION: 'Mediação',
+};
+
+export const mediationStatusLabels: Record<MediationStatus, string> = {
+  FORWARDED: 'Aguardando mediador',
+  REFUSED: 'Recusada',
+  IN_PROGRESS: 'Em andamento',
+  AGREEMENT_PENDING: 'Acordo pendente',
+  CLOSED: 'Encerrada',
+};
+
+export const agreementStatusLabels: Record<AgreementStatus, string> = {
+  PENDING: 'Aguardando aceite',
+  EFFECTIVE: 'Em vigor',
+  EXPIRED: 'Expirado',
+};
+
+export const agreementPartyLabels: Record<AgreementParty, string> = {
+  CONSUMER: 'Consumidor',
+  COLLABORATOR: 'Colaborador',
+  COMPANY: 'Empresa',
+};
+
+export const noAgreementReasonLabels: Record<NoAgreementReason, string> = {
+  PARTY_REFUSAL: 'Uma das partes recusou',
+  NO_AGREEMENT: 'As partes não chegaram a um acordo',
+  DEADLINE_EXPIRED: 'O prazo terminou',
 };
 
 export const ticketEventKindLabels: Record<TicketEventKind, string> = {

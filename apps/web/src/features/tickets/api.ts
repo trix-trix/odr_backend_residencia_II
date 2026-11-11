@@ -4,7 +4,13 @@ import {
   TicketEventList,
   TicketPage as TicketPageSchema,
   TicketResponse,
+  type AssignTicketRequest,
+  type ChooseResolutionPathRequest,
+  type CloseTicketRequest,
   type CreateTicketRequest,
+  type PrioritizeTicketRequest,
+  type ResolveTicketRequest,
+  type RouteTicketRequest,
   type SaveDraftRequest,
   type TicketListQuery,
   type TicketPage,
@@ -53,6 +59,43 @@ export function listTicketEvents(ticketId: string): Promise<TicketEventList> {
     path: `${TICKETS_PATH}/${encodeURIComponent(ticketId)}/events`,
     schema: TicketEventList,
   });
+}
+
+// Staff actions. The contracts define the bodies but not the paths, so these follow the
+// REST pattern of the routes that exist and are an assumption until the API implements them.
+// Each answers with the updated chamado.
+
+function postAction(ticketId: string, action: string, body: unknown): Promise<TicketResponse> {
+  return apiRequest({
+    path: `${TICKETS_PATH}/${encodeURIComponent(ticketId)}/${action}`,
+    method: 'POST',
+    body,
+    schema: TicketResponse,
+  });
+}
+
+export function routeTicket(ticketId: string, body: RouteTicketRequest) {
+  return postAction(ticketId, 'route', body);
+}
+
+export function assignTicket(ticketId: string, body: AssignTicketRequest) {
+  return postAction(ticketId, 'assign', body);
+}
+
+export function prioritizeTicket(ticketId: string, body: PrioritizeTicketRequest) {
+  return postAction(ticketId, 'priority', body);
+}
+
+export function chooseResolutionPath(ticketId: string, body: ChooseResolutionPathRequest) {
+  return postAction(ticketId, 'resolution-path', body);
+}
+
+export function resolveTicket(ticketId: string, body: ResolveTicketRequest) {
+  return postAction(ticketId, 'resolve', body);
+}
+
+export function closeTicket(ticketId: string, body: CloseTicketRequest) {
+  return postAction(ticketId, 'close', body);
 }
 
 /** `null` when the consumer has no draft; the API answers 404 for that case. */

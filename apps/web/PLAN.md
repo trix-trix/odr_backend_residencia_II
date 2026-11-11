@@ -86,12 +86,40 @@ recusar. O v3.6 prevê guardar o texto original criptografado. Entra como novo p
 assistente (`REGISTRATION_STEPS` em `registration/state.ts` já comenta o encaixe).
 Depende de decidir como a IA entra no produto.
 
-### W5 — Equipe e mediação — ⬜
+### W5 — Equipe e mediação — ✅
 
-"Meus atendimentos", resposta, encaminhamento e resolução pelo funcionário; o mediador
-aceita ou recusa, conduz e registra o acordo; o gerente supervisiona o setor. Contratos:
-`mediation.ts`, `tickets.ts`. A visibilidade por escopo (`SELF`, `SECTOR`,
-`INSTALLATION`) vem das permissões.
+Fila `/atendimentos` ("Meus atendimentos" e, com `TICKET_VIEW_ALL`, "Todos", com filtros de
+situação, tipo e busca), fila `/mediacoes`, e, no detalhe do caso, blocos que cada conta vê
+conforme as permissões: triagem (prioridade, assumir, encaminhar ao setor), resolução
+(caminho, encaminhar à mediação, resolver, encerrar), mediação (aceitar, recusar, encerrar)
+e acordo (aceitar ou recusar como consumidor; registrar acordo e ausência de acordo pela
+equipe). O menu e a página inicial mostram à equipe só o que as permissões permitem;
+"Minhas reclamações" e "Nova reclamação" ficaram só para consumidores. Contratos:
+`mediation.ts`, `tickets.ts`. Código em `src/features/mediation` e
+`src/features/tickets/components`.
+
+Suposições desta onda, a confirmar quando a API existir:
+
+- Caminhos (os contratos só definem os corpos): ações do chamado em
+  `POST /api/tickets/{id}/{route|assign|priority|resolution-path|resolve|close}`, todas
+  devolvendo o chamado; mediação em `GET /api/mediations`,
+  `GET` e `POST /api/tickets/{id}/mediations`, `POST /api/mediations/{id}/{accept|refuse|close}`;
+  acordo em `GET` e `POST /api/tickets/{id}/agreements`,
+  `POST /api/agreements/{id}/accept` e `POST /api/tickets/{id}/no-agreement`.
+- As filas usam `GET /api/tickets`: "Meus atendimentos" é o filtro `assigneeId` da própria
+  conta; o servidor é quem limita pelo escopo.
+- A tela não esconde ações pelo estado do chamado, porque a máquina de estados é decisão em
+  aberto: o servidor recusa o que for ilegal (`409`) e a tela mostra o erro. Só o chamado
+  `CLOSED` perde as ações.
+- "Assumir atendimento" atribui o chamado à própria conta. Atribuir a outra pessoa precisa
+  da lista de funcionários, que é da onda W6.
+- O prazo de aceite de um acordo é o fim do dia escolhido, no fuso do navegador.
+- `AgreementParty` tem `COLLABORATOR` e `COMPANY`, cargos do v3.6 que ainda não existem na
+  API; só a parte `CONSUMER` responde pela tela.
+- Mediação como fase do chamado ou tabela própria segue em aberto (contrato serve aos dois).
+- Ao encerrar o caso, a confirmação "Caso encerrado." some, porque a seção passa a mostrar
+  "Este caso está encerrado.".
+- A prioridade e o setor do bloco de triagem só são lidos quando o bloco monta.
 
 ### W6 — Administração — ⬜
 

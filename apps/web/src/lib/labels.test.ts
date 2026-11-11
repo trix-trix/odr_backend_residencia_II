@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AgreementParty,
+  AgreementStatus,
   ConversationType,
+  MediationStatus,
+  NoAgreementReason,
   ResolutionPath,
   TicketEventKind,
   TicketPriority,
@@ -9,7 +13,11 @@ import {
 } from '@residencia/contracts';
 
 import {
+  agreementPartyLabels,
+  agreementStatusLabels,
   conversationTypeLabels,
+  mediationStatusLabels,
+  noAgreementReasonLabels,
   resolutionPathLabels,
   ticketEventKindLabels,
   ticketPriorityLabels,
@@ -62,5 +70,38 @@ describe('label maps', () => {
 
   it('labels the closed status in Portuguese', () => {
     expect(ticketStatusLabels.CLOSED).toBe('Caso encerrado');
+  });
+
+  it('mediationStatusLabels has a label for every mediation status', () => {
+    expectEveryValueLabelled(
+      'mediationStatusLabels',
+      MediationStatus.options,
+      mediationStatusLabels,
+    );
+  });
+
+  it('agreementStatusLabels has a label for every agreement status', () => {
+    expectEveryValueLabelled(
+      'agreementStatusLabels',
+      AgreementStatus.options,
+      agreementStatusLabels,
+    );
+  });
+
+  it('agreementPartyLabels has a label for every agreement party', () => {
+    expectEveryValueLabelled('agreementPartyLabels', AgreementParty.options, agreementPartyLabels);
+  });
+
+  it('noAgreementReasonLabels has a label for every reason', () => {
+    expectEveryValueLabelled(
+      'noAgreementReasonLabels',
+      NoAgreementReason.options,
+      noAgreementReasonLabels,
+    );
+  });
+
+  it('labels the mediation wait and the expired deadline in Portuguese', () => {
+    expect(mediationStatusLabels.FORWARDED).toBe('Aguardando mediador');
+    expect(noAgreementReasonLabels.DEADLINE_EXPIRED).toBe('O prazo terminou');
   });
 });

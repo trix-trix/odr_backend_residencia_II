@@ -79,12 +79,17 @@ function json(body: unknown, status = 200): Response {
 function stubServer({
   sessao = autenticado,
   ticket = () => json(chamado),
+  rotas = {},
 }: {
   sessao?: AuthSessionResponse;
   ticket?: () => Response;
+  /** Extra answers by exact URL, for the staff and mediation blocks. */
+  rotas?: Record<string, () => Response>;
 } = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    const extra = rotas[url];
+    if (extra) return extra();
     if (url === '/api/auth/session') return json(sessao);
     if (url === `${TICKET_PATH}/events`) return json(eventos);
     if (url === TICKET_PATH) return ticket();
@@ -182,6 +187,63 @@ describe('TicketDetailPage', () => {
     ).toBeTruthy();
     const chamadasAoChamado = fetchMock.mock.calls.filter(([url]) => url === TICKET_PATH);
     expect(chamadasAoChamado).toHaveLength(2);
+  });
+
+  it('gives staff the triage block and a link back to the queue', async () => {
+    const equipe: AccountResponse = {
+      ...conta,
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      scope: 'SECTOR',
+      permissions: ['TICKET_PRIORITIZE'],
+    };
+    stubServer({ sessao: { authenticated: true, account: equipe } });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(await screen.findByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: '← Atendimentos' }).getAttribute('href')).toBe(
+      '/atendimentos',
+    );
+    expect(main.queryByRole('link', { name: '← Minhas reclamações' })).toBeNull();
+  });
+
+  it('shows a consumer no staff block', async () => {
+    stubServer();
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
+    expect(screen.queryByRole('heading', { name: 'Triagem' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Resolução' })).toBeNull();
+  });
+
+  it('shows the mediation of the chamado to whoever follows it', async () => {
+    stubServer({
+      rotas: {
+        [`${TICKET_PATH}/mediations`]: () =>
+          json([
+            {
+              id: 'a1b2c3d4-0000-4000-8000-000000000001',
+              ticketId: TICKET_ID,
+              mediatorId: null,
+              status: 'FORWARDED',
+              refusalJustification: null,
+              responseDeadlineAt: null,
+              startedAt: null,
+              closedAt: null,
+              conversationId: null,
+            },
+          ]),
+      },
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Mediação' })).toBeTruthy();
+    expect(await screen.findByText('Aguardando mediador')).toBeTruthy();
+    // A consumer follows the mediation but cannot act on it.
+    expect(screen.queryByRole('button', { name: 'Aceitar mediação' })).toBeNull();
   });
 
   it('sends a visitor without a session to sign in', async () => {

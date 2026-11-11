@@ -22,6 +22,29 @@ const conta: AccountResponse = {
 
 const visitante: AuthSessionResponse = { authenticated: false, account: null };
 
+/** A staff account; the home page follows its permissions, not its role. */
+function equipe(permissions: AccountResponse['permissions']): AuthSessionResponse {
+  return {
+    authenticated: true,
+    account: {
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      anonymous: false,
+      scope: 'SECTOR',
+      role: {
+        id: '0d6f3a2e-4b1c-4e8a-8f2d-9c7e1a5b3f60',
+        code: 'MEDIATOR',
+        name: 'Mediadora',
+        scope: 'SECTOR',
+        permissions,
+      },
+      permissions,
+    },
+  };
+}
+
 function renderHome(sessao: AuthSessionResponse) {
   vi.stubGlobal(
     'fetch',
@@ -118,5 +141,37 @@ describe('HomePage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Resolva seu conflito com segurança' });
     expect(screen.queryByRole('link', { name: 'Ver protótipo (demonstração)' })).toBeNull();
+  });
+
+  it('offers the staff queue to an employee who views all tickets, and no complaint links', async () => {
+    renderHome(equipe(['TICKET_VIEW_ALL']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Abrir atendimentos' }).getAttribute('href')).toBe(
+      '/atendimentos',
+    );
+    expect(main.queryByRole('link', { name: 'Ver minhas reclamações' })).toBeNull();
+    expect(main.queryByRole('link', { name: 'Registrar nova reclamação' })).toBeNull();
+  });
+
+  it('offers the mediations to an employee who conducts them', async () => {
+    renderHome(equipe(['MEDIATION_CONDUCT']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Abrir mediações' }).getAttribute('href')).toBe(
+      '/mediacoes',
+    );
+    expect(main.queryByRole('link', { name: 'Abrir atendimentos' })).toBeNull();
+  });
+
+  it('shows only the title to an employee without staff permissions', async () => {
+    renderHome(equipe([]));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByRole('link')).toBeNull();
+    expect(main.queryByRole('heading', { level: 2 })).toBeNull();
   });
 });

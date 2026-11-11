@@ -119,6 +119,22 @@ de cada uma está no arquivo indicado de `packages/contracts/src`.
 | `GET /api/notifications/unread-count` | `notifications.ts` | `UnreadCountResponse` |
 | `POST /api/notifications/{id}/read` | `notifications.ts` | devolve a `NotificationResponse` com `readAt` |
 | `POST /api/notifications/read-all` | `notifications.ts` | `204` |
+| `POST /api/tickets/{id}/route` | `tickets.ts` | `RouteTicketRequest`; devolve o `TicketResponse`; `TICKET_ASSIGN`; gera evento `ROUTED` (onda W5, caminho é suposição) |
+| `POST /api/tickets/{id}/assign` | `tickets.ts` | `AssignTicketRequest`; `TICKET_RESPOND` ou `TICKET_ASSIGN`; evento `ASSIGNED` |
+| `POST /api/tickets/{id}/priority` | `tickets.ts` | `PrioritizeTicketRequest`; `TICKET_PRIORITIZE`; evento `PRIORITISED` |
+| `POST /api/tickets/{id}/resolution-path` | `tickets.ts` | `ChooseResolutionPathRequest`; `TICKET_RESPOND`; evento `RESOLUTION_PATH_CHOSEN` |
+| `POST /api/tickets/{id}/resolve` | `tickets.ts` | `ResolveTicketRequest`; `TICKET_RESPOND`; evento `RESOLVED`; já encerrado → `409` |
+| `POST /api/tickets/{id}/close` | `tickets.ts` | `CloseTicketRequest`; `TICKET_CLOSE`; evento `CLOSED`; já encerrado → `409` |
+| `GET /api/mediations` | `mediation.ts` | `MediationListQuery` (`page`, `pageSize`, `status`), devolve `MediationPage`; `MEDIATION_CONDUCT` |
+| `GET /api/tickets/{id}/mediations` | `mediation.ts` | `MediationList`; qualquer um que possa ler o chamado |
+| `POST /api/tickets/{id}/mediations` | `mediation.ts` | `ForwardToMediationRequest`; `TICKET_RESPOND`; cria com status `FORWARDED` |
+| `POST /api/mediations/{id}/accept` | `mediation.ts` | `MEDIATION_CONDUCT`; só de `FORWARDED`, vai para `IN_PROGRESS` (evento `MEDIATION_ACCEPTED`) |
+| `POST /api/mediations/{id}/refuse` | `mediation.ts` | `RefuseMediationRequest`; só de `FORWARDED`; `REFUSED` (evento `MEDIATION_REFUSED`) |
+| `POST /api/mediations/{id}/close` | `mediation.ts` | `CloseMediationRequest` (`AGREEMENT` ou `NO_AGREEMENT`); `CLOSED` |
+| `GET /api/tickets/{id}/agreements` | `mediation.ts` | lista de `AgreementResponse` |
+| `POST /api/tickets/{id}/agreements` | `mediation.ts` | `CreateAgreementRequest`; `MEDIATION_FORMALIZE`; calcula `termsHash` (SHA-256 dos termos); evento `AGREEMENT_RECORDED` |
+| `POST /api/agreements/{id}/accept` | `mediation.ts` | `AcceptAgreementRequest`; só o consumidor do chamado; `termsHash` diferente do atual → `409`; prazo vencido → `409` com `AGREEMENT_EXPIRED`; não pendente → `409` com `AGREEMENT_NOT_PENDING`; devolve `AcceptAgreementResponse` |
+| `POST /api/tickets/{id}/no-agreement` | `mediation.ts` | `NoAgreementRequest`; `MEDIATION_FORMALIZE`; evento `NO_AGREEMENT_RECORDED` |
 
 Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
 `/__mock/storage/{id}`, `access` sem sessão nem CSRF, só para o par de URLs de
@@ -127,16 +143,16 @@ Anexos: o mock também serve a URL pré-assinada (um `PUT` e um `GET` em
 
 ### Planejadas pelos contratos, ainda sem cliente (prioridade 2 em diante)
 
-Conversas e notificações (onda W3) já têm cliente e estão na tabela acima.
+Conversas, notificações (onda W3), ações de equipe e mediação (onda W5) já têm cliente e
+estão na tabela acima.
 
 Para cada arquivo abaixo, **ler o contrato e derivar as rotas dele**; não inventar
 caminhos. Se o contrato não disser o caminho, usar o padrão REST dos de cima e
 registrar a escolha no README do pacote. Implementar na ordem das ondas de
 [../../apps/web/PLAN.md](../../apps/web/PLAN.md) conforme cada onda for começar:
 
-1. `mediation.ts` e as ações de equipe em `tickets.ts` (onda W5).
-2. `admin.ts` (onda W6).
-3. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
+1. `admin.ts` (onda W6).
+2. `surveys.ts`, `reports.ts`, `analytics.ts`, `audit.ts` (onda W7).
 
 Rotas de IA (onda W4) só depois de a decisão de produto existir.
 

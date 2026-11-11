@@ -3,10 +3,15 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useSession } from '@/features/auth/queries';
 import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
+import { AgreementPanel } from '@/features/mediation/components/agreement-panel';
+import { MediationPanel } from '@/features/mediation/components/mediation-panel';
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
 import { TicketDetail } from '@/features/tickets/components/ticket-detail';
+import { TicketResolutionActions } from '@/features/tickets/components/ticket-resolution-actions';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
+import { TicketTriageActions } from '@/features/tickets/components/ticket-triage-actions';
 import { useTicket, useTicketEvents } from '@/features/tickets/queries';
 import { ApiRequestError } from '@/lib/api/client';
 import { messageForError } from '@/lib/error-messages';
@@ -17,12 +22,20 @@ export function TicketDetailPage() {
   const { ticketId } = ticketRoute.useParams();
   const ticket = useTicket(ticketId);
   const events = useTicketEvents(ticketId);
+  const { data: session } = useSession();
+  const account = session?.account ?? null;
 
   return (
     <div className="flex flex-col gap-8">
-      <Link to="/reclamacoes" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-        ← Minhas reclamações
-      </Link>
+      {account?.kind === 'EMPLOYEE' ? (
+        <Link to="/atendimentos" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+          ← Atendimentos
+        </Link>
+      ) : (
+        <Link to="/reclamacoes" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+          ← Minhas reclamações
+        </Link>
+      )}
 
       {ticket.isPending ? <TicketSkeleton /> : null}
 
@@ -33,6 +46,15 @@ export function TicketDetailPage() {
       {ticket.data ? (
         <>
           <TicketDetail ticket={ticket.data} />
+          {/* Each block decides by the account's permissions and renders nothing without them. */}
+          {account ? (
+            <>
+              <TicketTriageActions ticket={ticket.data} account={account} />
+              <TicketResolutionActions ticket={ticket.data} account={account} />
+              <MediationPanel ticketId={ticketId} account={account} />
+              <AgreementPanel ticketId={ticketId} account={account} />
+            </>
+          ) : null}
           <ConversationPanel ticketId={ticketId} />
           <TicketAttachments ticketId={ticketId} />
           <TicketTimeline

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SubmitTicketResponse, TicketPage } from '@residencia/contracts';
+import { SubmitTicketResponse, TicketPage, TicketResponse } from '@residencia/contracts';
 
 import { ApiRequestError, apiRequest } from '@/lib/api/client';
 
 import {
+  assignTicket,
+  chooseResolutionPath,
+  closeTicket,
   createTicket,
   discardDraft,
   getDraft,
@@ -12,6 +15,9 @@ import {
   getTicketByTrackingCode,
   listTicketEvents,
   listTickets,
+  prioritizeTicket,
+  resolveTicket,
+  routeTicket,
   saveDraft,
 } from './api';
 
@@ -108,6 +114,71 @@ describe('tickets api', () => {
 
     expect(apiRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({ path: '/api/drafts/current', method: 'DELETE' }),
+    );
+  });
+});
+
+describe('tickets staff actions', () => {
+  const SECTOR_ID = '0b7e2a51-3c9d-4e8f-a1b2-6d5c4e3f2a10';
+  const ASSIGNEE_ID = '9d1c4b72-8e6a-4f3d-b5c0-2a1e7f6d5c94';
+
+  const actions = [
+    {
+      name: 'routeTicket',
+      call: (id: string) => routeTicket(id, { sectorId: SECTOR_ID }),
+      path: 'route',
+      body: { sectorId: SECTOR_ID },
+    },
+    {
+      name: 'assignTicket',
+      call: (id: string) => assignTicket(id, { assigneeId: ASSIGNEE_ID }),
+      path: 'assign',
+      body: { assigneeId: ASSIGNEE_ID },
+    },
+    {
+      name: 'prioritizeTicket',
+      call: (id: string) => prioritizeTicket(id, { priority: 'HIGH' }),
+      path: 'priority',
+      body: { priority: 'HIGH' },
+    },
+    {
+      name: 'chooseResolutionPath',
+      call: (id: string) => chooseResolutionPath(id, { path: 'MEDIATION', note: 'Pede mediação' }),
+      path: 'resolution-path',
+      body: { path: 'MEDIATION', note: 'Pede mediação' },
+    },
+    {
+      name: 'resolveTicket',
+      call: (id: string) =>
+        resolveTicket(id, { resolutionPath: 'NEGOTIATION', resolution: 'Acordo firmado' }),
+      path: 'resolve',
+      body: { resolutionPath: 'NEGOTIATION', resolution: 'Acordo firmado' },
+    },
+    {
+      name: 'closeTicket',
+      call: (id: string) => closeTicket(id, { note: 'Encerrado' }),
+      path: 'close',
+      body: { note: 'Encerrado' },
+    },
+  ] as const;
+
+  it.each(actions)('$name posts to /api/tickets/{id}/$path with its body', async (action) => {
+    await action.call(TICKET_ID);
+
+    expect(apiRequestMock).toHaveBeenCalledTimes(1);
+    expect(apiRequestMock).toHaveBeenCalledWith({
+      path: `/api/tickets/${TICKET_ID}/${action.path}`,
+      method: 'POST',
+      body: action.body,
+      schema: TicketResponse,
+    });
+  });
+
+  it('encodes the ticket id in the action path', async () => {
+    await routeTicket('a/b c', { sectorId: SECTOR_ID });
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/api/tickets/a%2Fb%20c/route' }),
     );
   });
 });

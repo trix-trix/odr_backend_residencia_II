@@ -8,14 +8,16 @@ import { AnonymousPage } from '@/pages/anonymous-page';
 import { HomePage } from '@/pages/home-page';
 import { KeyLoginPage } from '@/pages/key-login-page';
 import { LoginPage } from '@/pages/login-page';
+import { MediationsPage } from '@/pages/mediations-page';
 import { MyTicketsPage } from '@/pages/my-tickets-page';
 import { NewTicketPage } from '@/pages/new-ticket-page';
 import { NotificationsPage } from '@/pages/notifications-page';
 import { RegisterPage } from '@/pages/register-page';
+import { StaffTicketsPage } from '@/pages/staff-tickets-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
 
 import type { RouterContext } from './context';
-import { requireAuth, requireGuest } from './guards';
+import { requireAnyPermission, requireAuth, requireGuest, requirePermission } from './guards';
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -93,6 +95,21 @@ const notificationsRoute = createRoute({
   component: NotificationsPage,
 });
 
+/** The staff queue: what the server returns is already bounded by the account's scope. */
+const staffTicketsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/atendimentos',
+  beforeLoad: requireAnyPermission(['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']),
+  component: StaffTicketsPage,
+});
+
+const mediationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/mediacoes',
+  beforeLoad: requirePermission('MEDIATION_CONDUCT'),
+  component: MediationsPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -103,4 +120,6 @@ export const routeTree = rootRoute.addChildren([
   newTicketRoute,
   ticketDetailRoute,
   notificationsRoute,
+  staffTicketsRoute,
+  mediationsRoute,
 ]);

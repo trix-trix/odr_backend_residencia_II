@@ -23,6 +23,29 @@ const conta: AccountResponse = {
 
 const visitante: AuthSessionResponse = { authenticated: false, account: null };
 const autenticada: AuthSessionResponse = { authenticated: true, account: { ...conta } };
+
+/** A staff account; the menu follows its permissions, not its role. */
+function equipe(permissions: AccountResponse['permissions']): AuthSessionResponse {
+  return {
+    authenticated: true,
+    account: {
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      anonymous: false,
+      scope: 'SECTOR',
+      role: {
+        id: '0d6f3a2e-4b1c-4e8a-8f2d-9c7e1a5b3f60',
+        code: 'MEDIATOR',
+        name: 'Mediadora',
+        scope: 'SECTOR',
+        permissions,
+      },
+      permissions,
+    },
+  };
+}
 const anonima: AuthSessionResponse = {
   authenticated: true,
   account: { ...conta, name: null, email: null, anonymous: true },
@@ -165,5 +188,39 @@ describe('RootLayout', () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it('offers the staff queue, and not the consumer links, to an employee who views assigned tickets', async () => {
+    stubServer(equipe(['TICKET_VIEW_ASSIGNED']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Atendimentos' })).getAttribute('href')).toBe(
+      '/atendimentos',
+    );
+    expect(nav.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
+  });
+
+  it('offers the mediations link to an employee who conducts mediations', async () => {
+    stubServer(equipe(['MEDIATION_CONDUCT']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Mediações' })).getAttribute('href')).toBe(
+      '/mediacoes',
+    );
+    expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
+  });
+
+  it('does not offer the staff links to a consumer', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    await nav.findByRole('link', { name: 'Minhas reclamações' });
+    expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
   });
 });

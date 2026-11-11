@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 export function HomePage() {
   const { data: session } = useSession();
@@ -95,22 +96,60 @@ function SignedInHome({ account }: { account: AccountResponse }) {
     <div className="flex flex-col gap-8">
       <h1 className="font-heading text-2xl font-medium">{title}</h1>
 
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-medium">Suas reclamações</h2>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">Acompanhe seus casos ou registre um novo.</p>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/reclamacoes" className={buttonVariants({ variant: 'outline' })}>
-              Ver minhas reclamações
-            </Link>
-            <Link to="/reclamacoes/nova" className={buttonVariants()}>
-              Registrar nova reclamação
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
+      {account.kind === 'CONSUMER' && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-heading text-base font-medium">Suas reclamações</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              Acompanhe seus casos ou registre um novo.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/reclamacoes" className={buttonVariants({ variant: 'outline' })}>
+                Ver minhas reclamações
+              </Link>
+              <Link to="/reclamacoes/nova" className={buttonVariants()}>
+                Registrar nova reclamação
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']) && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-heading text-base font-medium">Atendimentos</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              Acompanhe os casos sob sua responsabilidade.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/atendimentos" className={buttonVariants()}>
+                Abrir atendimentos
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {hasPermission(account, 'MEDIATION_CONDUCT') && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-heading text-base font-medium">Mediações</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">Veja as mediações aguardando resposta.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/mediacoes" className={buttonVariants()}>
+                Abrir mediações
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,0 +1,273 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { AccountResponse, Permission, TicketResponse } from '@residencia/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { forwardToMediation } from '@/features/mediation/api';
+import { chooseResolutionPath, closeTicket, resolveTicket } from '@/features/tickets/api';
+
+import { TicketResolutionActions } from './ticket-resolution-actions';
+
+vi.mock('@/features/tickets/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/tickets/api')>()),
+  chooseResolutionPath: vi.fn(),
+  resolveTicket: vi.fn(),
+  closeTicket: vi.fn(),
+}));
+
+vi.mock('@/features/mediation/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/mediation/api')>()),
+  forwardToMediation: vi.fn(),
+}));
+
+const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
+
+function buildTicket(overrides: Partial<TicketResponse> = {}): TicketResponse {
+  return {
+    id: TICKET_ID,
+    trackingCode: 'K7QM-4TXP-92HD',
+    type: 'RECLAMACAO',
+    status: 'IN_SERVICE',
+    priority: null,
+    problem: 'Cobrança duplicada',
+    categoryId: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+    categoryName: 'Cobrança indevida',
+    sectorId: null,
+    assigneeId: null,
+    createdAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+    updatedAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+    details: null,
+    incidentDate: null,
+    involved: null,
+    proposedSolution: null,
+    resolutionPath: null,
+    resolution: null,
+    resolvedAt: null,
+    closedAt: null,
+    sectorName: null,
+    assignee: null,
+    ...overrides,
+  };
+}
+
+function buildAccount(...permissions: Permission[]): AccountResponse {
+  return {
+    id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+    name: 'Marina Lopes',
+    email: null,
+    kind: 'EMPLOYEE',
+    anonymous: false,
+    scope: 'SECTOR',
+    role: {
+      id: '7d1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+      code: null,
+      name: 'Suporte N1',
+      scope: 'SECTOR',
+      permissions,
+    },
+    permissions,
+  };
+}
+
+function renderActions(account: AccountResponse, ticket: TicketResponse = buildTicket()) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TicketResolutionActions ticket={ticket} account={account} />
+    </QueryClientProvider>,
+  );
+}
+
+/** The bloco titled `title`, so assertions stay inside one action's controls. */
+function block(title: string) {
+  return within(screen.getByRole('region', { name: title }));
+}
+
+beforeEach(() => {
+  vi.mocked(chooseResolutionPath).mockReset();
+  vi.mocked(resolveTicket).mockReset();
+  vi.mocked(closeTicket).mockReset();
+  vi.mocked(forwardToMediation).mockReset();
+});
+
+afterEach(cleanup);
+
+describe('TicketResolutionActions', () => {
+  it('renders nothing for an account without resolution permissions', () => {
+    const { container } = renderActions(buildAccount('TICKET_VIEW_ASSIGNED'));
+
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('registers a resolution path, leaving out an empty note', async () => {
+    const user = userEvent.setup();
+    vi.mocked(chooseResolutionPath).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const path = block('Caminho de resolução');
+    await user.selectOptions(path.getByLabelText('Como será resolvido?'), 'NEGOTIATION');
+    await user.click(path.getByRole('button', { name: 'Registrar caminho' }));
+
+    await waitFor(() => expect(chooseResolutionPath).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(chooseResolutionPath).mock.calls[0]?.slice(0, 2)).toEqual([
+      TICKET_ID,
+      { path: 'NEGOTIATION' },
+    ]);
+  });
+
+  it('sends the trimmed note with the resolution path', async () => {
+    const user = userEvent.setup();
+    vi.mocked(chooseResolutionPath).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const path = block('Caminho de resolução');
+    await user.selectOptions(path.getByLabelText('Como será resolvido?'), 'NEGOTIATION');
+    await user.type(path.getByLabelText('Observação (opcional)'), '  Cliente aceitou  ');
+    await user.click(path.getByRole('button', { name: 'Registrar caminho' }));
+
+    await waitFor(() => expect(chooseResolutionPath).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(chooseResolutionPath).mock.calls[0]?.slice(0, 2)).toEqual([
+      TICKET_ID,
+      { path: 'NEGOTIATION', note: 'Cliente aceitou' },
+    ]);
+  });
+
+  it('asks for a resolution path before registering one', async () => {
+    const user = userEvent.setup();
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const path = block('Caminho de resolução');
+    await user.click(path.getByRole('button', { name: 'Registrar caminho' }));
+
+    expect(path.getByRole('alert').textContent).toBe('Escolha uma opção válida.');
+    expect(chooseResolutionPath).not.toHaveBeenCalled();
+  });
+
+  it('forwards to mediation without a note', async () => {
+    const user = userEvent.setup();
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    await user.click(block('Mediação').getByRole('button', { name: 'Encaminhar à mediação' }));
+
+    await waitFor(() => expect(forwardToMediation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, {}]);
+  });
+
+  it('forwards to mediation with a note', async () => {
+    const user = userEvent.setup();
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const mediation = block('Mediação');
+    await user.type(mediation.getByLabelText('Observação (opcional)'), 'Pedido das partes');
+    await user.click(mediation.getByRole('button', { name: 'Encaminhar à mediação' }));
+
+    await waitFor(() => expect(forwardToMediation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([
+      TICKET_ID,
+      { note: 'Pedido das partes' },
+    ]);
+  });
+
+  it('does not resolve without a resolution text', async () => {
+    const user = userEvent.setup();
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const resolve = block('Resolver o caso');
+    await user.click(resolve.getByRole('button', { name: 'Resolver caso' }));
+
+    expect(resolve.getByText('Preencha este campo.')).toBeTruthy();
+    expect(resolveTicket).not.toHaveBeenCalled();
+  });
+
+  it('resolves the case with the chosen path and the resolution text', async () => {
+    const user = userEvent.setup();
+    vi.mocked(resolveTicket).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const resolve = block('Resolver o caso');
+    await user.selectOptions(resolve.getByLabelText('Caminho usado'), 'MEDIATION');
+    await user.type(resolve.getByLabelText('Resolução'), 'Acordo firmado em mediação');
+    await user.click(resolve.getByRole('button', { name: 'Resolver caso' }));
+
+    await waitFor(() => expect(resolveTicket).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(resolveTicket).mock.calls[0]?.slice(0, 2)).toEqual([
+      TICKET_ID,
+      { resolutionPath: 'MEDIATION', resolution: 'Acordo firmado em mediação' },
+    ]);
+  });
+
+  it('shows no closing block without the close permission', () => {
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    expect(screen.queryByRole('region', { name: 'Encerrar o caso' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Encerrar caso' })).toBeNull();
+  });
+
+  it('asks for confirmation before closing and does nothing on cancel', async () => {
+    const user = userEvent.setup();
+    renderActions(buildAccount('TICKET_CLOSE'));
+
+    const close = block('Encerrar o caso');
+    await user.click(close.getByRole('button', { name: 'Encerrar caso' }));
+    expect(close.getByText('Confirmar encerramento?')).toBeTruthy();
+
+    await user.click(close.getByRole('button', { name: 'Cancelar' }));
+
+    expect(close.queryByText('Confirmar encerramento?')).toBeNull();
+    expect(closeTicket).not.toHaveBeenCalled();
+  });
+
+  it('closes the case only after the confirmation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(closeTicket).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_CLOSE'));
+
+    const close = block('Encerrar o caso');
+    await user.click(close.getByRole('button', { name: 'Encerrar caso' }));
+    await user.click(close.getByRole('button', { name: 'Sim, encerrar' }));
+
+    await waitFor(() => expect(closeTicket).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(closeTicket).mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, {}]);
+  });
+
+  it('says the case is closed and offers no actions once it is closed', () => {
+    renderActions(
+      buildAccount('TICKET_RESPOND', 'TICKET_CLOSE'),
+      buildTicket({ status: 'CLOSED' }),
+    );
+
+    expect(screen.getByText('Este caso está encerrado.')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('shows a failure only in the block that failed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(resolveTicket).mockRejectedValue(new Error('network down'));
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const resolve = block('Resolver o caso');
+    await user.selectOptions(resolve.getByLabelText('Caminho usado'), 'NEGOTIATION');
+    await user.type(resolve.getByLabelText('Resolução'), 'Cliente satisfeito');
+    await user.click(resolve.getByRole('button', { name: 'Resolver caso' }));
+
+    expect(await resolve.findByRole('alert')).toBeTruthy();
+    expect(resolve.getByRole('alert').textContent).toBe('Algo deu errado. Tente novamente.');
+    expect(block('Caminho de resolução').queryByRole('alert')).toBeNull();
+    expect(block('Mediação').queryByRole('alert')).toBeNull();
+  });
+
+  it('confirms a closed case with a status message', async () => {
+    const user = userEvent.setup();
+    vi.mocked(closeTicket).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_CLOSE'));
+
+    const close = block('Encerrar o caso');
+    await user.click(close.getByRole('button', { name: 'Encerrar caso' }));
+    await user.click(close.getByRole('button', { name: 'Sim, encerrar' }));
+
+    expect(await close.findByRole('status')).toBeTruthy();
+    expect(close.getByRole('status').textContent).toBe('Caso encerrado.');
+  });
+});

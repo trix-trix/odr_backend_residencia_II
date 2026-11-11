@@ -6,7 +6,7 @@ import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts
 import { authKeys } from '@/features/auth/queries';
 
 import type { RouterContext } from './context';
-import { requireAuth, requireGuest, requirePermission } from './guards';
+import { requireAnyPermission, requireAuth, requireGuest, requirePermission } from './guards';
 
 const visitor: AuthSessionResponse = { authenticated: false, account: null };
 
@@ -95,5 +95,38 @@ describe('requirePermission', () => {
       },
     };
     await expect(guard({ context: contextWith(customRole) })).resolves.toBeUndefined();
+  });
+});
+
+describe('requireAnyPermission', () => {
+  it('redirects a visitor to the login page', async () => {
+    const guard = requireAnyPermission(['TICKET_VIEW_ALL', 'TICKET_ASSIGN']);
+    await expect(guard({ context: contextWith(visitor) })).rejects.toMatchObject({
+      options: { to: '/entrar' },
+    });
+  });
+
+  it('redirects an account holding none of the permissions to the home page', async () => {
+    const guard = requireAnyPermission(['TICKET_ASSIGN', 'TICKET_CLOSE']);
+    await expect(guard({ context: contextWith(signedIn) })).rejects.toMatchObject({
+      options: { to: '/' },
+    });
+  });
+
+  it('lets an account holding the first permission through', async () => {
+    const guard = requireAnyPermission(['TICKET_VIEW_ALL', 'TICKET_ASSIGN']);
+    await expect(guard({ context: contextWith(signedIn) })).resolves.toBeUndefined();
+  });
+
+  it('lets an account holding only the second permission through', async () => {
+    const guard = requireAnyPermission(['TICKET_ASSIGN', 'TICKET_VIEW_ALL']);
+    await expect(guard({ context: contextWith(signedIn) })).resolves.toBeUndefined();
+  });
+
+  it('redirects to the home page when the list is empty', async () => {
+    const guard = requireAnyPermission([]);
+    await expect(guard({ context: contextWith(signedIn) })).rejects.toMatchObject({
+      options: { to: '/' },
+    });
   });
 });

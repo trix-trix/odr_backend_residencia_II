@@ -2,7 +2,7 @@ import type { Permission } from '@residencia/contracts';
 import { redirect } from '@tanstack/react-router';
 
 import { sessionQueryOptions } from '@/features/auth/queries';
-import { hasPermission } from '@/lib/permissions';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 import type { RouterContext } from './context';
 
@@ -24,6 +24,19 @@ export async function requireAuth({ context }: GuardArgs): Promise<void> {
   if (!session.authenticated) {
     throw redirect({ to: '/entrar' });
   }
+}
+
+/** For pages open to anyone who holds at least one of the capabilities. */
+export function requireAnyPermission(permissions: readonly Permission[]) {
+  return async ({ context }: GuardArgs): Promise<void> => {
+    const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
+    if (!session.authenticated) {
+      throw redirect({ to: '/entrar' });
+    }
+    if (!hasAnyPermission(session.account, permissions)) {
+      throw redirect({ to: '/' });
+    }
+  };
 }
 
 /**
