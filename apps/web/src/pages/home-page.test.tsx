@@ -113,13 +113,10 @@ describe('HomePage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Acesso anônimo' })).toBeTruthy();
   });
 
-  it('links to the prototype while running in development', async () => {
+  it('does not link to the prototype', async () => {
     renderHome(visitante);
 
     await screen.findByRole('heading', { level: 1, name: 'Resolva seu conflito com segurança' });
-    const link = within(screen.getByRole('main')).getByRole('link', {
-      name: 'Ver protótipo (demonstração)',
-    });
-    expect(link.getAttribute('href')).toBe('/demo');
+    expect(screen.queryByRole('link', { name: 'Ver protótipo (demonstração)' })).toBeNull();
   });
 });

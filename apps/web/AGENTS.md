@@ -26,7 +26,6 @@ and this app together. To work on this package alone, use
   `base-nova` on Base UI (see `components.json`).
 - **TypeScript stays on 6.0.** `typescript-eslint` rejects 7, which makes
   `pnpm lint` fail at startup.
-- `src/demo-data.ts` is placeholder data, not a model of the API.
 
 ## Talking to the API
 

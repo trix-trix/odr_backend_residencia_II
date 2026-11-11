@@ -1,8 +1,4 @@
-import {
-  createRootRouteWithContext,
-  createRoute,
-  lazyRouteComponent,
-} from '@tanstack/react-router';
+import { createRootRouteWithContext, createRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 
 import { NotFound } from '@/app/not-found';
@@ -89,13 +85,6 @@ const ticketDetailRoute = createRoute({
   component: TicketDetailPage,
 });
 
-/** The screens built before the router, kept reachable until each one is migrated. */
-const demoRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/demo',
-  component: lazyRouteComponent(() => import('@/App')),
-});
-
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -105,5 +94,4 @@ export const routeTree = rootRoute.addChildren([
   myTicketsRoute,
   newTicketRoute,
   ticketDetailRoute,
-  demoRoute,
 ]);

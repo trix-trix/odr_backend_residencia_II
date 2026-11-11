@@ -83,8 +83,6 @@ function VisitorHome() {
           </CardContent>
         </Card>
       </div>
-
-      <DemoLink />
     </div>
   );
 }
@@ -113,20 +111,6 @@ function SignedInHome({ account }: { account: AccountResponse }) {
           </div>
         </CardContent>
       </Card>
-
-      <DemoLink />
     </div>
-  );
-}
-
-/** Temporary: the screens built before the router are reached from here until they are migrated. */
-function DemoLink() {
-  if (!import.meta.env.DEV) return null;
-  return (
-    <p className="text-sm">
-      <Link to="/demo" className="text-muted-foreground underline underline-offset-4">
-        Ver protótipo (demonstração)
-      </Link>
-    </p>
   );
 }
