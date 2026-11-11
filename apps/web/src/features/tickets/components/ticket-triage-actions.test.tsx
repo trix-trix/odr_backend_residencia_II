@@ -166,6 +166,23 @@ describe('TicketTriageActions', () => {
     expect(listSectors).not.toHaveBeenCalled();
   });
 
+  it('offers no triage once the chamado is closed', () => {
+    const { container } = renderActions(
+      buildTicket({ status: 'CLOSED' }),
+      buildAccount(['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN']),
+    );
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('keeps only the priority once the chamado is resolved', () => {
+    renderActions(
+      buildTicket({ status: 'RESOLVED' }),
+      buildAccount(['TICKET_PRIORITIZE', 'TICKET_RESPOND']),
+    );
+    expect(screen.getByRole('button', { name: 'Definir prioridade' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Assumir atendimento' })).toBeNull();
+  });
+
   it('shows the API error in an alert', async () => {
     vi.mocked(prioritizeTicket).mockRejectedValue(new Error('x'));
     const user = userEvent.setup();

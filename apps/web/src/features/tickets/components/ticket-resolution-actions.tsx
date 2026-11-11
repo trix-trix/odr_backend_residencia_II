@@ -8,6 +8,7 @@ import {
   ResolveTicketRequest,
   type AccountResponse,
   type TicketResponse,
+  type TicketStatus,
 } from '@residencia/contracts';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -22,12 +23,14 @@ import {
   useResolveTicket,
 } from '@/features/tickets/queries';
 import { messageForError } from '@/lib/error-messages';
+import { mediationEnabled } from '@/lib/features';
 import { resolutionPathLabels } from '@/lib/labels';
 import { hasPermission } from '@/lib/permissions';
 import { validate, type FieldErrors } from '@/lib/validate';
 
 const NOTE_MAX_LENGTH = 500;
 const RESOLUTION_MAX_LENGTH = 5000;
+const IN_WORK: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION'];
 
 /** An empty note is left out of the request rather than sent as "". */
 function optionalNote(note: string): { note?: string } {
@@ -47,6 +50,13 @@ export function TicketResolutionActions({
   const canRespond = hasPermission(account, 'TICKET_RESPOND');
   const canClose = hasPermission(account, 'TICKET_CLOSE');
   if (!canRespond && !canClose) return null;
+  // Provisional order (TODO.md): resolve while in service, close once resolved.
+  const showResolve = canRespond && IN_WORK.includes(ticket.status);
+  const showClose = canClose && ticket.status === 'RESOLVED';
+  const mediation = mediationEnabled();
+  const paths = mediation
+    ? ResolutionPath.options
+    : ResolutionPath.options.filter((path) => path !== 'MEDIATION');
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
@@ -55,17 +65,23 @@ export function TicketResolutionActions({
       </h3>
       {ticket.status === 'CLOSED' ? (
         <p className="text-sm text-muted-foreground">Este caso está encerrado.</p>
-      ) : (
+      ) : showResolve || showClose ? (
         <>
-          {canRespond && (
+          {showResolve && (
             <>
-              <ChoosePathBlock ticketId={ticket.id} />
-              <MediationBlock ticketId={ticket.id} />
-              <ResolveBlock ticketId={ticket.id} />
+              {mediation && <ChoosePathBlock ticketId={ticket.id} />}
+              {mediation && <MediationBlock ticketId={ticket.id} />}
+              <ResolveBlock ticketId={ticket.id} paths={paths} />
             </>
           )}
-          {canClose && <CloseBlock ticketId={ticket.id} />}
+          {showClose && <CloseBlock ticketId={ticket.id} />}
         </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {ticket.status === 'RESOLVED'
+            ? 'Caso resolvido. Aguardando o encerramento.'
+            : 'O caso pode ser resolvido depois que alguém assumir o atendimento.'}
+        </p>
       )}
     </section>
   );
@@ -116,12 +132,14 @@ function ResolutionPathSelect({
   value,
   error,
   onChange,
+  options = ResolutionPath.options,
 }: {
   id: string;
   label: string;
   value: string;
   error: string | undefined;
   onChange: (value: string) => void;
+  options?: readonly ResolutionPath[];
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -134,7 +152,7 @@ function ResolutionPathSelect({
         onChange={(event) => onChange(event.target.value)}
       >
         <NativeSelectOption value="">Escolha…</NativeSelectOption>
-        {ResolutionPath.options.map((path) => (
+        {options.map((path) => (
           <NativeSelectOption key={path} value={path}>
             {resolutionPathLabels[path]}
           </NativeSelectOption>
@@ -262,7 +280,7 @@ function MediationBlock({ ticketId }: { ticketId: string }) {
   );
 }
 
-function ResolveBlock({ ticketId }: { ticketId: string }) {
+function ResolveBlock({ ticketId, paths }: { ticketId: string; paths: readonly ResolutionPath[] }) {
   const id = useId();
   const titleId = `${id}-title`;
   const mutation = useResolveTicket(ticketId);
@@ -298,6 +316,7 @@ function ResolveBlock({ ticketId }: { ticketId: string }) {
           value={resolutionPath}
           error={errors.resolutionPath}
           onChange={setResolutionPath}
+          options={paths}
         />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-resolution`}>Resolução</Label>

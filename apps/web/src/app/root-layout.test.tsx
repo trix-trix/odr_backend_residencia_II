@@ -261,6 +261,20 @@ describe('RootLayout', () => {
     expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
   });
 
+  it('leaves mediations out of the menu while the feature is off', async () => {
+    vi.stubEnv('VITE_MEDIATION', 'false');
+    try {
+      stubServer(equipe(['MEDIATION_CONDUCT', 'TICKET_VIEW_ASSIGNED']));
+      renderApp();
+
+      const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+      await nav.findByRole('link', { name: 'Atendimentos' });
+      expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('does not offer the staff links to a consumer', async () => {
     stubServer(autenticada);
     renderApp();

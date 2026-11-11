@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { adminPermissions } from '@/features/admin/sections';
 import { useSession } from '@/features/auth/queries';
 import { messageForError } from '@/lib/error-messages';
+import { mediationEnabled } from '@/lib/features';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 export function HomePage() {
@@ -145,7 +146,7 @@ function SignedInHome({ account }: { account: AccountResponse }) {
           />
         )}
 
-        {hasPermission(account, 'MEDIATION_CONDUCT') && (
+        {mediationEnabled() && hasPermission(account, 'MEDIATION_CONDUCT') && (
           <NavCard
             to="/mediacoes"
             icon={HandshakeIcon}

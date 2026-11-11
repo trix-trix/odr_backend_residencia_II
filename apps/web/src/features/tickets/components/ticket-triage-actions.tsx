@@ -1,6 +1,11 @@
 import { useId, useState } from 'react';
 
-import { TicketPriority, type AccountResponse, type TicketResponse } from '@residencia/contracts';
+import {
+  TicketPriority,
+  type AccountResponse,
+  type TicketResponse,
+  type TicketStatus,
+} from '@residencia/contracts';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -14,6 +19,7 @@ import { ticketPriorityLabels } from '@/lib/labels';
 import { useAssignTicket, usePrioritizeTicket, useRouteTicket } from '../queries';
 
 const TRIAGE_PERMISSIONS = ['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN'] as const;
+const OPEN_STATUSES: readonly TicketStatus[] = ['SUBMITTED', 'ROUTED', 'IN_SERVICE'];
 
 /** Staff actions on a chamado. What is shown follows the account's permissions, never its cargo. */
 export function TicketTriageActions({
@@ -29,12 +35,14 @@ export function TicketTriageActions({
   const [priority, setPriority] = useState<TicketPriority | ''>(ticket.priority ?? '');
   const priorityId = useId();
 
-  if (!hasAnyPermission(account, TRIAGE_PERMISSIONS)) return null;
+  // Provisional order (TODO.md): nothing once closed; taking and routing only while open.
+  if (!hasAnyPermission(account, TRIAGE_PERMISSIONS) || ticket.status === 'CLOSED') return null;
+  const open = OPEN_STATUSES.includes(ticket.status);
 
   const canPrioritize = hasPermission(account, 'TICKET_PRIORITIZE');
   const canTake =
-    hasPermission(account, 'TICKET_RESPOND') || hasPermission(account, 'TICKET_ASSIGN');
-  const canRoute = hasPermission(account, 'TICKET_ASSIGN');
+    open && (hasPermission(account, 'TICKET_RESPOND') || hasPermission(account, 'TICKET_ASSIGN'));
+  const canRoute = open && hasPermission(account, 'TICKET_ASSIGN');
   const isOwnAssignment = ticket.assignee?.id === account.id;
 
   function submitPriority() {

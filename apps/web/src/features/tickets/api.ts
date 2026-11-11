@@ -65,8 +65,8 @@ export function listTicketEvents(ticketId: string): Promise<TicketEventList> {
   });
 }
 
-// Staff actions. The contracts define the bodies but not the paths, so these follow the
-// REST pattern of the routes that exist and are an assumption until the API implements them.
+// Staff actions. The API serves route, assign, priority, resolve and close; resolution-path
+// belongs to mediation and does not exist yet (hidden unless VITE_MEDIATION=true).
 // Each answers with the updated chamado.
 
 function postAction(ticketId: string, action: string, body: unknown): Promise<TicketResponse> {

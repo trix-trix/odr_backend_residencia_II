@@ -451,11 +451,25 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 | `GET /api/tickets` | The caller's readable chamados, paged (`TicketListQuery`: `status`, `type`, `categoryId`, `sectorId`, `assigneeId`, `q`, `from`, `to`, `sort`, `page`, `pageSize`). `q` matches the problem text literally and case-insensitively; `from` and `to` bound `createdAt`. Scope, count, order and paging run in SQL. |
 | `GET /api/tickets/{id}` | One chamado; `404` when it does not exist or the caller may not read it. |
 | `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. |
+| `POST /api/tickets/{id}/route` | `RouteTicketRequest`. `TICKET_ASSIGN`. Moves the chamado to an enabled sector of the company (`400` otherwise); `SUBMITTED` becomes `ROUTED`. |
+| `POST /api/tickets/{id}/assign` | `AssignTicketRequest`. Taking it yourself needs `TICKET_RESPOND` or `TICKET_ASSIGN`; handing it to someone else needs `TICKET_ASSIGN`, and below `INSTALLATION` scope only to an employee of your own sector (`400` otherwise). Status becomes `IN_SERVICE`; an unrouted chamado takes the assignee's sector. |
+| `POST /api/tickets/{id}/priority` | `PrioritizeTicketRequest`. `TICKET_PRIORITIZE`. No status change. |
+| `POST /api/tickets/{id}/resolve` | `ResolveTicketRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while in service. Status becomes `RESOLVED`. |
+| `POST /api/tickets/{id}/close` | `CloseTicketRequest`. `TICKET_CLOSE`, by the assignee or a holder of `TICKET_ASSIGN`, once resolved. Status becomes `CLOSED`. |
 | `GET /api/notifications` | The caller's notifications, newest first; `?unread=true\|false`. |
 | `GET /api/notifications/unread-count` | `{ "count" }`. |
 | `POST /api/notifications/{id}/read` | Marks one read. |
 | `POST /api/notifications/read-all` | Marks every unread one read in a single statement; `204`. |
 | `GET /api/categories` | Enabled categories of the company, by name. |
+
+**Staff actions** (the five `POST` routes above) all read the chamado through
+`canReadTicket` (`404` when the caller may not), refuse a closed chamado or a
+step out of order (`409`), write version-matched (`409` when it changed since
+it was read), append the matching `TicketEvent` and, when the status changes,
+notify the consumer, in one transaction. Each answers with the updated
+`TicketResponse`. The order they enforce is provisional (see TODO.md).
+`POST /api/tickets/{id}/resolution-path` does not exist yet: it belongs to
+mediation, which the web app hides unless built with `VITE_MEDIATION=true`.
 
 Who may read a chamado is decided in one place, `canReadTicket`
 (`modules/tickets/access.ts`); the list uses its SQL form,

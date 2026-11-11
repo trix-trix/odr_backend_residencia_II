@@ -17,7 +17,8 @@ The project was ported from Java/Spring Boot, and that tree has been removed;
 it survives only in git history before the port. The Node code is
 authoritative. Dependency presence does not mean a feature
 is implemented: the HTTP surface is authentication, attachments, ticket
-submission, list, detail and andamento, notifications, the category list and
+submission, list, detail and andamento, the staff ticket actions (route, assign,
+priority, resolve, close), notifications, the category list and
 the administration of employees, roles, categories and sectors; the rest of the
 chamado model is schema only.
 
@@ -91,9 +92,10 @@ chamado is the mediator; its accept, refuse, agree and formalise steps are event
 kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
 separable. Do not assume the `ticket` or `conversation` tables already implement any
-complete flow: this is the model and its persistence. Only filing a chamado,
-reading it and its andamento have a service and routes; conversations, messages
-and every later state change have none. The diagram's “gov” login does not specify an
+complete flow: this is the model and its persistence. Filing a chamado, reading it
+and its andamento, and the staff actions (route, assign, priority, resolve,
+close, under a provisional state order) have routes; conversations, messages,
+mediation and the survey have none. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
 this repository should implement their backend contracts.
@@ -431,10 +433,11 @@ tree when this guide was last revised, not permanent architectural requirements.
   which rejected every hand-written CHECK constraint as a failed migration. Do
   not swap the ORM without re-running that check.
 - The chamado model is schema only, apart from attachments, ticket submission,
-  list, detail and events, notifications and the category list. There is no
-  service or route over conversations, messages or sectors, and nothing moves a
-  ticket between states, so nothing enforces state transitions; `TicketStatus` lists
-  the states the diagram draws, not a validated machine. The Java build's
+  list, detail and events, the staff actions, notifications and the category list.
+  There is no service or route over conversations or messages. The staff actions move
+  a ticket `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED → CLOSED`, a provisional
+  order agreed for the demo; `TicketStatus` lists the states the diagram draws, not a
+  validated machine. The Java build's
   unused sector DTOs and `Collaborator` class were not ported.
 - Attachments upload through presigned URLs with a confirmation step, an
   expiry sweep and background hashing (see README). The S3 path is tested

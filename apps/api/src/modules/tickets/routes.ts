@@ -38,7 +38,7 @@ const selection = {
   sectorName: sector.name,
   assigneeName: employee.name,
 };
-function queryTickets(tx: Executor) {
+export function queryTickets(tx: Executor) {
   return tx
     .select(selection)
     .from(ticket)
@@ -47,7 +47,7 @@ function queryTickets(tx: Executor) {
     .leftJoin(employee, eq(employee.id, ticket.assigneeId));
 }
 type Row = Awaited<ReturnType<typeof queryTickets>>[number];
-function response(row: Row): TicketResponse {
+export function response(row: Row): TicketResponse {
   const t = row.ticket;
   return {
     ...t,
@@ -60,7 +60,7 @@ function response(row: Row): TicketResponse {
     closedAt: t.closedAt?.toISOString() ?? null,
   };
 }
-async function readable(tx: Executor, id: string, account: Account) {
+export async function readable(tx: Executor, id: string, account: Account) {
   const [row] = await queryTickets(tx).where(eq(ticket.id, id));
   if (!row || !canReadTicket(account, row.ticket)) throw httpErrors.notFound('Ticket not found');
   return row;

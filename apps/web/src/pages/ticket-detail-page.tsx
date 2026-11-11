@@ -1,12 +1,13 @@
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi } from '@tanstack/react-router';
 
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
-import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
+import { BackLink } from '@/components/back-link';
 import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
+import { mediationEnabled } from '@/lib/features';
 import { AgreementPanel } from '@/features/mediation/components/agreement-panel';
 import { MediationPanel } from '@/features/mediation/components/mediation-panel';
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
@@ -30,13 +31,9 @@ export function TicketDetailPage() {
   return (
     <div className="flex flex-col gap-8">
       {account?.kind === 'EMPLOYEE' ? (
-        <Link to="/atendimentos" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-          ← Atendimentos
-        </Link>
+        <BackLink to="/atendimentos">Atendimentos</BackLink>
       ) : (
-        <Link to="/reclamacoes" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-          ← Minhas reclamações
-        </Link>
+        <BackLink to="/reclamacoes">Minhas reclamações</BackLink>
       )}
 
       {ticket.isPending ? <TicketSkeleton /> : null}
@@ -53,13 +50,18 @@ export function TicketDetailPage() {
             <>
               <TicketTriageActions ticket={ticket.data} account={account} />
               <TicketResolutionActions ticket={ticket.data} account={account} />
-              <MediationPanel ticketId={ticketId} account={account} />
-              <AgreementPanel ticketId={ticketId} account={account} />
+              {mediationEnabled() && (
+                <>
+                  <MediationPanel ticketId={ticketId} account={account} />
+                  <AgreementPanel ticketId={ticketId} account={account} />
+                </>
+              )}
             </>
           ) : null}
           <ConversationPanel ticketId={ticketId} />
           <TicketAttachments ticketId={ticketId} />
           <TicketTimeline
+            viewer={account?.kind === 'EMPLOYEE' ? 'EMPLOYEE' : 'CONSUMER'}
             events={events.data ?? []}
             loading={events.isPending}
             error={

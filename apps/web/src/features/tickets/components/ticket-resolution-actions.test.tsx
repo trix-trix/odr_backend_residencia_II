@@ -207,7 +207,7 @@ describe('TicketResolutionActions', () => {
 
   it('asks for confirmation before closing and does nothing on cancel', async () => {
     const user = userEvent.setup();
-    renderActions(buildAccount('TICKET_CLOSE'));
+    renderActions(buildAccount('TICKET_CLOSE'), buildTicket({ status: 'RESOLVED' }));
 
     const close = block('Encerrar o caso');
     await user.click(close.getByRole('button', { name: 'Encerrar caso' }));
@@ -222,7 +222,7 @@ describe('TicketResolutionActions', () => {
   it('closes the case only after the confirmation', async () => {
     const user = userEvent.setup();
     vi.mocked(closeTicket).mockResolvedValue(buildTicket());
-    renderActions(buildAccount('TICKET_CLOSE'));
+    renderActions(buildAccount('TICKET_CLOSE'), buildTicket({ status: 'RESOLVED' }));
 
     const close = block('Encerrar o caso');
     await user.click(close.getByRole('button', { name: 'Encerrar caso' }));
@@ -260,10 +260,49 @@ describe('TicketResolutionActions', () => {
     expect(block('Mediação').queryByRole('alert')).toBeNull();
   });
 
+  it('offers resolving only while the case is in service', () => {
+    renderActions(
+      buildAccount('TICKET_RESPOND', 'TICKET_CLOSE'),
+      buildTicket({ status: 'SUBMITTED' }),
+    );
+
+    expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Encerrar o caso' })).toBeNull();
+    expect(
+      screen.getByText('O caso pode ser resolvido depois que alguém assumir o atendimento.'),
+    ).toBeTruthy();
+  });
+
+  it('offers closing, and no longer resolving, once the case is resolved', () => {
+    renderActions(
+      buildAccount('TICKET_RESPOND', 'TICKET_CLOSE'),
+      buildTicket({ status: 'RESOLVED' }),
+    );
+
+    expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Encerrar o caso' })).toBeTruthy();
+  });
+
+  it('hides mediation and its resolution path while the feature is off', () => {
+    vi.stubEnv('VITE_MEDIATION', 'false');
+    try {
+      renderActions(buildAccount('TICKET_RESPOND'));
+
+      expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Mediação' })).toBeNull();
+      const options = within(block('Resolver o caso').getByLabelText('Caminho usado'))
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('value'));
+      expect(options).toEqual(['', 'NEGOTIATION', 'OTHER']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('confirms a closed case with a status message', async () => {
     const user = userEvent.setup();
     vi.mocked(closeTicket).mockResolvedValue(buildTicket());
-    renderActions(buildAccount('TICKET_CLOSE'));
+    renderActions(buildAccount('TICKET_CLOSE'), buildTicket({ status: 'RESOLVED' }));
 
     const close = block('Encerrar o caso');
     await user.click(close.getByRole('button', { name: 'Encerrar caso' }));

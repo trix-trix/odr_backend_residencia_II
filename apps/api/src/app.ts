@@ -9,6 +9,7 @@ import type { Database } from './db';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
+import { ticketActionRoutes } from './modules/tickets/actions';
 import { ticketRoutes } from './modules/tickets/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import { categoryRoutes } from './modules/categories/routes';
@@ -87,6 +88,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(employeeRoutes);
   await app.register(roleRoutes);
   await app.register(ticketRoutes);
+  await app.register(ticketActionRoutes);
   await app.register(notificationRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);

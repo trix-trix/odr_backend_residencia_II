@@ -88,6 +88,11 @@ WebSocket signaling later, using separate keys/channels.
   solução” and what happens to a case after refused or unsuccessful mediation —
   `MEDIATION_REFUSED` and `NO_AGREEMENT_RECORDED` are recorded distinctly, but
   neither implies an outcome for the parent ticket.
+  **Provisional, for the demo only:** the staff action routes
+  (`modules/tickets/actions.ts`) enforce `SUBMITTED → (ROUTED) → IN_SERVICE →
+  RESOLVED → CLOSED`: routing and assignment while open, resolving while in
+  service, closing once resolved, nothing once closed. This is a stand-in, not
+  the agreed machine; replace it when this item is decided.
 - [ ] Confirm whether satisfaction responses are optional and whether an
   unanswered survey can prevent closure; the diagram specifies sequence only.
   Nothing models the survey yet, deliberately: any rating scale would be

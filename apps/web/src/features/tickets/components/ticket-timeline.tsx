@@ -13,20 +13,30 @@ type TicketTimelineProps = {
   events: readonly TicketEvent[];
   loading?: boolean;
   error?: string | null;
+  /** Who reads the andamento: an unnamed consumer is "you" only to the consumer. */
+  viewer?: 'CONSUMER' | 'EMPLOYEE';
 };
 
-function actorLabel({ actor }: TicketEvent): string {
+function actorLabel({ actor }: TicketEvent, viewer: 'CONSUMER' | 'EMPLOYEE'): string {
   if (actor.kind === 'SYSTEM') {
     return 'Sistema';
   }
   if (actor.name) {
     return actor.name;
   }
-  // A consumer without a name is the person reading the chamado, so it is "you".
-  return actor.kind === 'CONSUMER' ? 'Você' : 'Equipe de atendimento';
+  if (actor.kind === 'CONSUMER') {
+    // Only the consumer who filed it reads a chamado from that side, so to them it is "you".
+    return viewer === 'CONSUMER' ? 'Você' : 'Consumidor (anônimo)';
+  }
+  return 'Equipe de atendimento';
 }
 
-export function TicketTimeline({ events, loading = false, error = null }: TicketTimelineProps) {
+export function TicketTimeline({
+  events,
+  loading = false,
+  error = null,
+  viewer = 'CONSUMER',
+}: TicketTimelineProps) {
   // The API order is not guaranteed; the andamento always reads oldest first.
   const ordered = [...events].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
 
@@ -59,7 +69,7 @@ export function TicketTimeline({ events, loading = false, error = null }: Ticket
               {ordered.map((event) => (
                 <li key={event.id} className="flex flex-col gap-1">
                   <span className="font-medium">{ticketEventKindLabels[event.kind]}</span>
-                  <span className="text-muted-foreground">{actorLabel(event)}</span>
+                  <span className="text-muted-foreground">{actorLabel(event, viewer)}</span>
                   {event.note ? (
                     <p className="break-words whitespace-pre-wrap">{event.note}</p>
                   ) : null}

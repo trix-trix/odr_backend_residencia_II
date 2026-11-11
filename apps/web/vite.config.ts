@@ -30,5 +30,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Tests cover the mediation screens; `mediationEnabled` tests switch it off themselves.
+    env: { VITE_MEDIATION: 'true' },
   },
 });

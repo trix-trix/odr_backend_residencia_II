@@ -158,7 +158,7 @@ describe('TicketDetailPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
     const link = within(screen.getByRole('main')).getByRole('link', {
-      name: '← Minhas reclamações',
+      name: 'Voltar para Minhas reclamações',
     });
     expect(link.getAttribute('href')).toBe('/reclamacoes');
   });
@@ -221,10 +221,10 @@ describe('TicketDetailPage', () => {
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: '← Atendimentos' }).getAttribute('href')).toBe(
+    expect(main.getByRole('link', { name: 'Voltar para Atendimentos' }).getAttribute('href')).toBe(
       '/atendimentos',
     );
-    expect(main.queryByRole('link', { name: '← Minhas reclamações' })).toBeNull();
+    expect(main.queryByRole('link', { name: 'Voltar para Minhas reclamações' })).toBeNull();
   });
 
   it('shows a consumer no staff block', async () => {

@@ -29,6 +29,7 @@ import { useLogout, useSession } from '@/features/auth/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
 import { selectedCompany } from '@/lib/company';
 import { messageForError } from '@/lib/error-messages';
+import { mediationEnabled } from '@/lib/features';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
@@ -69,7 +70,7 @@ function navigationFor(account: AccountResponse | null): NavEntry[] {
   if (hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL'])) {
     entries.push({ to: '/atendimentos', label: 'Atendimentos' });
   }
-  if (hasPermission(account, 'MEDIATION_CONDUCT')) {
+  if (mediationEnabled() && hasPermission(account, 'MEDIATION_CONDUCT')) {
     entries.push({ to: '/mediacoes', label: 'Mediações' });
   }
   if (hasAnyPermission(account, adminPermissions)) {
