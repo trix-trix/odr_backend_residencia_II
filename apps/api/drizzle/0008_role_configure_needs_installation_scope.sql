@@ -1,0 +1,1 @@
+ALTER TABLE "role" ADD CONSTRAINT "role_configure_needs_installation_scope" CHECK ("role"."scope" = 'INSTALLATION' OR ("role"."permission_mask" & 131072) = 0);

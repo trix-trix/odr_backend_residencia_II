@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { AttachmentResponse, MessageResponse } from '@residencia/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { MessageList } from './message-list';
+
+afterEach(cleanup);
+
+const SENT_AT = new Date(2026, 9, 5, 14, 30).toISOString();
+
+function buildMessage(overrides: Partial<MessageResponse> = {}): MessageResponse {
+  return {
+    id: '7d6e2a55-0f4b-4a3c-9eb5-6b9d4c2f1a54',
+    conversationId: '8e7f3b66-1a5c-4b4d-8fc6-7cae5d3a2b65',
+    author: { kind: 'CONSUMER', id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10', name: null },
+    content: 'Bom dia, preciso de ajuda.',
+    attachments: [],
+    sentAt: SENT_AT,
+    ...overrides,
+  };
+}
+
+function buildAttachment(overrides: Partial<AttachmentResponse> = {}): AttachmentResponse {
+  return {
+    id: '6c5d1f44-9e3a-4f2b-8da4-5a8c3b1e0f43',
+    ticketId: '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21',
+    messageId: '7d6e2a55-0f4b-4a3c-9eb5-6b9d4c2f1a54',
+    status: 'READY',
+    filename: 'foto.png',
+    contentType: 'image/png',
+    sizeBytes: 2048,
+    sha256: null,
+    uploadedByKind: 'CONSUMER',
+    uploadedAt: SENT_AT,
+    ...overrides,
+  };
+}
+
+describe('MessageList', () => {
+  it('shows the author, the text and the time of a message', () => {
+    render(<MessageList messages={[buildMessage()]} />);
+
+    expect(screen.getByText('Você')).toBeTruthy();
+    expect(screen.getByText('Bom dia, preciso de ajuda.')).toBeTruthy();
+    expect(screen.getByText('05/10/2026 14:30')).toBeTruthy();
+  });
+
+  it('shows the name of an author who has one', () => {
+    render(
+      <MessageList
+        messages={[
+          buildMessage({
+            author: {
+              kind: 'EMPLOYEE',
+              id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+              name: 'Marina Lopes',
+            },
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Marina Lopes')).toBeTruthy();
+  });
+
+  it('labels an employee without a name as the support team and the system as Sistema', () => {
+    render(
+      <MessageList
+        messages={[
+          buildMessage({
+            id: 'a1b2c3d4-0000-4000-8000-000000000001',
+            author: { kind: 'EMPLOYEE', id: null, name: null },
+          }),
+          buildMessage({
+            id: 'a1b2c3d4-0000-4000-8000-000000000002',
+            author: { kind: 'SYSTEM', id: null, name: null },
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Equipe de atendimento')).toBeTruthy();
+    expect(screen.getByText('Sistema')).toBeTruthy();
+  });
+
+  it('keeps the order it received the messages in', () => {
+    render(
+      <MessageList
+        messages={[
+          buildMessage({ content: 'Primeira', sentAt: new Date(2026, 9, 5, 16).toISOString() }),
+          buildMessage({ content: 'Segunda', sentAt: new Date(2026, 9, 5, 14).toISOString() }),
+        ]}
+      />,
+    );
+
+    const items = within(screen.getByRole('list', { name: 'Mensagens' })).getAllByRole('listitem');
+    expect(items[0].textContent).toContain('Primeira');
+    expect(items[1].textContent).toContain('Segunda');
+  });
+
+  it('says there are no messages when the list is empty', () => {
+    render(<MessageList messages={[]} />);
+
+    expect(screen.getByText('Ainda não há mensagens nesta conversa.')).toBeTruthy();
+  });
+
+  it('marks the list as busy and hides the messages while loading', () => {
+    const { container } = render(<MessageList messages={[buildMessage()]} loading />);
+
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
+    expect(screen.queryByRole('list', { name: 'Mensagens' })).toBeNull();
+    expect(screen.queryByText('Bom dia, preciso de ajuda.')).toBeNull();
+  });
+
+  it('shows the error and retries when the user asks', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(<MessageList messages={[]} error="Falhou" onRetry={onRetry} />);
+
+    expect(within(screen.getByRole('alert')).getByText('Falhou')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the error without a retry button when there is no retry', () => {
+    render(<MessageList messages={[]} error="Falhou" />);
+
+    expect(screen.getByText('Falhou')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+  });
+
+  it('offers the previous messages and loads them when clicked', async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    render(<MessageList messages={[buildMessage()]} hasMore onLoadMore={onLoadMore} />);
+
+    await user.click(screen.getByRole('button', { name: 'Ver mensagens anteriores' }));
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the load button while the previous messages are loading', () => {
+    render(<MessageList messages={[buildMessage()]} hasMore loadingMore onLoadMore={() => {}} />);
+
+    const button = screen.getByRole('button', { name: 'Carregando…' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it('shows no load button when there are no earlier messages', () => {
+    render(<MessageList messages={[buildMessage()]} />);
+
+    expect(screen.queryByRole('button', { name: 'Ver mensagens anteriores' })).toBeNull();
+  });
+
+  it('links a ready attachment to its content with its name and size', () => {
+    render(<MessageList messages={[buildMessage({ attachments: [buildAttachment()] })]} />);
+
+    expect(screen.getByText('foto.png')).toBeTruthy();
+    expect(screen.getByText('2,0 KB')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Baixar foto.png' });
+    expect(link.getAttribute('href')).toBe(
+      '/api/attachments/6c5d1f44-9e3a-4f2b-8da4-5a8c3b1e0f43/content',
+    );
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('shows a pending attachment as unfinished without a link', () => {
+    render(
+      <MessageList
+        messages={[buildMessage({ attachments: [buildAttachment({ status: 'PENDING' })] })]}
+      />,
+    );
+
+    expect(screen.getByText('Envio não concluído')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('renders the content as text, never as HTML', () => {
+    const { container } = render(
+      <MessageList messages={[buildMessage({ content: '<b>x</b>' })]} />,
+    );
+
+    expect(screen.getByText('<b>x</b>')).toBeTruthy();
+    expect(container.querySelector('b')).toBeNull();
+  });
+});

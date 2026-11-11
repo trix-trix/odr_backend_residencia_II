@@ -2,15 +2,25 @@
 
 ## Project and stack
 
-ODRCOM Residencia is a Java backend under the base package
-`com.odrcom.residencia`. Read `pom.xml` for authoritative dependency versions.
-The current build targets Java 21, Spring Boot 4.1.1, and Spring AI 2.0.1.
-Use the checked-in Maven wrapper (`./mvnw`; `mvnw.cmd` on Windows).
+ODRCOM Residencia is a TypeScript backend on Node 24, in a pnpm workspace
+driven by Turborepo. The API is `apps/api` (Fastify 5, Zod 4 through
+`fastify-type-provider-zod`, Drizzle ORM over PostgreSQL with `node-postgres`,
+`@fastify/session` with Redis, `openid-client` for Gov.br, the AWS SDK for S3).
+`packages/contracts` holds the Zod request/response schemas the API and its
+clients share, and `packages/tsconfig` the compiler settings. `apps/web` is the
+React frontend (Vite, Tailwind, shadcn); its conventions are in
+[apps/web/AGENTS.md](apps/web/AGENTS.md). Read each `package.json` for
+authoritative versions. TypeScript is pinned to 6.0 because `typescript-eslint`
+does not support 7 yet.
 
-Dependencies include Spring MVC, validation, Spring Data JDBC, Redis,
-Flyway, Security, WebSocket, Actuator, Lombok, and Google GenAI integration.
-Dependency presence does not mean a feature is implemented: the current HTTP
-implementation is authentication, and several other domain types are scaffolding.
+The project was ported from Java/Spring Boot, and that tree has been removed;
+it survives only in git history before the port. The Node code is
+authoritative. Dependency presence does not mean a feature
+is implemented: the HTTP surface is authentication, attachments, ticket
+submission, list, detail and andamento, the staff ticket actions (route, assign,
+priority, resolve, close), conversations and messages, notifications, the category list and
+the administration of employees, roles, categories and sectors; the rest of the
+chamado model is schema only.
 
 ## Product flows and planning
 
@@ -21,21 +31,36 @@ behavior, not completed functionality or a finalized database/API design.
 The original is 26848 × 11840 pixels; if an image viewer cannot open it, inspect
 a reduced overview and readable crops of each flow without changing the original.
 
-**Confirmed product model:** one company per database. A deployment serves a
-single company, so no table carries a `companyId` scoping column and no query
-filters by tenant. This holds whether the company hosts the server itself or
-the installation is operated for them: both topologies produce the same schema,
-and only a shared database holding several companies would differ. If the
-product later becomes a hosted service, the agreed direction is
-schema-per-tenant rather than a tenant column, so the same binary serves both.
-Do not add `companyId` "for later"; an unfiltered tenant column is not a head
-start, because the expensive part of going multi-tenant is auditing every query.
+**Confirmed product model:** a hosted self-service with many companies in one
+database. This supersedes the earlier "one company per database, no `companyId`"
+decision (and its schema-per-tenant direction); do not restore it.
 
-Company is expected to return as a single-row installation identity holding
-legal data (`legal_name`, `trade_name`, `cpf_cnpj`) and configuration, with
-filiais as an internal subdivision — neither is implemented yet. Administrators
-manage installation branding (logo, UI colors, texts, terms, channels).
-“Empresa” describes internal operations, not a separate tenant.
+- **Isolation** is a shared schema with `company_id` on every company-owned
+  table (`role`, `consumer`, `sector`, `employee`, `category`, `ticket`,
+  `ticket_event`, `conversation`, `message`, `attachment`), enforced by
+  PostgreSQL row-level security, not by `WHERE company_id` in queries.
+  References are composite foreign keys, `(company_id, x_id)` to the parent's
+  `(company_id, id)`, so no row can point into another company even for a
+  writer that bypasses RLS. Uniques are per company; random values (access-key
+  selector, tracking code, storage key) stay global.
+- **A request names its company** with the `X-Company: <slug>` header
+  (`COMPANY_HEADER_NAME` in the contracts), resolved by `plugins/company.ts`
+  before the access hook. Gov.br start is a browser navigation and takes
+  `?company=<slug>` instead. Opt a route out with `config: { company: 'none' }`;
+  `signed-url` routes are exempt without it. A route a browser opens as a plain
+  link may opt in with `config: { company: 'query' }`, which reads `?company=` only
+  when the header is absent (only `GET /api/attachments/:id/content` does).
+- **Public self-signup creates companies** (`POST /api/companies`): the company,
+  its three seeded roles and its first administrator, in one transaction.
+- A session carries its `companyId` and counts as signed out under any other
+  company's header. One browser cookie serves one company at a time.
+- The `company` table holds `slug`, `legal_name`, `trade_name` and `cpf_cnpj`
+  (not unique: see TODO.md). Branding and configuration tables, filiais and
+  custom domains are not built.
+
+Administrators manage their company's branding (logo, UI colors, texts, terms,
+channels). “Empresa” in the diagram describes internal operations; here it is
+also the tenant.
 
 | Actor in the diagram | Intended capabilities |
 | --- | --- |
@@ -66,9 +91,11 @@ same ticket rather than its own aggregate, because the staff member who works a
 chamado is the mediator; its accept, refuse, agree and formalise steps are event
 kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
-separable. Do not assume `Ticket` or `Conversation` already implements any
-complete flow: this is the model and its persistence, with no service or HTTP
-layer over it. The diagram's “gov” login does not specify an
+separable. Do not assume the `ticket` or `conversation` tables already implement any
+complete flow: this is the model and its persistence. Filing a chamado, reading it
+and its andamento, and the staff actions (route, assign, priority, resolve,
+close, under a provisional state order) and the attendance conversation's messages
+have routes; mediation and the survey have none. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
 this repository should implement their backend contracts.
@@ -87,106 +114,180 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 
 ## Code layout and conventions
 
-- `src/main/java/com/odrcom/residencia/ResidenciaApplication.java`: application entry point.
-- `core/domain`: domain models; identifiers generally use `UUID`, and timestamps use `Instant`.
-  Identifiers are assigned by the application, so every aggregate carries a
-  `@Version` field — Spring Data JDBC has nothing else to tell an insert from an
-  update, and without one `save` issues an UPDATE that silently matches no rows.
-  Aggregates reference each other by id rather than nesting: Spring Data JDBC
-  loads an aggregate whole, so a nested collection of messages or events would
-  be read and rewritten in full on every touch.
-- `core/service`: business operations and persistence orchestration; use constructor injection.
-- `core/port`: repository interfaces, all extending Spring Data `CrudRepository`;
-  this is Spring Data JDBC, not JPA. Accounts: `ConsumerRepository`,
-  `EmployeeRepository`, `RoleRepository`. Chamados: `TicketRepository`,
-  `TicketEventRepository`, `CategoryRepository`, `SectorRepository`,
-  `ConversationRepository`, `MessageRepository`, `AttachmentRepository`.
-  `StoragePort` is the one non-repository port: where attachment bytes live.
-- `adapters/storage`: `StoragePort` implementations, `LocalFileStorage`
-  (`local`, the default) and `S3FileStorage` (`s3`, AWS or MinIO).
-  `residencia.storage.type` selects one, and an unknown value leaves no bean,
-  so startup fails rather than accepting uploads with nowhere to go. Both
-  must pass `StoragePortContractTests`.
-- `core/exception`: application exceptions such as `NotFoundException`.
-- `adapters/web`: REST controllers and centralized exception handling.
-- `adapters/web/dto`: Java records for request and response payloads, with
-  Jakarta validation annotations on request components.
-- `adapters/security`: `AccountPrincipal` is the common interface;
-  `ConsumerPrincipal`, `EmployeePrincipal` and `EmployeeOidcUser` implement it,
-  all serializable into Redis. `ConsumerDetailsService` backs password login and
-  `GovBrOidcUserService` maps a Gov.br login onto a provisioned employee.
-  `AccountResponse` maps accounts to safe HTTP responses.
-- `config`: Spring configuration, including HTTP security.
-- `src/main/resources/application.yaml`: application configuration.
-- `src/main/resources/db/migration`: versioned Flyway SQL migrations.
-- `src/test/java`: tests mirroring the application package structure.
+`apps/api/src` is organized by feature, the way Fastify apps usually are:
 
-Keep controllers focused on HTTP handling, services on business operations,
-and response mapping in the web adapter. Follow the surrounding formatting
-(most application classes use two-space indentation). Existing domain classes
-often use Lombok; preserve local conventions and avoid unrelated reformatting.
-Do not introduce JPA annotations or another persistence framework incidentally.
+- `app.ts` registers plugins and modules; `main.ts` reads configuration,
+  migrates and listens. `buildApp` takes its database, Redis, storage and
+  Gov.br client as arguments, so tests build it with their own.
+- `config.ts`: every environment variable, parsed with Zod at startup; the
+  `Config` type is inferred from it. Add new settings here and to
+  `apps/api/.env.example`, and never read `process.env` elsewhere.
+- `db/schema.ts`: the Drizzle schema, the single source migrations are
+  generated from. Ids are application-assigned UUIDs; every table has a
+  `version` that updates must match and increment (see `resolveGovLogin`).
+  Tables reference each other by composite `(company_id, id)` keys. Rules that
+  must hold whoever writes a row are `CHECK` constraints beside their columns,
+  with allowed-value lists built from the contracts enums. `db/index.ts` holds
+  the client, the migration runner and `withCompany`. A new company-owned table
+  needs `company_id`, `UNIQUE (company_id, id)` if referenced, composite FKs,
+  and a migration that grants it to `residencia_app` and enables RLS with the
+  `company_isolation` policy (copy `drizzle/0004`; a test fails without it).
+- `apps/api/drizzle/`: generated SQL migrations and drizzle-kit's snapshots.
+  Change the schema, then `pnpm --filter @residencia/api db:generate --name
+  <change>`, and review the SQL (a NOT NULL column on a table with rows needs a
+  backfill). Never edit a migration applied to a shared database. RLS and
+  roles are custom SQL (`generate --custom`), which drizzle-kit does not model.
+- `plugins/`: cross-cutting Fastify plugins. `db` decorates `app.db`,
+  `app.redis` and `app.config`; `session` (cookie, Redis store, CSRF, `signIn`,
+  `signOut`); `company` (`request.company` from `X-Company`); `auth` (the access
+  hook and `request.account`); `errors`; `rate-limit` (keyed by account, or by
+  IP with `keyBy: 'ip'`, which the credential and signup endpoints need so a
+  minted account cannot reset a limit); `storage` (decorates `app.storage`).
+- `modules/<feature>/`: a feature's routes plus plain functions holding its
+  logic: `auth`, `companies`, `permissions` (bits, and the lockout guard in
+  `lockout.ts`), `tickets`, `categories` (the public list and its admin routes),
+  `sectors`, `employees`, `roles`, `notifications`, `attachments`.
+  Functions take what they need (an `Executor`, or `Pick<FastifyInstance, …>`
+  plus a `companyId`) and an `Account`; no service
+  classes, no single-implementation interfaces. `canReadTicket` in
+  `modules/tickets/access.ts` is the only place scope is enforced so far: reuse
+  it for ticket reads rather than writing a second rule. Lists use its SQL form,
+  `readableTicketsCondition`, kept in step with it by a test.
+- `storage/`: the `Storage` interface and its local and S3-compatible
+  implementations; `app.storage` is wrapped by `guardStorage` so its errors log as class names. Both must pass `test/storage/storage-contract.ts`.
+- `lib/`: small generic helpers; `lib/redis/` holds the queue, topic and cache
+  factories (infrastructure, no callers yet; prefixes from `REDIS_NAMESPACE`).
+- `packages/contracts/src`: request and response schemas and the enums. Every
+  response is declared there; the serializer strips anything a schema omits.
+  Never derive them from the database schema, which would publish columns such
+  as `password_hash`.
+
+Throw `httpErrors` from `@fastify/sensible` (`httpErrors.notFound('…')`);
+the error plugin turns any 4xx into an `ApiError` with that message and hides
+anything else behind a logged 500. Comments are lean: only where the reason is
+not obvious from the code, such as a security decision or a database rule.
+
+ES modules throughout, with extensionless relative imports
+(`moduleResolution: "bundler"`): `tsc` only type-checks, `tsdown` builds each
+package into `dist/` (the API as a bundle with `main.js` and `migrate.js`
+entries, dependencies external), and tsx, Vitest and drizzle-kit resolve the
+paths in development. Code cannot assume where it sits on disk at runtime,
+since the bundle moves it: resolve files by searching upward, as
+`migrationsFolder()` does. Two-space indentation, single quotes, 100 columns:
+Prettier owns formatting, and ESLint runs `typescript-eslint`'s strict
+type-checked rules. Do not introduce another ORM or query builder incidentally.
 
 ## HTTP behavior
 
-See [README.md](README.md) for auth contracts. Requests use `@Valid`; errors use
-`ApiError(message, fieldErrors)`. Validation errors are `400`, credential failures
+The access hooks run in this order: company resolution (`X-Company`; `404
+Company not found` if missing, malformed, unknown or disabled, whatever the
+path), CSRF on unsafe methods (`403`), authentication (`401`, which includes a
+session issued for another company, and an account that is disabled or gone),
+then permission (`403`). Company comes
+first so the 404 is uniform and maps no paths; a visitor naming a real company
+still gets `401` for unknown paths. `GET /health`, `GET /api/auth/csrf`, `POST
+/api/auth/logout`, `POST /api/companies`, the Gov.br start and callback and
+`signed-url` routes need no company; `GET /api/attachments/:id/content` takes the
+company from `?company=<slug>` when the header is absent (the query never works
+on another route, and the session must still belong to that company).
+
+Every query on a company-owned table in the request path runs inside
+`withCompany(app.db, companyOf(request).id, (tx) => …)`, which is what makes
+RLS apply; still set `companyId` explicitly on inserts. Never take a company id
+from a request body or a path. Work that must survive an error being thrown
+(deleting a rejected upload before replying) needs its own `withCompany` call,
+since a throw rolls the transaction back. The only code that deliberately runs
+as the owner, across companies, is company lookup by slug or id, signup
+(`createCompany`), migrations and attachment maintenance (`sweepExpiredUploads`,
+`hashUploadedFiles`). Attachment storage keys are
+`companies/<companyId>/tickets/<ticketId>/<id>`.
+
+See [README.md](README.md) for the full contracts. Requests are validated by
+the route's Zod schemas; errors are `ApiError(message, fieldErrors)` from
+`@residencia/contracts`. Validation errors are `400`, credential failures
 `401`, denied access/CSRF `403`, duplicate accounts and state conflicts `409`,
 and missing resources `404` — including resources the caller may not read, so
 existence is not disclosed. Uploads add `413` for size and `415` for type.
 
-Authentication uses Spring Security and Spring Session backed by Redis. Use
-`spring.session.data.redis.*` properties for Boot 4.1. Session keys use
-`residencia:session`, separate from future WebSocket signaling. Security sessions
-are unrelated to the domain `Session` model for conversations.
+Every route is authenticated unless its config says `access: 'public'`, and
+paths no route matches are too, so a visitor gets `401` rather than learning
+what exists. A route needing a capability declares
+`access: { permission: '…' }`; anything under `/api/admin/` needs
+`INSTALLATION_CONFIGURE` whatever it declares, matched on the route pattern so
+an encoded path cannot slip past. The access hook checks CSRF first on every
+unsafe method, then authentication, then permission. `access: 'signed-url'`
+exempts a route from both session and CSRF and is only for storage URLs, whose
+signature is the authorization.
+
+Attachment bytes never pass through the API: clients get a presigned upload
+URL, PUT to storage, then confirm; downloads redirect to a short-lived URL.
+See the README's Attachments API before changing that flow.
+
+Sessions are `@fastify/session` with a Redis store, cookie `SESSION`, keys
+`residencia:session:sessions:<id>`, separate from future WebSocket signalling.
+Security sessions are unrelated to the `conversation` table.
 
 Unauthenticated visitors have no account at all. GET `/api/auth/session`
-exposes their state; GET `/api/auth/csrf` creates a session-backed CSRF token on
-demand. GET `/api/auth/me` requires login; other routes require authentication
-unless explicitly allowlisted. Call submission and tracking are not implemented
-yet.
+exposes their state without creating a session; GET `/api/auth/csrf` creates a
+session-backed CSRF token on demand. GET `/api/auth/me` requires login.
+Chamado submission (`POST /api/tickets`, with an optional `Idempotency-Key`) and
+the signed-in consumer's own list exist; tracking by code is not implemented.
 
 ## Account model and authentication
 
 There are three ways in, and none of them can produce staff access:
 
 - **Identified consumer** — POST `/api/auth/register` then `/api/auth/login`
-  with email and password (PBKDF2). Public registration creates only consumers.
+  with email and password (Argon2id). Public registration creates only consumers.
 - **Anonymous consumer** — POST `/api/auth/anonymous` mints a consumer with no
   identity, returns an `AccessKey` **once**, and signs them in. POST
   `/api/auth/key` signs them back in later.
-- **Employee** — Gov.br only, through `oauth2Login`. Employees have no
-  `password_hash` column to set.
+- **Employee** — Gov.br only, through OIDC authorization code with PKCE
+  (`modules/auth/govbr.ts`). Employees have no `password_hash` column.
+  **Development only:** `STAFF_LOGIN_SIMULATION=true` installs
+  `POST /api/auth/simulated-staff-login`, which signs in the enabled employee of
+  the request's company from a typed CPF, through the same `accountForEmployee`
+  step as the callback and without touching `gov_sub`. `loadConfig` refuses it
+  when `NODE_ENV=production`, so deployments must set that; Gov.br configured
+  wins and the route is then absent. `AuthSessionResponse.staffSignIn`
+  (`GOVBR | SIMULATED | NONE`) tells the frontend which sign-in to show. Never
+  add a second way to trust a typed identity, and never enable this outside
+  development or demos. `pnpm --filter @residencia/api seed:demo` creates the
+  `demo-residencia` company with fake staff for it.
 
 The access key is split into a selector and a verifier because a stored value
 must be both hashed and findable: a per-row salted hash cannot be looked up
 without scanning the table. `consumer.key_selector` is the indexed clear half
-and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for PBKDF2
-there — the verifier is 256 bits from a `SecureRandom`, so there is no offline
+and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for Argon2
+there — the verifier is 256 bits from `crypto.randomBytes`, so there is no offline
 guessing attack for a slow KDF to defend against, and the lookup must stay
 cheap. Only the hash is persisted, so a lost key cannot be recovered or
 reissued; say so wherever one is shown. A malformed key, an unknown selector
 and a wrong verifier must stay indistinguishable in the response.
 
 Gov.br authenticates but authorizes nothing: any citizen can hold an account
-there. `GovBrOidcUserService` therefore fails the login unless an `employee` row
+there. The callback therefore fails the login unless an `employee` row
 already exists, matched on the verified CPF claim — never on email, which is
 self-asserted and mutable. The subject is bound to the row on first login.
 Authorities always come from the employee's role, never from the provider.
 
-Because staff rows must pre-exist, nothing in the running application can create
-the first administrator. `residencia.bootstrap.admin-cpf` provisions one at
-startup; it only ever creates, and never raises an existing employee's role.
-Without a configured Gov.br client there is no registration repository, so
-`oauth2Login` is not installed and staff cannot sign in at all.
+Because staff rows must pre-exist, a company's first administrator is created by
+its signup (`createCompany`), which is the only code that creates staff.
+`BOOTSTRAP_ADMIN_CPF` is gone. Without `GOVBR_CLIENT_ID` the Gov.br routes are
+not installed and staff cannot sign in at all. The Gov.br login resolves the
+employee inside the company the login began for, so the same person can be
+staff in several.
 
 Consumers deliberately do not reference the role table. Their capabilities are
-`Consumer.PERMISSIONS`, fixed in code, so no administrator edit can widen them.
+`CONSUMER_PERMISSIONS`, fixed in code and not stored in the session, so no
+administrator edit can widen them.
 
 ## Roles and permissions
 
-Roles are rows in `role`, not an enum, so an installation can define the cargos
-its own structure needs. Roles describe **staff only**. A role carries a
+Roles are rows in `role`, per company and not an enum, so a company can define
+the cargos its own structure needs. Signup creates the three seeded roles from
+`SEEDED_ROLES`. `AccessScope` `INSTALLATION` means the whole company. Roles
+describe **staff only**. A role carries a
 `permission_mask` of `Permission` bits, an `AccessScope`, an
 administrator-editable `name`, and — for the three seeded roles only — an
 immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
@@ -194,86 +295,120 @@ immutable `RoleCode` (`MEDIATOR`, `MANAGER`, `ADMIN`). Look a seeded role up by
 `code` NULL. `EMPLOYEE` no longer exists: it merged into `MEDIATOR`.
 
 `Permission` bit positions are persisted, so they are a database contract.
-Never renumber a constant and never reuse a retired one; gaps are intentional,
-and `PermissionModelTests` pins every bit plus the seeded masks in
-`V3__create_role.sql`. A mask fits 64 permissions; past that it needs a
-different carrier, not a wider guess.
+Never renumber a constant and never reuse a retired one; gaps are intentional.
+`PERMISSION_BITS` in `modules/permissions/permissions.ts` is checked against the
+contracts enum at compile time, `test/modules/permissions/permissions.test.ts` pins every
+bit, and the persistence tests compare the roles a company is created with
+against `SEEDED_ROLES`. The column is a signed BIGINT, so bits 0–62 are
+usable; past that the mask needs a different carrier, not a wider guess.
 
 A permission states the verb and `AccessScope` bounds the object, so neither
 alone is the authorization decision. `STAFF_MANAGE` at `SECTOR` manages staff
 in the actor's own sector; the same permission at `INSTALLATION` manages
 anyone. Route and method security check the verb only — services must still
-bound the object by scope, which is not yet implemented anywhere.
+bound the object by scope. Only ticket reads and the sector routes do so:
+`POST` and `PATCH /api/company/sectors` need `SECTOR_MANAGE`, and a holder whose
+role is not `INSTALLATION`-scoped edits only their own sector and creates none;
+`GET` lists every sector, the full list, to any employee account of the company
+(decided from the account kind, not a permission or the scope), because staff
+need it to route work; this read exception is deliberate. Consumers get 403.
+`/api/admin/` is company-wide by definition.
 
 Because installation-defined roles have no compile-time name, authorization
-rules are written against permissions, not cargos: `/api/admin/**` requires
-`PERM_INSTALLATION_CONFIGURE`, not `hasRole("ADMIN")`. `AccountPrincipal`
-grants every effective permission as a `PERM_*` authority and a seeded role's
-code as `ROLE_*`; do not add route rules that depend on `ROLE_*`.
+rules are written against permissions, not cargos: `/api/admin/` requires
+`INSTALLATION_CONFIGURE`, never a role code. Do not add rules that branch on
+`roleCode`.
 
 Editing roles at runtime can lock an installation out of its own admin surface.
-Seeded roles are marked `system_role` and must not be deletable, and a service
-must refuse any edit leaving no enabled account with `INSTALLATION_CONFIGURE`.
-That guard is not implemented yet.
+Seeded roles are marked `system_role`, keep their `code` when renamed, and have
+no delete route. `modules/permissions/lockout.ts` refuses (409) any edit that
+leaves no enabled employee whose role holds `INSTALLATION_CONFIGURE`: disabling an
+employee, changing an employee's role, replacing a role's permissions. A write
+that can remove an administrator takes a per-company advisory lock
+(`lockAdministrators`) before reading, and counts the administrators left
+(`assertAdministratorRemains`) before committing, in the same transaction; the
+lock is what stops two requests each removing a different one of the last two.
+Any new route that can lower that count must do the same. A role may hold
+`INSTALLATION_CONFIGURE` only with the `INSTALLATION` scope: the roles routes refuse
+(409) adding the bit to a role of another scope and moving a role that holds it off
+`INSTALLATION` (a scope narrowing takes the same lock), the `role` table has a
+CHECK for it (`role_configure_needs_installation_scope`, its mask built from
+`PERMISSION_BITS`), and the guard counts only enabled employees whose role holds the
+bit at `INSTALLATION` scope.
 
-Login explicitly saves the security context, rotates the session ID and CSRF
-token, and erases credentials before Redis serialization. Logout is POST and
-requires CSRF. Keep CSRF enabled for anonymous writes too. Session cookies are
-HttpOnly, SameSite=Lax, Secure by default, with a 30-minute inactivity timeout.
-Set `SESSION_COOKIE_SECURE=false` only for local HTTP development. Passwords
-are PBKDF2 hashes; return response DTOs, never domain Users or security principals.
+Admin routes (`modules/employees`, `roles`, `categories`) never return the CPF
+and read nothing from a request body but fields the contracts declare. A
+reference in a body (`roleId`, `sectorId`, `defaultSectorId`) to a row of
+another company or none is `400`; an id in the path is `404`. Updates read the
+row, then `UPDATE … WHERE version = <read>`, and answer `409` when it changed
+in between; the contracts carry no version, so a client cannot send a stale one.
+
+Login replaces the session (`establishSession`), which rotates its id and
+discards the CSRF secret with it; the principal stored in Redis never carries a
+password, hash, key or CPF. Logout is POST and requires CSRF. Keep CSRF enabled for
+anonymous writes too. Session cookies are HttpOnly, SameSite=Lax, Secure by
+default, with a 30-minute inactivity timeout; behind a TLS-terminating proxy
+`TRUST_PROXY=true` is required or the Secure cookie is never issued. Set
+`SESSION_COOKIE_SECURE=false` only for local HTTP development. Passwords are
+Argon2id hashes in PHC format through Node's built-in `crypto.argon2`, so Node
+24.7 or later is required; return contract responses, never rows or principals.
 
 ## Local setup and commands
 
-Install JDK 21 and provide Docker with Compose for the supplied PostgreSQL and
-Redis services. The Maven wrapper needs network access on its first run, and
-Maven needs access to uncached dependencies.
+Install Node 24 (`.nvmrc`), pnpm 10 (`corepack enable`), and Docker with
+Compose for the supplied PostgreSQL and Redis services.
 
 ```sh
-./mvnw --version             # Check the Maven and Java environment
-./mvnw compile               # Compile application sources
-./mvnw test                  # Run tests
-./mvnw -Dtest=ResidenciaApplicationTests test  # Run the existing context test
-./mvnw verify               # Run the Maven lifecycle through verification
-SESSION_COOKIE_SECURE=false ./mvnw spring-boot:run  # Local HTTP development
+pnpm install
+docker compose up -d postgres redis
+pnpm compose:env     # writes apps/api/.env from the ports Compose assigned
+pnpm dev             # contracts in watch mode and the API with reload
+pnpm build           # every package to dist/
+pnpm test            # unit and integration tests
+pnpm typecheck
+pnpm lint
+pnpm format:check
+pnpm --filter @residencia/api db:generate --name <change>   # after editing schema.ts
+pnpm --filter @residencia/api db:check                      # schema and migrations agree
 ```
 
 `compose.yaml` defines PostgreSQL and Redis, plus MinIO behind the `s3`
-profile, which the default setup never starts. Spring Boot Docker Compose support
-is included for development. S3 tests run only when `TEST_S3_ENDPOINT` is set. Compose declares container ports without fixed
-host ports; use `docker compose ps` to discover assigned ports when connecting
-manually. Database credentials in Compose are local development values.
+profile, which the default setup never starts. Compose declares container
+ports without fixed host ports; `pnpm compose:env` discovers them, creates the
+`residencia` and `residencia_test` databases, and writes the URLs. The Java
+build's `mydatabase` holds the old Flyway schema and is not used. Database
+credentials in Compose are local development values; keep real ones out of
+source control.
 
-The YAML disables the AI chat model with `spring.ai.model.chat: none`.
-Enabling it requires appropriate Google GenAI configuration and credentials.
-Keep credentials out of source control; use external configuration.
-
-Schema changes belong in new `V<version>__<description>.sql` migrations;
-avoid rewriting migrations already applied to shared databases. `V1` is the
-retained, unused company table, `V2` created `app_user`, `V3` creates `role` and
-seeds the cargos, `V4` splits accounts into `consumer` and `employee` and drops
-`app_user`, `V5` creates `sector` and `category` and completes the deferred
-`employee.sector_id` foreign key, `V6` creates `ticket` and `ticket_event`, and
-`V7` creates `conversation`, `message` and `attachment`. Migrations use
-PostgreSQL types including `UUID` and `TIMESTAMPTZ`, and put the rules that must
-hold regardless of caller in `CHECK` constraints.
-Although H2 is a runtime dependency, do not assume it reproduces PostgreSQL
-behavior or can run every migration unchanged.
+The API migrates at startup by default (`DATABASE_MIGRATE_ON_START`). There is
+no AI model integration: the Java build declared Google GenAI with chat
+disabled, and the port carries no such dependency.
 
 ## Validation and working-tree care
 
 Inspect `git status` before editing and preserve existing user changes,
 including untracked files and intentional deletions. Keep changes scoped to
-the requested task. Do not edit generated `target/` output or IDE metadata.
+the requested task. Do not edit generated output (`dist/`, `.turbo/`,
+`drizzle/meta/` other than through drizzle-kit) or IDE metadata.
 
-For behavior changes, run relevant tests and use `./mvnw test` or
-`./mvnw verify` when appropriate. Tests use real PostgreSQL and Redis; see the
-README for connection overrides. The `test` profile disables Compose auto-start,
-uses PostgreSQL schema `residencia_auth_test` and Redis namespace
-`residencia:test:session`. Auth tests clear test accounts; use development
-services and do not run concurrent suites against the same test schema/namespace.
-They exercise actual Redis serialization using cookies across requests, without
-mocked logins. Add focused behavior tests for substantive changes.
+For behavior changes, run `pnpm test`, `pnpm typecheck` and `pnpm lint`.
+Tests live in `apps/api/test` in two Vitest projects: `unit` (`*.test.ts`,
+nothing running except the S3 contract, which needs `TEST_S3_ENDPOINT`) and
+`integration` (`*.integration.test.ts`, real PostgreSQL and Redis, one file at
+a time). The integration setup creates `residencia_test` if missing and applies
+every migration. Tests clear every table, companies and roles included, and use the Redis namespace
+`residencia:test:session`; do not run concurrent suites against the same test
+database. Requests go through `app.inject` with a cookie-keeping `Browser`
+(`test/support/harness.ts`), which creates a company and sends it as `X-Company`
+(`harness.browser()`; fixtures take a `companyId`), so sessions really
+round-trip through Redis and no login is mocked; staff sign in through a
+test-only route that establishes the session the Gov.br callback would, within
+the request's company. The test database user is a superuser and so bypasses
+RLS: only code inside `withCompany` is secured, and `tenancy.integration.test.ts`
+fails if that stops being true. The harness turns attachment maintenance off;
+tests call `sweepExpiredUploads` and `hashUploadedFiles` directly. Add focused
+behavior tests for substantive changes.
+
 For documentation-only edits, review accuracy and whitespace; a full build
 is unnecessary. Report checks actually run and distinguish existing blockers
 from failures introduced by the change.
@@ -281,42 +416,74 @@ from failures introduced by the change.
 ## In-progress state observed during initial review
 
 Recheck these observations before relying on them; they describe the working
-tree when this guide was created, not permanent architectural requirements.
+tree when this guide was last revised, not permanent architectural requirements.
 
-- The old Company aggregate removal stands: do not reintroduce the stale CRUD
-  classes. `V1__create_company.sql` is retained to preserve migration history;
-  its table is unused. A single-row installation identity is expected to
-  replace it, but nothing models Company, filiais, or installation
-  configuration yet.
-- The chamado model is domain, migrations and repositories only, apart from
-  attachments. There is no service or controller over `Ticket`, `Conversation`,
-  `Message`, `Category` or `Sector`, so nothing enforces state transitions or
-  ownership there; `TicketStatus` lists the states the diagram draws, not a
-  validated machine. Sector request/response DTOs still have no controller.
-- Attachments have a service and HTTP contract (see README). Reading follows
-  `TicketAccessPolicy`, the only place `AccessScope` is enforced so far: reuse
-  it for ticket reads rather than writing a second rule. Services take a
-  core `Actor`, which `AccountPrincipal.toActor()` builds. An orphan-object
-  sweep, deletion and anonymous access by tracking code do not exist.
+- The Node port is complete for what the Java build implemented: auth, Gov.br
+  login, roles, the chamado schema and attachments, with every Java test ported.
+  The Java tree has been removed.
+- Migrations restarted with the port: `0000_baseline` equals the Java build's
+  Flyway V7 schema without the unused `company` table, `0001_seed_roles` seeded
+  the three staff roles (global, and removed or adopted by 0003),
+  `0002_presigned_uploads` adds the attachment upload status,
+  `0003_multi_company` adds `company` and `company_id` everywhere (backfilling a
+  `default` company for databases with data), and
+  `0004_company_row_level_security` adds the `residencia_app` role and policies.
+  A Flyway-created database cannot be migrated in place. Company branding and
+  configuration, filiais and custom domains are not modelled yet.
+- Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
+  which rejected every hand-written CHECK constraint as a failed migration. Do
+  not swap the ORM without re-running that check.
+- The chamado model is schema only, apart from attachments, ticket submission,
+  list, detail and events, the staff actions, the attendance conversation's
+  messages (`modules/conversations`), notifications and the category list. The
+  staff actions move a ticket `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED →
+  CLOSED`, a provisional order agreed for the demo; `TicketStatus` lists the
+  states the diagram draws, not a validated machine. The Java build's unused
+  sector DTOs and `Collaborator` class were not ported.
+- Attachments upload through presigned URLs with a confirmation step, an
+  expiry sweep and background hashing (see README). The S3 path is tested
+  against MinIO only, not R2 or AWS. Deletion and anonymous access by tracking
+  code do not exist.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.
-- Authentication is an initial email/password implementation. Government login,
-  password recovery, privileged account provisioning, account-management session
-  revocation, throttling, and ticket-level access rules remain in the backlog.
-- Roles are modeled and seeded, but there is no role CRUD surface, no scope
-  enforcement in services, and no lockout guard. The `sector` table now exists
-  and `employee.sector_id` references it.
-- The ticket permissions were renamed `CALL_*` to `TICKET_*`. Only the bit is
-  persisted, so the positions are unchanged and `V3__create_role.sql` still
-  lists the old names: an applied migration is history and is not edited to
-  match.
-- Gov.br login is wired and unit-tested through a mocked OIDC user, but has
-  never run against the real provider: no client is configured, and the
-  confiability level (selo) is not checked.
+- Password recovery remains in the backlog. Staff are provisioned through `POST /api/admin/employees`. Only the
+  four public credential endpoints are throttled, per IP (`AUTH_*_RATE_LIMIT`);
+  other throttling remains.
+- Roles can be listed, renamed, rescoped and given new permissions through
+  `/api/admin/roles`, but not created or deleted; the lockout guard exists.
+  Scope is enforced for ticket reads and sectors only. A signed-in account is
+  re-read from the database on every request that resolves a company
+  (`modules/auth/current-account.ts`, called by the auth hook): a role or
+  permission edit, a scope or sector change, a rename, or disabling the
+  employee (or a consumer) takes effect on the next request, and an account
+  that is disabled or gone has its session ended and gets 401. The session only
+  says who to reload, so there is nothing to revoke. Still open: nothing asks
+  Gov.br again, so a citizen the provider has since revoked stays in until an
+  administrator disables the row, and the per-request lookup is uncached (one
+  join in its own `withCompany` transaction).
+- Gov.br login has never run against the real provider: no client is
+  configured, and the confiability level (selo) is not checked. The simulated
+  staff login stands in for it in development and demos only. A refused login
+  answers 401 JSON instead of redirecting.
 - An anonymous consumer cannot yet attach contact details to stop being
   anonymous, and there is no key rotation or revocation.
-- `AccountPrincipal` is serialized into Redis and its shape changed, so
-  deploying this requires flushing the `residencia:session` namespace.
-- Other domain classes are incomplete; do not infer implemented workflows
-  from their names or the libraries declared in the POM.
+- Session principals are validated on read, so a shape change only signs
+  affected sessions out; no Redis flush is needed on deploy. The staff
+  principal no longer carries the CPF; sessions that still hold it parse (the
+  key is dropped) and lose it from Redis on their next request.
+- The error plugin logs a failed query as SQLSTATE, constraint, table, schema and
+  column only (`databaseErrorLog` in `db/index.ts`): Drizzle's error message and
+  `params`, and PostgreSQL's `detail`, carry bound values such as a CPF, and the
+  logger's serializer walks `cause`. Log database errors through that, never raw.
+
+<!-- BEGIN:turborepo-agent-rules -->
+
+# This is NOT the Turborepo you know
+
+Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
+
+Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
+
+This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
+<!-- END:turborepo-agent-rules -->

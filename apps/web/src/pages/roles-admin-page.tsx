@@ -1,0 +1,107 @@
+import { useState } from 'react';
+
+import type { RoleDetail } from '@residencia/contracts';
+
+import { BackLink } from '@/components/back-link';
+import { MetaLine } from '@/components/meta-line';
+import { PageHeading } from '@/components/page-heading';
+import { SkeletonGroup } from '@/components/loading';
+import { QueryError } from '@/components/query-error';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useSession } from '@/features/auth/queries';
+import { RoleEditDialog } from '@/features/admin/components/role-edit-dialog';
+import { useRoles } from '@/features/admin/queries';
+import { messageForError } from '@/lib/error-messages';
+import { accessScopeLabels } from '@/lib/labels';
+import { hasPermission } from '@/lib/permissions';
+
+export function RolesAdminPage() {
+  const { data: session } = useSession();
+  const account = session?.account ?? null;
+  // The route already requires this permission; the check only hides the edit buttons.
+  const canEdit = hasPermission(account, 'STAFF_PERMISSIONS');
+  const roles = useRoles();
+  const [editing, setEditing] = useState<RoleDetail | null>(null);
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <BackLink to="/administracao">Administração</BackLink>
+        <PageHeading title="Cargos e permissões" />
+      </div>
+
+      <p role="note" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+        Alterar um cargo muda o acesso de todos que o têm. O sistema não deixa a instalação sem
+        ninguém que possa configurá-la.
+      </p>
+
+      {roles.isPending ? <RolesSkeleton /> : null}
+
+      {roles.isError ? (
+        <QueryError
+          message={messageForError(
+            roles.error,
+            'Não foi possível carregar os cargos. Use o botão Tentar de novo.',
+          )}
+          onRetry={() => void roles.refetch()}
+        />
+      ) : null}
+
+      {roles.data && roles.data.length === 0 ? (
+        <Empty>
+          <EmptyDescription>Nenhum cargo cadastrado.</EmptyDescription>
+        </Empty>
+      ) : null}
+
+      {roles.data && roles.data.length > 0 ? (
+        <ul className="flex flex-col divide-y rounded-xl border">
+          {roles.data.map((role) => (
+            <li
+              key={role.id}
+              className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:items-start sm:justify-between"
+            >
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading text-base leading-snug font-medium">{role.name}</h2>
+                  {role.systemRole ? <Badge variant="secondary">Cargo do sistema</Badge> : null}
+                </div>
+                {role.description ? (
+                  <p className="text-muted-foreground">{role.description}</p>
+                ) : null}
+                <MetaLine
+                  items={[
+                    `Alcance: ${accessScopeLabels[role.scope]}`,
+                    role.permissions.length === 1
+                      ? '1 permissão'
+                      : `${role.permissions.length} permissões`,
+                  ]}
+                />
+              </div>
+
+              {canEdit ? (
+                <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
+                  Editar
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <RoleEditDialog role={editing} onClose={() => setEditing(null)} />
+    </div>
+  );
+}
+
+function RolesSkeleton() {
+  return (
+    <SkeletonGroup className="flex flex-col gap-3">
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-24 w-full" />
+    </SkeletonGroup>
+  );
+}

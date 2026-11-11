@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import type { MediationListQuery } from '@residencia/contracts';
+
+import { ticketKeys } from '@/features/tickets/queries';
+
+import {
+  acceptMediation,
+  answerAgreement,
+  closeMediation,
+  createAgreement,
+  forwardToMediation,
+  listMediations,
+  listTicketAgreements,
+  listTicketMediations,
+  recordNoAgreement,
+  refuseMediation,
+} from './api';
+
+type ListQuery = Partial<Pick<MediationListQuery, 'page' | 'pageSize' | 'status'>>;
+
+export const mediationKeys = {
+  all: ['mediation'] as const,
+  list: (query?: ListQuery) => ['mediation', 'list', query ?? {}] as const,
+  forTicket: (ticketId: string) => ['mediation', 'ticket', ticketId] as const,
+  agreements: (ticketId: string) => ['mediation', 'agreements', ticketId] as const,
+};
+
+export function useMediations(query?: ListQuery) {
+  return useQuery({
+    queryKey: mediationKeys.list(query),
+    queryFn: () => listMediations(query),
+  });
+}
+
+export function useTicketMediations(ticketId: string) {
+  return useQuery({
+    queryKey: mediationKeys.forTicket(ticketId),
+    queryFn: () => listTicketMediations(ticketId),
+    enabled: ticketId !== '',
+  });
+}
+
+export function useTicketAgreements(ticketId: string) {
+  return useQuery({
+    queryKey: mediationKeys.agreements(ticketId),
+    queryFn: () => listTicketAgreements(ticketId),
+    enabled: ticketId !== '',
+  });
+}
+
+/** Mediation changes the mediation lists and the chamado's status and andamento. */
+function useRefreshAfter(ticketId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: mediationKeys.all }),
+      queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
+      queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
+    ]);
+}
+
+export function useForwardToMediation(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: (body: Parameters<typeof forwardToMediation>[1]) =>
+      forwardToMediation(ticketId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useAcceptMediation(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: (mediationId: string) => acceptMediation(mediationId),
+    onSuccess: refresh,
+  });
+}
+
+export function useRefuseMediation(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: ({
+      mediationId,
+      body,
+    }: {
+      mediationId: string;
+      body: Parameters<typeof refuseMediation>[1];
+    }) => refuseMediation(mediationId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useCloseMediation(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: ({
+      mediationId,
+      body,
+    }: {
+      mediationId: string;
+      body: Parameters<typeof closeMediation>[1];
+    }) => closeMediation(mediationId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useCreateAgreement(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: (body: Parameters<typeof createAgreement>[1]) => createAgreement(ticketId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useAnswerAgreement(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: ({
+      agreementId,
+      body,
+    }: {
+      agreementId: string;
+      body: Parameters<typeof answerAgreement>[1];
+    }) => answerAgreement(agreementId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useRecordNoAgreement(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: (body: Parameters<typeof recordNoAgreement>[1]) =>
+      recordNoAgreement(ticketId, body),
+    onSuccess: refresh,
+  });
+}

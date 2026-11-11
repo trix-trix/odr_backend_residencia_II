@@ -1,35 +1,31 @@
-HELP.md
-target/
-# Local attachment storage (residencia.storage.local.root).
-/data/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+# Dependencies and build output.
+node_modules/
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
 
-### STS ###
-.apt_generated
+# Local configuration: `pnpm compose:env` writes apps/api/.env.
+.env
+.env.*
+!.env.example
+
+# Local attachment storage (STORAGE_LOCAL_ROOT).
+data/
+
+# Editors.
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
 .classpath
 .factorypath
 .project
-.settings
+.settings/
+.apt_generated
 .springBeans
 .sts4-cache
 
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
-.vscode/
+# Per-developer Claude Code settings.
+.claude/settings.local.json

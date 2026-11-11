@@ -1,0 +1,81 @@
+import {
+  EmployeePage,
+  EmployeeResponse,
+  RoleDetail,
+  RoleList,
+  type CreateEmployeeRequest,
+  type EmployeeListQuery,
+  type UpdateEmployeeRequest,
+  type UpdateRolePermissionsRequest,
+  type UpdateRoleRequest,
+} from '@residencia/contracts';
+
+import { apiRequest } from '@/lib/api/client';
+
+// The contracts define the shapes but not the paths. These follow the REST pattern of the
+// routes that exist and are an assumption until the API implements them. Everything sits
+// under `/api/admin/`, which the API reserves for INSTALLATION_CONFIGURE.
+
+type EmployeeFilters = Partial<
+  Pick<EmployeeListQuery, 'page' | 'pageSize' | 'roleId' | 'sectorId' | 'enabled' | 'q'>
+>;
+
+export function listEmployees(filters: EmployeeFilters = {}): Promise<EmployeePage> {
+  return apiRequest({
+    path: '/api/admin/employees',
+    query: {
+      page: filters.page,
+      pageSize: filters.pageSize,
+      roleId: filters.roleId,
+      sectorId: filters.sectorId,
+      enabled: filters.enabled,
+      q: filters.q,
+    },
+    schema: EmployeePage,
+  });
+}
+
+/** The CPF travels in the body once and is never returned. */
+export function createEmployee(body: CreateEmployeeRequest): Promise<EmployeeResponse> {
+  return apiRequest({
+    path: '/api/admin/employees',
+    method: 'POST',
+    body,
+    schema: EmployeeResponse,
+  });
+}
+
+export function updateEmployee(id: string, body: UpdateEmployeeRequest): Promise<EmployeeResponse> {
+  return apiRequest({
+    path: `/api/admin/employees/${encodeURIComponent(id)}`,
+    method: 'PATCH',
+    body,
+    schema: EmployeeResponse,
+  });
+}
+
+export function listRoles(): Promise<RoleList> {
+  return apiRequest({ path: '/api/admin/roles', schema: RoleList });
+}
+
+export function updateRole(id: string, body: UpdateRoleRequest): Promise<RoleDetail> {
+  return apiRequest({
+    path: `/api/admin/roles/${encodeURIComponent(id)}`,
+    method: 'PATCH',
+    body,
+    schema: RoleDetail,
+  });
+}
+
+/** Replaces the whole set of permissions the role holds. */
+export function updateRolePermissions(
+  id: string,
+  body: UpdateRolePermissionsRequest,
+): Promise<RoleDetail> {
+  return apiRequest({
+    path: `/api/admin/roles/${encodeURIComponent(id)}/permissions`,
+    method: 'PUT',
+    body,
+    schema: RoleDetail,
+  });
+}

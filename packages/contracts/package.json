@@ -1,0 +1,30 @@
+{
+  "name": "@residencia/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Request and response schemas shared by the API and its clients.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch --no-clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@residencia/tsconfig": "workspace:*",
+    "tsdown": "^0.23.0",
+    "typescript": "~6.0.3"
+  }
+}

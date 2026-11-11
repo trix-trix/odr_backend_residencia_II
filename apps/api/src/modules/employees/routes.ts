@@ -1,0 +1,66 @@
+import { httpErrors } from '@fastify/sensible';
+import {
+  CreateEmployeeRequest,
+  EmployeeListQuery,
+  EmployeePage,
+  EmployeeResponse,
+  IdParam,
+  UpdateEmployeeRequest,
+} from '@residencia/contracts';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
+import { isUniqueViolation, withCompany } from '../../db';
+import { companyOf } from '../../plugins/company';
+import { createEmployee, listEmployees, updateEmployee } from './employees';
+
+// Everything under /api/admin/ needs INSTALLATION_CONFIGURE; the access hook enforces it on the
+// route pattern, and each route says so too.
+const access = { permission: 'INSTALLATION_CONFIGURE' } as const;
+
+export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.get(
+    '/api/admin/employees',
+    {
+      config: { access },
+      schema: { querystring: EmployeeListQuery, response: { 200: EmployeePage } },
+    },
+    async (request) =>
+      withCompany(app.db, companyOf(request).id, (tx) => listEmployees(tx, request.query)),
+  );
+
+  app.post(
+    '/api/admin/employees',
+    {
+      config: { access },
+      schema: { body: CreateEmployeeRequest, response: { 201: EmployeeResponse } },
+    },
+    async (request, reply) => {
+      const companyId = companyOf(request).id;
+      try {
+        const created = await withCompany(app.db, companyId, (tx) =>
+          createEmployee(tx, companyId, request.body),
+        );
+        return await reply.code(201).send(created);
+      } catch (error) {
+        if (isUniqueViolation(error, 'employee_cpf_unique')) {
+          throw httpErrors.conflict('An employee with this CPF already exists in this company');
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch(
+    '/api/admin/employees/:id',
+    {
+      config: { access },
+      schema: { params: IdParam, body: UpdateEmployeeRequest, response: { 200: EmployeeResponse } },
+    },
+    async (request) => {
+      const companyId = companyOf(request).id;
+      return withCompany(app.db, companyId, (tx) =>
+        updateEmployee(tx, companyId, request.params.id, request.body),
+      );
+    },
+  );
+};

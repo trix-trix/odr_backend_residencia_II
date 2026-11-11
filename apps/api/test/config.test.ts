@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+
+import { loadConfig } from '../src/config';
+import { MEDIA_TYPES } from '../src/modules/attachments/media-type';
+
+const required = {
+  DATABASE_URL: 'postgresql://localhost/residencia',
+  REDIS_URL: 'redis://localhost:6379',
+  SESSION_SECRET: 'x'.repeat(32),
+};
+
+describe('loadConfig', () => {
+  it('defaults to local storage, every recognised type and secure cookies', () => {
+    const config = loadConfig(required);
+
+    expect(config.storage).toStrictEqual({ type: 'local', root: 'data/attachments' });
+    expect([...config.attachments.allowedTypes]).toStrictEqual([...MEDIA_TYPES]);
+    expect(config.attachments.maxFileBytes).toBe(10 * 1024 * 1024);
+    expect(config.attachments.uploadUrlTtlSeconds).toBe(300);
+    expect(config.session.cookieSecure).toBe(true);
+    expect(config.govBr).toBeUndefined();
+    expect(config.companySignupRateLimit).toBe(3);
+    // Signup replaced the bootstrap administrator, so the setting is gone.
+    expect(config).not.toHaveProperty('bootstrapAdmin');
+  });
+
+  it('derives the redis queue, topic and cache settings from one namespace', () => {
+    expect(loadConfig(required).redis).toStrictEqual({
+      cache: {
+        prefix: 'residencia:cache:',
+        defaultTtlSeconds: 1800,
+        ttlSeconds: { roles: 7200, sectors: 3600, 'installation-config': 3600 },
+      },
+      queue: { prefix: 'residencia:queue:', dlqSuffix: ':dlq', maxAttempts: 3 },
+      topic: { prefix: 'residencia:topic:' },
+    });
+
+    const custom = loadConfig({
+      ...required,
+      REDIS_NAMESPACE: 'x:y',
+      REDIS_QUEUE_MAX_ATTEMPTS: '5',
+      REDIS_CACHE_DEFAULT_TTL_SECONDS: '60',
+    }).redis;
+    expect(custom.queue).toMatchObject({ prefix: 'x:y:queue:', maxAttempts: 5 });
+    expect(custom.cache).toMatchObject({ prefix: 'x:y:cache:', defaultTtlSeconds: 60 });
+    expect(custom.topic.prefix).toBe('x:y:topic:');
+  });
+
+  it('refuses an unknown store, an S3 store without a bucket, and half a key pair', () => {
+    expect(() => loadConfig({ ...required, STORAGE_TYPE: 'ftp' })).toThrow('STORAGE_TYPE');
+    expect(() => loadConfig({ ...required, STORAGE_TYPE: 's3' })).toThrow('STORAGE_S3_BUCKET');
+    expect(() =>
+      loadConfig({
+        ...required,
+        STORAGE_TYPE: 's3',
+        STORAGE_S3_BUCKET: 'b',
+        STORAGE_S3_ACCESS_KEY: 'half',
+      }),
+    ).toThrow('or neither');
+  });
+
+  it('refuses attachment settings it cannot honour', () => {
+    expect(() =>
+      loadConfig({ ...required, ATTACHMENT_ALLOWED_TYPES: 'image/png,image/svg+xml' }),
+    ).toThrow('image/svg+xml');
+    expect(() =>
+      loadConfig({
+        ...required,
+        ATTACHMENT_MAX_FILE_SIZE: '2MB',
+        ATTACHMENT_MAX_TOTAL_SIZE_PER_TICKET: '1MB',
+      }),
+    ).toThrow('per-chamado total');
+    expect(() => loadConfig({ ...required, ATTACHMENT_UPLOAD_URL_TTL_SECONDS: '0' })).toThrow(
+      'lifetimes',
+    );
+  });
+
+  it('reads sizes in binary units', () => {
+    const config = loadConfig({ ...required, ATTACHMENT_MAX_FILE_SIZE: '64KB' });
+    expect(config.attachments.maxFileBytes).toBe(65_536);
+  });
+
+  it('requires a long session secret, and a redirect URI with Gov.br', () => {
+    expect(() => loadConfig({ ...required, SESSION_SECRET: 'short' })).toThrow('SESSION_SECRET');
+    expect(() => loadConfig({ ...required, GOVBR_CLIENT_ID: 'client' })).toThrow(
+      'GOVBR_REDIRECT_URI',
+    );
+  });
+});
+
+describe('staff login simulation', () => {
+  it('is off by default and on when asked outside production', () => {
+    expect(loadConfig(required).staffLoginSimulation).toBe(false);
+    expect(loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true' }).staffLoginSimulation).toBe(
+      true,
+    );
+    expect(
+      loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true', NODE_ENV: 'development' })
+        .staffLoginSimulation,
+    ).toBe(true);
+  });
+
+  it('refuses to start with the simulation on in production', () => {
+    expect(() =>
+      loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true', NODE_ENV: 'production' }),
+    ).toThrow('STAFF_LOGIN_SIMULATION must not be enabled when NODE_ENV is production');
+    expect(loadConfig({ ...required, NODE_ENV: 'production' })).toMatchObject({
+      production: true,
+      staffLoginSimulation: false,
+    });
+  });
+});

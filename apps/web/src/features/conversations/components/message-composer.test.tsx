@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { AttachmentResponse, MessageResponse } from '@residencia/contracts';
+
+import { uploadMessageAttachment } from '@/features/attachments/api';
+import { sendMessage } from '@/features/conversations/api';
+
+import { MessageComposer } from './message-composer';
+
+vi.mock('@/features/conversations/api', () => ({ sendMessage: vi.fn() }));
+vi.mock('@/features/attachments/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/attachments/api')>()),
+  uploadMessageAttachment: vi.fn(),
+}));
+
+const CONVERSATION_ID = '8e7f3b66-1a5c-4b4d-8fc6-7cae5d3a2b65';
+const MESSAGE_ID = '7d6e2a55-0f4b-4a3c-9eb5-6b9d4c2f1a54';
+
+const message: MessageResponse = {
+  id: MESSAGE_ID,
+  conversationId: CONVERSATION_ID,
+  author: { kind: 'CONSUMER', id: null, name: null },
+  content: 'Olá',
+  attachments: [],
+  sentAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+};
+
+const photo = () => new File(['x'], 'foto.png', { type: 'image/png' });
+const proof = () => new File(['y'], 'comprovante.pdf', { type: 'application/pdf' });
+const video = () => new File(['x'], 'video.mp4', { type: 'video/mp4' });
+
+const send = vi.mocked(sendMessage);
+const upload = vi.mocked(uploadMessageAttachment);
+
+function renderComposer(props: { closed?: boolean } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MessageComposer conversationId={CONVERSATION_ID} {...props} />
+    </QueryClientProvider>,
+  );
+  // applyAccept off so a refused type reaches the component and its own check runs.
+  return { user: userEvent.setup({ applyAccept: false }) };
+}
+
+function textbox() {
+  return screen.getByLabelText('Mensagem') as HTMLTextAreaElement;
+}
+
+function fileInput() {
+  return screen.getByLabelText('Anexar arquivos') as HTMLInputElement;
+}
+
+beforeEach(() => {
+  send.mockReset();
+  upload.mockReset();
+  send.mockResolvedValue(message);
+  upload.mockResolvedValue({} as AttachmentResponse);
+});
+
+afterEach(cleanup);
+
+describe('MessageComposer', () => {
+  it('asks for text and sends nothing when the message is blank', async () => {
+    const { user } = renderComposer();
+
+    await user.type(textbox(), '   ');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('Escreva uma mensagem.');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends the text to the conversation and clears the box', async () => {
+    const { user } = renderComposer();
+
+    await user.type(textbox(), 'Olá');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.slice(0, 2)).toEqual([CONVERSATION_ID, { content: 'Olá' }]);
+    await waitFor(() => expect(textbox().value).toBe(''));
+  });
+
+  it('uploads the attachment only after the message has been sent', async () => {
+    const { user } = renderComposer();
+    const file = photo();
+
+    await user.upload(fileInput(), file);
+    await user.type(textbox(), 'Olá');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    expect(upload.mock.calls[0]?.slice(0, 2)).toEqual([MESSAGE_ID, file]);
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(upload.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('reports a failed attachment and retries only that file', async () => {
+    const { user } = renderComposer();
+    const first = photo();
+    const second = proof();
+    upload
+      .mockResolvedValueOnce({} as AttachmentResponse)
+      .mockRejectedValueOnce(new Error('falhou'));
+
+    await user.upload(fileInput(), [first, second]);
+    await user.type(textbox(), 'Olá');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(
+      await screen.findByText('A mensagem foi enviada, mas 1 anexo(s) não subiram.'),
+    ).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
+    expect(upload.mock.calls[2]?.slice(0, 2)).toEqual([MESSAGE_ID, second]);
+    expect(send).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('keeps the text and the files when the message itself fails', async () => {
+    const { user } = renderComposer();
+    send.mockRejectedValueOnce(new Error('x'));
+
+    await user.upload(fileInput(), photo());
+    await user.type(textbox(), 'Olá');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(
+      await screen.findByText(
+        'Não foi possível enviar sua mensagem. O texto continua aqui; tente de novo.',
+      ),
+    ).toBeTruthy();
+    expect(textbox().value).toBe('Olá');
+    expect(screen.getByText('foto.png')).toBeTruthy();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unsupported type and removes a chosen file on request', async () => {
+    const { user } = renderComposer();
+
+    await user.upload(fileInput(), video());
+    expect(screen.getByText(/Esse formato de arquivo não é aceito/).textContent).toContain(
+      'video.mp4:',
+    );
+
+    await user.upload(fileInput(), photo());
+    expect(screen.getByText('foto.png')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Remover foto.png' }));
+
+    expect(screen.queryByText('foto.png')).toBeNull();
+  });
+
+  it('shows only the closed notice when the conversation is closed', () => {
+    renderComposer({ closed: true });
+
+    expect(screen.getByText('Esta conversa foi encerrada.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+    expect(screen.queryByLabelText('Mensagem')).toBeNull();
+  });
+
+  it('counts the characters of the message', async () => {
+    const { user } = renderComposer();
+
+    await user.type(textbox(), 'Olá');
+
+    expect(screen.getByText('3 de 5000 caracteres')).toBeTruthy();
+  });
+});

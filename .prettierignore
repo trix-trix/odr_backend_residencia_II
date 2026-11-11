@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+dist/
+.turbo/
+coverage/
+apps/api/drizzle/meta/
+# Prose is wrapped by hand.
+*.md
+compose.yaml
