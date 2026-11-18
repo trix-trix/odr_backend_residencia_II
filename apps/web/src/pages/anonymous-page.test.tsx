@@ -33,7 +33,8 @@ const SIGNED_IN = {
 };
 const CSRF = { headerName: 'X-CSRF-TOKEN', token: 't' };
 
-const NOTICE = 'Guarde esta chave. Ela é exibida apenas uma vez e não pode ser recuperada.';
+const NOTICE =
+  'Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
