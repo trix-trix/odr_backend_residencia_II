@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccessKeyNotice } from './access-key-notice';
 
 const KEY = 'abc.def';
-const WARNING = 'Guarde esta chave. Ela é exibida apenas uma vez e não pode ser recuperada.';
+const WARNING = 'Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.';
 const COPY_FAILED = 'Não foi possível copiar. Selecione a chave e copie manualmente.';
 
 function setClipboard(writeText: ReturnType<typeof vi.fn>) {
@@ -26,6 +26,7 @@ describe('AccessKeyNotice', () => {
   it('shows the key once, with the warning that it cannot be recovered', () => {
     render(<AccessKeyNotice accessKey={KEY} onConfirm={vi.fn()} />);
 
+    expect(screen.getByRole('heading', { level: 2, name: 'Chave Secreta de Acesso' })).toBeTruthy();
     expect(screen.getByTestId('access-key').textContent).toBe(KEY);
     expect(screen.getByText(WARNING)).toBeTruthy();
   });
