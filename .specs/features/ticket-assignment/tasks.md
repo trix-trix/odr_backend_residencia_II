@@ -95,11 +95,11 @@ T3 → T4
 - Skill: NONE
 
 **Done when**:
-- [ ] Route `GET /api/company/assignees` created under company plugin
-- [ ] Restricts access to staff with `TICKET_ASSIGN` or `STAFF_VIEW`
-- [ ] Filters by sector when caller scope is `SECTOR`
-- [ ] Integration tests verify Admin and Manager access + 403 on consumer
-- [ ] Gate check passes: `corepack pnpm --filter @residencia/api test test/assignees.integration.test.ts`
+- [x] Route `GET /api/company/assignees` created under company plugin
+- [x] Restricts access to staff with `TICKET_ASSIGN` or `STAFF_VIEW`
+- [x] Filters by sector when caller scope is `SECTOR`
+- [x] Integration tests verify Admin and Manager access + 403 on consumer
+- [x] Gate check passes: `corepack pnpm --filter @residencia/api test test/assignees.integration.test.ts`
 
 **Tests**: integration
 **Gate**: full
