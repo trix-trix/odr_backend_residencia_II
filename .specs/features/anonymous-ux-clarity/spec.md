@@ -82,8 +82,8 @@ Explicitly excluded to prevent architectural drift:
 | --- | --- | --- | --- |
 | AUTH-01 | P1: Clarify Access Key Presentation | Tasks | Verified |
 | AUTH-02 | P1: Secret Credential Copy & Guard | Tasks | Verified |
-| TKT-01 | P2: Clarify Tracking Code Presentation | Tasks | Pending |
-| TKT-02 | P2: Contextual Anonymous Disclaimer | Tasks | Pending |
+| TKT-01 | P2: Clarify Tracking Code Presentation | Tasks | Verified |
+| TKT-02 | P2: Contextual Anonymous Disclaimer | Tasks | Verified |
 
 **Coverage:** 4 total, 4 mapped to tasks, 0 unmapped.
 

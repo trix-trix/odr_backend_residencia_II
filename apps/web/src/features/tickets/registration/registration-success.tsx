@@ -103,7 +103,7 @@ export function RegistrationSuccess({
         />
 
         <div className="flex flex-col gap-1">
-          <span className="text-sm text-muted-foreground">Código de acompanhamento</span>
+          <span className="text-sm text-muted-foreground">Código de acompanhamento (Protocolo do Chamado)</span>
           <p
             data-testid="tracking-code"
             className="font-mono text-2xl font-semibold tracking-widest break-all"
@@ -115,8 +115,8 @@ export function RegistrationSuccess({
         <p className="text-sm">{notice}</p>
         <p className="text-sm text-muted-foreground">
           {anonymous
-            ? 'Este código identifica o seu caso, mas não dá acesso a ele. Para acompanhar, entre com a chave de acesso que você recebeu ao continuar sem login.'
-            : 'Este código identifica o seu caso. Você também encontra o caso em Minhas reclamações.'}
+            ? 'Este código identifica o protocolo da sua reclamação, mas não substitui sua chave de acesso. Para consultar ou responder no futuro, utilize a Chave Secreta de Acesso que você salvou no início.'
+            : 'Este código identifica o protocolo da sua reclamação. Você também encontra o caso em Minhas reclamações.'}
         </p>
 
         <div className="flex flex-wrap items-center gap-3">

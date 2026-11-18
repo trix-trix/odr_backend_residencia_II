@@ -44,7 +44,7 @@ describe('RegistrationSuccess', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Reclamação registrada' })).toBeTruthy();
     expect(screen.getByTestId('tracking-code').textContent).toBe('ABCD-1234-WXYZ');
-    expect(screen.getByText('Código de acompanhamento')).toBeTruthy();
+    expect(screen.getByText('Código de acompanhamento (Protocolo do Chamado)')).toBeTruthy();
     expect(screen.getByText('Guarde este código.')).toBeTruthy();
   });
 
@@ -53,7 +53,7 @@ describe('RegistrationSuccess', () => {
 
     expect(
       screen.getByText(
-        'Este código identifica o seu caso, mas não dá acesso a ele. Para acompanhar, entre com a chave de acesso que você recebeu ao continuar sem login.',
+        'Este código identifica o protocolo da sua reclamação, mas não substitui sua chave de acesso. Para consultar ou responder no futuro, utilize a Chave Secreta de Acesso que você salvou no início.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Minhas reclamações/)).toBeNull();
@@ -64,7 +64,7 @@ describe('RegistrationSuccess', () => {
 
     expect(
       screen.getByText(
-        'Este código identifica o seu caso. Você também encontra o caso em Minhas reclamações.',
+        'Este código identifica o protocolo da sua reclamação. Você também encontra o caso em Minhas reclamações.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/chave de acesso/)).toBeNull();

@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Spec**: `.specs/features/anonymous-ux-clarity/spec.md`
-**Status**: Draft
+**Status**: Done
 
 ---
 
@@ -83,10 +83,10 @@ T1 → T2
 - Skill: NONE
 
 **Done when**:
-- [ ] Tracking code label is updated to "Código de Acompanhamento (Protocolo do Chamado)"
-- [ ] Contextual text explains the difference between this protocol and the access key required to log back in
-- [ ] Unit tests in `apps/web/src/features/tickets/registration/registration-success.test.tsx` (or registration tests) pass
-- [ ] Gate check passes: `corepack pnpm --filter @residencia/web test --run`
+- [x] Tracking code label is updated to "Código de Acompanhamento (Protocolo do Chamado)"
+- [x] Contextual text explains the difference between this protocol and the access key required to log back in
+- [x] Unit tests in `apps/web/src/features/tickets/registration/registration-success.test.tsx` (or registration tests) pass
+- [x] Gate check passes: `corepack pnpm --filter @residencia/web test --run`
 
 **Tests**: unit
 **Gate**: quick
