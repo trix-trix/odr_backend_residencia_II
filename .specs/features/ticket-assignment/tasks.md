@@ -119,10 +119,10 @@ T3 → T4
 - Skill: NONE
 
 **Done when**:
-- [ ] `listAssignees` function calls `GET /api/company/assignees`
-- [ ] `useAssignees` hook queries assignees with proper caching
-- [ ] Unit tests for catalog queries pass
-- [ ] Gate check passes: `corepack pnpm --filter @residencia/web test src/features/catalog/queries.test.tsx`
+- [x] `listAssignees` function calls `GET /api/company/assignees`
+- [x] `useAssignees` hook queries assignees with proper caching
+- [x] Unit tests for catalog queries pass
+- [x] Gate check passes: `corepack pnpm --filter @residencia/web test src/features/catalog/api.test.ts`
 
 **Tests**: unit
 **Gate**: quick
