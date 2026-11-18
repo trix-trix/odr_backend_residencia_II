@@ -77,10 +77,10 @@ Administrators and Managers currently have no interface to assign a complaint to
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| ASSIGN-01 | P1: List Eligible Assignees Endpoint | Tasks | Pending |
-| ASSIGN-02 | P1: Scope-bound Assignees Filter | Tasks | Pending |
-| ASSIGN-03 | P2: Assignee Picker UI Component | Tasks | Pending |
-| ASSIGN-04 | P2: Ticket Assignment Execution | Tasks | Pending |
+| ASSIGN-01 | P1: List Eligible Assignees Endpoint | Tasks | Verified |
+| ASSIGN-02 | P1: Scope-bound Assignees Filter | Tasks | Verified |
+| ASSIGN-03 | P2: Assignee Picker UI Component | Tasks | Verified |
+| ASSIGN-04 | P2: Ticket Assignment Execution | Tasks | Verified |
 
 **Coverage:** 4 total, 4 mapped to tasks, 0 unmapped.
 

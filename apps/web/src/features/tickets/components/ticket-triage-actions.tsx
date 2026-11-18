@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useSectors } from '@/features/catalog/queries';
+import { useSectors, useAssignees } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 import { ticketPriorityLabels } from '@/lib/labels';
@@ -118,6 +118,9 @@ export function TicketTriageActions({
               {assign.isPending ? 'Salvando…' : 'Assumir atendimento'}
             </Button>
           )}
+
+          {canRoute && <AssigneePicker ticket={ticket} onAssign={(id) => assign.mutate({ assigneeId: id })} isPending={assign.isPending} />}
+
           {assign.isError && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -138,6 +141,73 @@ export function TicketTriageActions({
 
       {canRoute && <RoutingAction ticket={ticket} />}
     </section>
+  );
+}
+
+function AssigneePicker({
+  ticket,
+  onAssign,
+  isPending,
+}: {
+  ticket: TicketResponse;
+  onAssign: (assigneeId: string) => void;
+  isPending: boolean;
+}) {
+  const assignees = useAssignees();
+  const [selectedId, setSelectedId] = useState(ticket.assigneeId ?? '');
+  const selectId = useId();
+
+  function submit() {
+    if (selectedId === '') return;
+    onAssign(selectedId);
+  }
+
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t pt-3">
+      <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+        Atribuir a outro mediador
+      </h5>
+      {assignees.isPending && (
+        <p className="text-sm text-muted-foreground">Carregando mediadores…</p>
+      )}
+      {assignees.isError && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {messageForError(
+              assignees.error,
+              'Não foi possível carregar os mediadores disponíveis.',
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {assignees.isSuccess && (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={selectId}>Mediador / Atendente</Label>
+            <NativeSelect
+              id={selectId}
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+            >
+              <NativeSelectOption value="">Selecione…</NativeSelectOption>
+              {assignees.data.map((emp) => (
+                <NativeSelectOption key={emp.id} value={emp.id}>
+                  {emp.sectorName ? `${emp.name} (${emp.sectorName})` : emp.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={selectedId === '' || selectedId === ticket.assigneeId || isPending}
+            onClick={submit}
+          >
+            {isPending ? 'Salvando…' : 'Atribuir'}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

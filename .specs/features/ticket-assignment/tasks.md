@@ -9,7 +9,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Spec**: `.specs/features/ticket-assignment/spec.md`
-**Status**: Draft
+**Status**: Done
 
 ---
 
@@ -142,11 +142,11 @@ T3 → T4
 - Skill: NONE
 
 **Done when**:
-- [ ] Dropdown lists available assignees with sector distinction
-- [ ] Submitting calls `useAssignTicket` with chosen `assigneeId`
-- [ ] Disabled when selected employee is already the current assignee
-- [ ] Unit tests in `ticket-triage-actions.test.tsx` verify picker rendering and submission
-- [ ] Gate check passes: `corepack pnpm --filter @residencia/web test src/features/tickets/components/ticket-triage-actions.test.tsx`
+- [x] Dropdown lists available assignees with sector distinction
+- [x] Submitting calls `useAssignTicket` with chosen `assigneeId`
+- [x] Disabled when selected employee is already the current assignee
+- [x] Unit tests in `ticket-triage-actions.test.tsx` verify picker rendering and submission
+- [x] Gate check passes: `corepack pnpm --filter @residencia/web test src/features/tickets/components/ticket-triage-actions.test.tsx`
 
 **Tests**: unit
 **Gate**: quick
