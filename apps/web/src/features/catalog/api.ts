@@ -1,8 +1,10 @@
 import {
+  AssigneeList as AssigneeListSchema,
   CategoryList as CategoryListSchema,
   CategoryResponse as CategoryResponseSchema,
   SectorList as SectorListSchema,
   SectorResponse as SectorResponseSchema,
+  type AssigneeList,
   type CategoryList,
   type CategoryResponse,
   type CreateCategoryRequest,
@@ -45,6 +47,10 @@ export function updateCategory(id: string, body: UpdateCategoryRequest): Promise
 
 export function listSectors(): Promise<SectorList> {
   return apiRequest({ path: '/api/company/sectors', schema: SectorListSchema });
+}
+
+export function listAssignees(): Promise<AssigneeList> {
+  return apiRequest({ path: '/api/company/assignees', schema: AssigneeListSchema });
 }
 
 export function createSector(body: CreateSectorRequest): Promise<SectorResponse> {
