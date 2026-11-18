@@ -33,12 +33,17 @@ export function AccessKeyNotice({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-medium">Guarde sua chave de acesso</h2>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-medium">Chave Secreta de Acesso</h2>
+        <p className="text-sm text-muted-foreground">
+          Esta chave funciona como sua senha de retorno para consultar e responder aos seus chamados.
+        </p>
+      </div>
 
       <Alert variant="destructive">
         <AlertTitle>Atenção</AlertTitle>
         <AlertDescription>
-          Guarde esta chave. Ela é exibida apenas uma vez e não pode ser recuperada.
+          Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.
         </AlertDescription>
       </Alert>
 

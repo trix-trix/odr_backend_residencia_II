@@ -56,7 +56,7 @@ describe('local storage', () => {
       { contentType: 'image/png', size: 3 },
       60,
     );
-    const tampered = upload.url.replace(/.$/, (last) => (last === 'A' ? 'B' : 'A'));
+    const tampered = upload.url.replace(/\.([^.])/, (_, first) => `.${first === 'x' ? 'y' : 'x'}`);
     expect(
       (await send(tampered, { method: 'PUT', headers: upload.headers, body: Buffer.from('abc') }))
         .status,
