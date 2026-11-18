@@ -4,7 +4,6 @@ dist/
 .turbo/
 coverage/
 *.tsbuildinfo
-target/
 
 # Local configuration: `pnpm compose:env` writes apps/api/.env.
 .env

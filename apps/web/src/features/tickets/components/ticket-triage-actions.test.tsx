@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { AccountResponse, Permission, TicketResponse } from '@residencia/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listAssignees, listSectors } from '@/features/catalog/api';
+import { listSectors } from '@/features/catalog/api';
 import { assignTicket, prioritizeTicket, routeTicket } from '@/features/tickets/api';
 
 import { TicketTriageActions } from './ticket-triage-actions';
@@ -20,7 +20,6 @@ vi.mock('@/features/tickets/api', async (importOriginal) => ({
 vi.mock('@/features/catalog/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/catalog/api')>()),
   listSectors: vi.fn(),
-  listAssignees: vi.fn(),
 }));
 
 afterEach(cleanup);
@@ -159,24 +158,6 @@ describe('TicketTriageActions', () => {
       { sectorId: SECTOR_ID },
     ]);
     expect((await screen.findByRole('status')).textContent).toBe('Caso encaminhado ao setor.');
-  });
-
-  it('assigns the chamado to another mediator from the picker', async () => {
-    const OTHER_EMPLOYEE_ID = '99999999-9999-9999-9999-999999999999';
-    vi.mocked(listAssignees).mockResolvedValue([
-      { id: OTHER_EMPLOYEE_ID, name: 'Carlos Mediador', sectorId: SECTOR_ID, sectorName: 'Setor A' },
-    ]);
-    const user = userEvent.setup();
-    renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));
-
-    const select = await screen.findByLabelText('Mediador / Atendente');
-    await user.selectOptions(select, OTHER_EMPLOYEE_ID);
-    await user.click(screen.getByRole('button', { name: 'Atribuir' }));
-
-    expect(vi.mocked(assignTicket).mock.calls[0]?.slice(0, 2)).toEqual([
-      TICKET_ID,
-      { assigneeId: OTHER_EMPLOYEE_ID },
-    ]);
   });
 
   it('does not load sectors without the assign permission', () => {

@@ -1,6 +1,5 @@
 import { httpErrors } from '@fastify/sensible';
 import {
-  AssigneeList,
   CreateEmployeeRequest,
   EmployeeListQuery,
   EmployeePage,
@@ -11,41 +10,14 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { isUniqueViolation, withCompany } from '../../db';
-import { accountOf } from '../../plugins/auth';
-import { can } from '../auth/account';
 import { companyOf } from '../../plugins/company';
-import { createEmployee, listAssignees, listEmployees, updateEmployee } from './employees';
+import { createEmployee, listEmployees, updateEmployee } from './employees';
 
 // Everything under /api/admin/ needs INSTALLATION_CONFIGURE; the access hook enforces it on the
 // route pattern, and each route says so too.
 const access = { permission: 'INSTALLATION_CONFIGURE' } as const;
 
 export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
-  app.get(
-    '/api/company/assignees',
-    {
-      config: { access: 'authenticated' },
-      schema: { response: { 200: AssigneeList } },
-    },
-    async (request) => {
-      try {
-        const account = accountOf(request);
-        if (
-          account.kind !== 'EMPLOYEE' ||
-          (!can(account, 'TICKET_ASSIGN') && !can(account, 'STAFF_VIEW'))
-        ) {
-          throw httpErrors.forbidden('Access denied');
-        }
-        return await withCompany(app.db, companyOf(request).id, (tx) =>
-          listAssignees(tx, account),
-        );
-      } catch (err) {
-        request.log.error(err, 'Failed in /api/company/assignees');
-        throw err;
-      }
-    },
-  );
-
   app.get(
     '/api/admin/employees',
     {

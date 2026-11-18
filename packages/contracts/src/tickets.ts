@@ -120,18 +120,6 @@ export const AssignTicketRequest = z.object({
 });
 export type AssignTicketRequest = z.infer<typeof AssignTicketRequest>;
 
-/** An employee eligible to be assigned a chamado. */
-export const AssigneeOption = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  sectorId: z.uuid().nullable(),
-  sectorName: z.string().nullable(),
-});
-export type AssigneeOption = z.infer<typeof AssigneeOption>;
-
-export const AssigneeList = z.array(AssigneeOption);
-export type AssigneeList = z.infer<typeof AssigneeList>;
-
 export const PrioritizeTicketRequest = z.object({
   priority: TicketPriority,
 });
