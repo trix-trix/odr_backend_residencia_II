@@ -2,7 +2,7 @@ import { AssigneeList } from '@residencia/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { signInConsumer, signInEmployee } from './support/admin';
-import { insertCategory, insertEmployee, insertSector } from './support/fixtures';
+import { insertEmployee, insertSector } from './support/fixtures';
 import { type Harness, startHarness } from './support/harness';
 
 describe('GET /api/company/assignees', () => {
