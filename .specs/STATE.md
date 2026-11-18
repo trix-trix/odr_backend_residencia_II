@@ -18,6 +18,7 @@
 
 ## Handoff Snapshot
 - **Current Branch:** `feat/ticket-assign-to-mediator`
-- **Active Feature:** `ticket-assignment`
-- **Completed:** Spec & Tasks validated with SDD tooling.
-- **Next Step:** Implement Phase 1: T1 (Contracts: AssigneeOption & AssigneeList) and T2 (API route `GET /api/company/assignees`).
+- **Active Feature:** `ticket-assignment` (Concluída e verificada)
+- **Completed:** T1 (Contracts: AssigneeOption & AssigneeList), T2 (API: GET /api/company/assignees + testes de integração), T3 (Web: useAssignees + client), T4 (Web: AssigneePicker no TicketTriageActions + testes unitários).
+- **Validation:** `.specs/features/ticket-assignment/validation.md` VERDICT: PASS (327 testes de API e 665 testes web passando).
+- **Next Step:** Pronto para push e abertura de Pull Request na `main`.
