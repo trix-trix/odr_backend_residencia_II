@@ -94,6 +94,30 @@ export async function listEmployees(tx: Executor, query: EmployeeListQuery): Pro
   };
 }
 
+export async function listAssignees(
+  tx: Executor,
+  account: { scope: string; sectorId?: string | null },
+): Promise<{ id: string; name: string; sectorId: string | null; sectorName: string | null }[]> {
+  try {
+    const where = and(
+      eq(employee.enabled, true),
+      account.scope !== 'INSTALLATION' && account.sectorId
+        ? eq(employee.sectorId, account.sectorId)
+        : undefined,
+    );
+    const rows = await queryEmployees(tx).where(where).orderBy(asc(employee.name), asc(employee.id));
+    return rows.map((row) => ({
+      id: row.employee.id,
+      name: row.employee.name,
+      sectorId: row.employee.sectorId,
+      sectorName: row.sectorName ?? null,
+    }));
+  } catch (err) {
+    console.error('Error in listAssignees:', err);
+    throw err;
+  }
+}
+
 /** Creating the row is what provisions staff access: the first Gov.br login with this CPF binds it. */
 export async function createEmployee(
   tx: Transaction,

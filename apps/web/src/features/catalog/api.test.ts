@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CategoryList, CategoryResponse, SectorList, SectorResponse } from '@residencia/contracts';
+import {
+  AssigneeList,
+  CategoryList,
+  CategoryResponse,
+  SectorList,
+  SectorResponse,
+} from '@residencia/contracts';
 
 import { apiRequest } from '@/lib/api/client';
 
@@ -8,6 +14,7 @@ import {
   createCategory,
   createSector,
   listAllCategories,
+  listAssignees,
   listCategories,
   listSectors,
   updateCategory,
@@ -77,6 +84,14 @@ describe('catalog api', () => {
 
     expect(apiRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({ path: '/api/company/sectors', schema: SectorList }),
+    );
+  });
+
+  it('listAssignees reads eligible assignees under the company', async () => {
+    await listAssignees();
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/api/company/assignees', schema: AssigneeList }),
     );
   });
 
