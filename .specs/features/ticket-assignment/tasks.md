@@ -62,9 +62,9 @@ T3 → T4
 ### T1: Define Assignee Contracts in @residencia/contracts
 
 **What**: Declare `AssigneeOption` schema and `AssigneeList` response array in `packages/contracts`.
-**Where**: `packages/contracts/src/employee.ts`
+**Where**: `packages/contracts/src/tickets.ts`
 **Depends on**: None
-**Reuses**: `packages/contracts/src/employee.ts`
+**Reuses**: `packages/contracts/src/tickets.ts`
 **Requirement**: ASSIGN-01
 
 **Tools**:
@@ -72,10 +72,10 @@ T3 → T4
 - Skill: NONE
 
 **Done when**:
-- [ ] `AssigneeOption` schema declared with id, name, sectorId, and sectorName
-- [ ] `AssigneeList` schema exported
-- [ ] Packages built cleanly: `corepack pnpm --filter @residencia/contracts build`
-- [ ] No TypeScript errors across packages
+- [x] `AssigneeOption` schema declared with id, name, sectorId, and sectorName
+- [x] `AssigneeList` schema exported
+- [x] Packages built cleanly: `corepack pnpm --filter @residencia/contracts build`
+- [x] No TypeScript errors across packages
 
 **Tests**: unit
 **Gate**: quick
