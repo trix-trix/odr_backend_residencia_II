@@ -11,6 +11,7 @@ import {
   createCategory,
   createSector,
   listAllCategories,
+  listAssignees,
   listCategories,
   listSectors,
   updateCategory,
@@ -21,6 +22,7 @@ export const catalogKeys = {
   categories: ['catalog', 'categories'] as const,
   allCategories: ['catalog', 'categories', 'all'] as const,
   sectors: ['catalog', 'sectors'] as const,
+  assignees: ['catalog', 'assignees'] as const,
 };
 
 export const categoriesQueryOptions = queryOptions({
@@ -39,6 +41,10 @@ export function useAllCategories() {
 
 export function useSectors() {
   return useQuery({ queryKey: catalogKeys.sectors, queryFn: listSectors });
+}
+
+export function useAssignees() {
+  return useQuery({ queryKey: catalogKeys.assignees, queryFn: listAssignees });
 }
 
 export function useCreateCategory() {
