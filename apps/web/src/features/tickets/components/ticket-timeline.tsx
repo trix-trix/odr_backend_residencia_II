@@ -15,6 +15,7 @@ type TicketTimelineProps = {
   error?: string | null;
   /** Who reads the andamento: an unnamed consumer is "you" only to the consumer. */
   viewer?: 'CONSUMER' | 'EMPLOYEE';
+  title?: string;
 };
 
 function actorLabel({ actor }: TicketEvent, viewer: 'CONSUMER' | 'EMPLOYEE'): string {
@@ -36,13 +37,14 @@ export function TicketTimeline({
   loading = false,
   error = null,
   viewer = 'CONSUMER',
+  title = 'Andamento',
 }: TicketTimelineProps) {
   // The API order is not guaranteed; the andamento always reads oldest first.
   const ordered = [...events].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Andamento</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
 
       {loading ? (
         <SkeletonGroup className="flex flex-col gap-3">

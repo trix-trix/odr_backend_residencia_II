@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { messageForError } from '@/lib/error-messages';
+import { formatDateTime } from '@/lib/format';
 import { conversationTypeLabels } from '@/lib/labels';
+import { cn } from '@/lib/utils';
 
 import { flattenMessages, useConversations, useMessages } from '../queries';
 import { MessageComposer } from './message-composer';
@@ -18,49 +20,64 @@ import { MessageList } from './message-list';
 export function ConversationPanel({
   ticketId,
   readOnly = null,
+  viewer = 'CONSUMER',
+  viewerId = null,
 }: {
   ticketId: string;
   /** Why the viewer may not write; null when they may. */
   readOnly?: string | null;
+  viewer?: 'CONSUMER' | 'EMPLOYEE';
+  viewerId?: string | null;
 }) {
   const conversations = useConversations(ticketId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const hasConversations = (conversations.data?.length ?? 0) > 0;
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Conversa</h2>
+    <section
+      className={cn(
+        'flex min-w-0 flex-col gap-4',
+        hasConversations &&
+          'h-[min(68dvh,52rem)] min-h-[26rem] max-h-[calc(100dvh-8rem)]',
+      )}
+    >
+      <h2 className="shrink-0 text-lg font-semibold">Conversa</h2>
 
-      {conversations.isPending ? (
-        <SkeletonGroup className="flex flex-col gap-3">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </SkeletonGroup>
-      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        {conversations.isPending ? (
+          <SkeletonGroup className="flex min-h-0 flex-1 flex-col gap-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </SkeletonGroup>
+        ) : null}
 
-      {conversations.isError ? (
-        <QueryError
-          message={messageForError(
-            conversations.error,
-            'Não foi possível carregar a conversa. Use o botão Tentar de novo.',
-          )}
-          onRetry={() => void conversations.refetch()}
-        />
-      ) : null}
+        {conversations.isError ? (
+          <QueryError
+            message={messageForError(
+              conversations.error,
+              'Não foi possível carregar a conversa. Use o botão Tentar de novo.',
+            )}
+            onRetry={() => void conversations.refetch()}
+          />
+        ) : null}
 
-      {conversations.data?.length === 0 ? (
-        <Empty>
-          <EmptyDescription>Ainda não há conversa neste caso.</EmptyDescription>
-        </Empty>
-      ) : null}
+        {conversations.data?.length === 0 ? (
+          <Empty>
+            <EmptyDescription>Ainda não há conversa neste caso.</EmptyDescription>
+          </Empty>
+        ) : null}
 
-      {conversations.data && conversations.data.length > 0 ? (
-        <Conversations
-          conversations={conversations.data}
-          readOnly={readOnly}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-        />
-      ) : null}
+        {hasConversations ? (
+          <Conversations
+            conversations={conversations.data ?? []}
+            readOnly={readOnly}
+            viewer={viewer}
+            viewerId={viewerId}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -70,20 +87,28 @@ function Conversations({
   selectedId,
   onSelect,
   readOnly,
+  viewer,
+  viewerId,
 }: {
   conversations: readonly ConversationResponse[];
   readOnly: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  viewer: 'CONSUMER' | 'EMPLOYEE';
+  viewerId: string | null;
 }) {
   // Falls back to the first one while nothing is chosen, or if the chosen one is gone.
   const current = conversations.find((c) => c.id === selectedId) ?? conversations[0];
   if (!current) return null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       {conversations.length > 1 ? (
-        <div role="group" aria-label="Tipo de conversa" className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-label="Tipo de conversa"
+          className="flex shrink-0 flex-wrap gap-2"
+        >
           {conversations.map((conversation) => (
             <Button
               key={conversation.id}
@@ -99,8 +124,26 @@ function Conversations({
         </div>
       ) : null}
 
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-medium">{conversationTypeLabels[current.type]}</p>
+          <p className="text-xs text-muted-foreground">
+            Aberta em {formatDateTime(current.openedAt)}
+          </p>
+        </div>
+        <span className="rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+          {current.closedAt ? 'Encerrada' : 'Aberta'}
+        </span>
+      </header>
+
       {/* Keyed so each conversation keeps its own composer text and message pages. */}
-      <ConversationView key={current.id} conversation={current} readOnly={readOnly} />
+      <ConversationView
+        key={current.id}
+        conversation={current}
+        readOnly={readOnly}
+        viewer={viewer}
+        viewerId={viewerId}
+      />
     </div>
   );
 }
@@ -108,16 +151,22 @@ function Conversations({
 function ConversationView({
   conversation,
   readOnly,
+  viewer,
+  viewerId,
 }: {
   conversation: ConversationResponse;
   readOnly: string | null;
+  viewer: 'CONSUMER' | 'EMPLOYEE';
+  viewerId: string | null;
 }) {
   const messages = useMessages(conversation.id);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <MessageList
         messages={flattenMessages(messages.data?.pages)}
+        viewer={viewer}
+        viewerId={viewerId}
         loading={messages.isPending}
         error={
           messages.isError
@@ -132,11 +181,13 @@ function ConversationView({
         loadingMore={messages.isFetchingNextPage}
         onLoadMore={() => void messages.fetchNextPage()}
       />
-      <MessageComposer
-        conversationId={conversation.id}
-        closed={conversation.closedAt !== null}
-        readOnly={readOnly}
-      />
+      <div className="shrink-0">
+        <MessageComposer
+          conversationId={conversation.id}
+          closed={conversation.closedAt !== null}
+          readOnly={readOnly}
+        />
+      </div>
     </div>
   );
 }

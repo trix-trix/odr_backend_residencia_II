@@ -63,6 +63,16 @@ describe('TicketDetail', () => {
     expect(screen.getByText('Prioridade Alta')).toBeTruthy();
   });
 
+  it('shows the subject and operational details in staff view', () => {
+    render(<TicketDetail ticket={buildTicket()} staffView />);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Cobrança duplicada' })).toBeTruthy();
+    expect(field('Descrição')).toBe('Cobraram duas vezes');
+    expect(field('Categoria')).toBe('Cobrança indevida');
+    expect(screen.queryByText('Código de acompanhamento', { selector: 'dt' })).toBeNull();
+    expect(screen.queryByText('Em atendimento')).toBeNull();
+  });
+
   it('shows the default text when there is no sector or assignee', () => {
     render(<TicketDetail ticket={buildTicket({ sectorName: null, assignee: null })} />);
 

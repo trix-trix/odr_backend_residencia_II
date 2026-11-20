@@ -105,8 +105,10 @@ describe('NotificationsPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Notificações' })).toBeTruthy();
     expect(await screen.findByText('Você recebeu uma nova mensagem.')).toBeTruthy();
-    expect(screen.getByText('Nova')).toBeTruthy();
+    expect(screen.getByText('Nova mensagem')).toBeTruthy();
+    expect(screen.getByText('Não lida')).toBeTruthy();
     expect(screen.getByText('05/10/2026 14:30')).toBeTruthy();
+    expect(screen.getByText('1 não lida')).toBeTruthy();
   });
 
   it('says there are no notifications when the list is empty', async () => {
@@ -118,9 +120,8 @@ describe('NotificationsPage', () => {
   it('marks the notification as read and opens its ticket when clicked', async () => {
     const { router, chamadas } = renderApp(sessaoAutenticada, () => json(pagina([notificacao])));
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: /Você recebeu uma nova mensagem/ }),
-    );
+    await screen.findByText('Você recebeu uma nova mensagem.');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir atendimento' }));
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(
@@ -135,9 +136,26 @@ describe('NotificationsPage', () => {
   it('marks every notification as read from the action bar', async () => {
     const { chamadas } = renderApp(sessaoAutenticada, () => json(pagina([notificacao])));
 
+    await screen.findByText('1 não lida');
     await userEvent.click(await screen.findByRole('button', { name: 'Marcar todas como lidas' }));
 
     await waitFor(() => expect(chamadas.includes('POST /api/notifications/read-all')).toBe(true));
+  });
+
+  it('offers an individual read action and no ticket link when ticketId is null', async () => {
+    const { chamadas } = renderApp(sessaoAutenticada, () =>
+      json(pagina([{ ...notificacao, ticketId: null }])),
+    );
+
+    expect(await screen.findByText('Você recebeu uma nova mensagem.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Abrir atendimento' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar como lida' }));
+
+    await waitFor(() =>
+      expect(
+        chamadas.includes('POST /api/notifications/9f8a4c77-2b6d-4c5e-8da7-8dbf6e4b3c76/read'),
+      ).toBe(true),
+    );
   });
 
   it('asks only for unread notifications when the filter is on', async () => {

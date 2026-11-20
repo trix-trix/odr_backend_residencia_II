@@ -36,7 +36,9 @@ const video = () => new File(['x'], 'video.mp4', { type: 'video/mp4' });
 const send = vi.mocked(sendMessage);
 const upload = vi.mocked(uploadMessageAttachment);
 
-function renderComposer(props: { closed?: boolean } = {}) {
+function renderComposer(
+  props: { closed?: boolean; onSent?: () => void; dropzone?: boolean; submitLabel?: string } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -46,7 +48,7 @@ function renderComposer(props: { closed?: boolean } = {}) {
     </QueryClientProvider>,
   );
   // applyAccept off so a refused type reaches the component and its own check runs.
-  return { user: userEvent.setup({ applyAccept: false }) };
+  return { user: userEvent.setup({ applyAccept: false }), onSent: props.onSent };
 }
 
 function textbox() {
@@ -86,6 +88,20 @@ describe('MessageComposer', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send.mock.calls[0]?.slice(0, 2)).toEqual([CONVERSATION_ID, { content: 'Olá' }]);
     await waitFor(() => expect(textbox().value).toBe(''));
+    expect((await screen.findByRole('status')).textContent).toBe('Mensagem enviada.');
+  });
+
+  it('calls the success callback only after the message request resolves', async () => {
+    const { user, onSent } = renderComposer({
+      onSent: vi.fn(),
+      submitLabel: 'Enviar resposta',
+    });
+
+    await user.type(textbox(), 'Resposta confirmada');
+    await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(onSent).toHaveBeenCalledTimes(1);
   });
 
   it('uploads the attachment only after the message has been sent', async () => {
@@ -99,10 +115,11 @@ describe('MessageComposer', () => {
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     expect(upload.mock.calls[0]?.slice(0, 2)).toEqual([MESSAGE_ID, file]);
     expect(send.mock.invocationCallOrder[0]).toBeLessThan(upload.mock.invocationCallOrder[0] ?? 0);
+    expect((await screen.findByRole('status')).textContent).toBe('Mensagem e anexos enviados.');
   });
 
   it('reports a failed attachment and retries only that file', async () => {
-    const { user } = renderComposer();
+    const { user, onSent } = renderComposer({ onSent: vi.fn() });
     const first = photo();
     const second = proof();
     upload
@@ -117,13 +134,15 @@ describe('MessageComposer', () => {
       await screen.findByText('A mensagem foi enviada, mas 1 anexo(s) não subiram.'),
     ).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(2);
+    expect(onSent).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
     expect(upload.mock.calls[2]?.slice(0, 2)).toEqual([MESSAGE_ID, second]);
     expect(send).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(onSent).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole('status')).textContent).toBe('Anexos enviados.');
   });
 
   it('keeps the text and the files when the message itself fails', async () => {

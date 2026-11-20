@@ -1,0 +1,216 @@
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { CircleCheckIcon, UserRoundIcon } from 'lucide-react';
+import { useState } from 'react';
+
+import type { TicketEventResponse } from '@residencia/contracts';
+
+import { PageHeading } from '@/components/page-heading';
+import { QueryError } from '@/components/query-error';
+import { SkeletonGroup } from '@/components/loading';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { Skeleton } from '@/components/ui/skeleton';
+import { MessageComposer } from '@/features/conversations/components/message-composer';
+import { conversationReadOnlyReason } from '@/features/conversations/can-write';
+import { useConversations } from '@/features/conversations/queries';
+import { useSession } from '@/features/auth/queries';
+import { useTicket, useTicketEvents } from '@/features/tickets/queries';
+import { ApiRequestError } from '@/lib/api/client';
+import { formatDateTime } from '@/lib/format';
+import { messageForError } from '@/lib/error-messages';
+
+const replyRoute = getRouteApi('/atendimentos/$ticketId/responder');
+
+function consumerName(events: readonly TicketEventResponse[] | undefined): string | null {
+  const name = events?.find(
+    (event) => event.actor.kind === 'CONSUMER' && event.actor.name?.trim(),
+  )?.actor.name;
+  return name?.trim() || null;
+}
+
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toLocaleUpperCase('pt-BR') ?? '')
+    .join('');
+}
+
+export function StaffReplyPage() {
+  const { ticketId } = replyRoute.useParams();
+  const navigate = useNavigate();
+  const ticket = useTicket(ticketId);
+  const events = useTicketEvents(ticketId);
+  const conversations = useConversations(ticketId);
+  const { data: session } = useSession();
+  const [sent, setSent] = useState(false);
+  const account = session?.account ?? null;
+  const attendance = conversations.data?.find((conversation) => conversation.type === 'ATTENDANCE');
+  const name = consumerName(events.data);
+  const readOnlyReason =
+    account?.kind === 'EMPLOYEE' && ticket.data
+      ? conversationReadOnlyReason(ticket.data, account)
+      : null;
+
+  function backToTicket() {
+    void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId } });
+  }
+
+  if (sent) {
+    return (
+      <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-xl border bg-card px-5 py-10 text-center shadow-sm sm:px-8 sm:py-14">
+        <span className="flex size-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          <CircleCheckIcon aria-hidden="true" className="size-9" />
+        </span>
+        <div className="flex flex-col gap-2">
+          <h1 className="font-heading text-2xl font-semibold">Resposta enviada</h1>
+          <p className="font-medium">Resposta enviada com sucesso</p>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            O cliente foi notificado no sistema sobre a nova resposta.
+          </p>
+        </div>
+        <Link
+          to="/reclamacoes/$ticketId"
+          params={{ ticketId }}
+          className={buttonVariants({ className: 'mt-2' })}
+        >
+          Voltar ao atendimento
+        </Link>
+      </section>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <Link
+        to="/reclamacoes/$ticketId"
+        params={{ ticketId }}
+        className="w-fit text-sm text-muted-foreground hover:text-foreground"
+      >
+        Voltar ao atendimento
+      </Link>
+
+      {ticket.isPending ? (
+        <SkeletonGroup className="flex flex-col gap-4">
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="h-72 w-full rounded-xl" />
+        </SkeletonGroup>
+      ) : ticket.isError ? (
+        ticket.error instanceof ApiRequestError && ticket.error.status === 404 ? (
+          <PageHeading title="Atendimento não encontrado." />
+        ) : (
+          <QueryError
+            message={messageForError(
+              ticket.error,
+              'Não foi possível carregar o atendimento. Use o botão Tentar de novo.',
+            )}
+            onRetry={() => void ticket.refetch()}
+          />
+        )
+      ) : ticket.data ? (
+        <>
+          <PageHeading
+            title={
+              <>
+                Responder atendimento{' '}
+                <span className="font-mono text-primary">#{ticket.data.trackingCode}</span>
+              </>
+            }
+          />
+
+          {conversations.isPending ? (
+            <SkeletonGroup className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </SkeletonGroup>
+          ) : conversations.isError ? (
+            <QueryError
+              message={messageForError(
+                conversations.error,
+                'Não foi possível carregar a conversa. Tente novamente.',
+              )}
+              onRetry={() => void conversations.refetch()}
+            />
+          ) : !attendance ? (
+            <div className="rounded-xl border bg-card p-5 shadow-sm">
+              <Empty>
+                <EmptyDescription>
+                  Não há uma conversa de atendimento disponível para este chamado.
+                </EmptyDescription>
+              </Empty>
+            </div>
+          ) : (
+            <section className="flex flex-col gap-6 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center gap-4 border-b pb-5">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                  {name ? initials(name) : <UserRoundIcon aria-hidden="true" className="size-5" />}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-semibold">
+                    {name ?? 'Identificação do consumidor indisponível'}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {events.isPending
+                      ? 'Carregando identificação do consumidor…'
+                      : events.isError
+                        ? 'Não foi possível consultar os dados de identificação.'
+                        : name
+                          ? 'Consumidor'
+                          : 'O atendimento não possui nome do consumidor disponível.'}
+                  </p>
+                </div>
+                {events.isError ? (
+                  <QueryError
+                    message={messageForError(
+                      events.error,
+                      'Não foi possível carregar a identificação do consumidor.',
+                    )}
+                    onRetry={() => void events.refetch()}
+                  />
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <p className="text-sm text-muted-foreground">Assunto do atendimento</p>
+                <h2 className="text-lg font-semibold leading-snug">{ticket.data.problem}</h2>
+                <p className="text-xs text-muted-foreground">
+                  Atendimento registrado em {formatDateTime(ticket.data.createdAt)}
+                </p>
+              </div>
+
+              {account?.kind !== 'EMPLOYEE' ? (
+                <p role="alert" className="text-sm text-destructive">
+                  Esta tela está disponível somente para funcionários.
+                </p>
+              ) : attendance.closedAt !== null ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+                  <p className="text-sm text-muted-foreground">Esta conversa foi encerrada.</p>
+                  <Button type="button" variant="outline" onClick={backToTicket}>
+                    Cancelar
+                  </Button>
+                </div>
+              ) : readOnlyReason ? (
+                <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {readOnlyReason}
+                </p>
+              ) : (
+                <MessageComposer
+                  conversationId={attendance.id}
+                  fieldLabel="Escreva sua resposta"
+                  submitLabel="Enviar resposta"
+                  rows={8}
+                  dropzone
+                  className="rounded-none border-0 bg-transparent p-0 sm:p-0"
+                  onCancel={backToTicket}
+                  onSent={() => setSent(true)}
+                />
+              )}
+            </section>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+}

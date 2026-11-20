@@ -89,10 +89,12 @@ function json(body: unknown, status = 200): Response {
 function stubServer({
   sessao = autenticado,
   ticket = () => json(chamado),
+  eventosDoAtendimento = eventos,
   rotas = {},
 }: {
   sessao?: AuthSessionResponse;
   ticket?: () => Response;
+  eventosDoAtendimento?: TicketEventResponse[];
   /** Extra answers by exact URL, for the staff and mediation blocks. */
   rotas?: Record<string, () => Response>;
 } = {}) {
@@ -101,7 +103,7 @@ function stubServer({
     const extra = rotas[url];
     if (extra) return extra();
     if (url === '/api/auth/session') return json(sessao);
-    if (url === `${TICKET_PATH}/events`) return json(eventos);
+    if (url === `${TICKET_PATH}/events`) return json(eventosDoAtendimento);
     if (url === TICKET_PATH) return ticket();
     if (url.startsWith('/api/tickets?')) {
       return json({ data: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
@@ -227,6 +229,73 @@ describe('TicketDetailPage', () => {
     expect(main.queryByRole('link', { name: 'Voltar para Minhas reclamações' })).toBeNull();
   });
 
+  it('shows the staff case header, latest update tabs and the response anchor', async () => {
+    const equipe: AccountResponse = {
+      ...conta,
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      scope: 'SECTOR',
+      permissions: ['TICKET_PRIORITIZE', 'TICKET_RESPOND'],
+    };
+    const reply: TicketEventResponse = {
+      id: '7c6d2e55-0f4b-4a3c-9eb5-6b9d4c2f1a54',
+      ticketId: TICKET_ID,
+      kind: 'REPLIED',
+      actor: { kind: 'EMPLOYEE', id: equipe.id, name: equipe.name },
+      note: null,
+      occurredAt: new Date(2026, 9, 6, 9, 15).toISOString(),
+    };
+    stubServer({
+      sessao: {
+        authenticated: true,
+        account: equipe,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+      },
+      ticket: () =>
+        json({
+          ...chamado,
+          assigneeId: equipe.id,
+          assignee: { kind: 'EMPLOYEE', id: equipe.id, name: equipe.name },
+        }),
+      eventosDoAtendimento: [
+        {
+          ...eventos[0],
+          actor: { ...eventos[0].actor, name: 'Ana Souza' },
+        },
+        reply,
+      ],
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Atendimento #K7QM-4TXP-92HD',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Em atendimento')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Responder' }).getAttribute('href')).toBe(
+      `/atendimentos/${TICKET_ID}/responder`,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Cobrança duplicada' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Última atualização' })).toBeTruthy();
+    expect(screen.getByText('Resposta enviada')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ver mensagem na conversa' }).getAttribute('href')).toBe(
+      '#responder',
+    );
+    expect(screen.getByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Resolução' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Histórico' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Detalhes do cliente' }));
+    expect(await screen.findByText('Ana Souza')).toBeTruthy();
+  });
+
   it('shows a consumer no staff block', async () => {
     stubServer();
     renderAt(`/reclamacoes/${TICKET_ID}`);
@@ -234,6 +303,8 @@ describe('TicketDetailPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
     expect(screen.queryByRole('heading', { name: 'Triagem' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Resolução' })).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Responder' })).toBeNull();
   });
 
   it('shows the mediation of the chamado to whoever follows it', async () => {

@@ -5,9 +5,16 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts';
+import type {
+  AccountResponse,
+  AuthSessionResponse,
+  TicketSummary,
+  TicketStatus,
+} from '@residencia/contracts';
 
 import { resetCsrfToken } from '@/lib/api/client';
+import { formatDateTime } from '@/lib/format';
+import { ticketStatusLabels } from '@/lib/labels';
 import { createAppRouter } from '@/router';
 
 const conta: AccountResponse = {
@@ -20,6 +27,39 @@ const conta: AccountResponse = {
   role: null,
   permissions: [],
 };
+
+const EMPLOYEE_ID = '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32';
+const CATEGORY_ID = '7a682a12-99b3-41b1-b940-186df0bca7a1';
+const recentTickets: TicketSummary[] = [
+  {
+    id: 'b158f40f-4c38-4e14-998a-7d8c4a6f2541',
+    trackingCode: 'ABCD-EFGH-IJKL',
+    type: 'RECLAMACAO',
+    status: 'IN_SERVICE',
+    priority: 'HIGH',
+    problem: 'Produto com defeito',
+    categoryId: CATEGORY_ID,
+    categoryName: 'Produto',
+    sectorId: null,
+    assigneeId: EMPLOYEE_ID,
+    createdAt: '2026-11-17T10:00:00.000Z',
+    updatedAt: '2026-11-18T09:00:00.000Z',
+  },
+  {
+    id: '64cad4af-0609-4a7c-aaef-2a397edbf3f2',
+    trackingCode: 'MNOP-QRST-UVWX',
+    type: 'RECLAMACAO',
+    status: 'IN_MEDIATION',
+    priority: null,
+    problem: 'Cobrança indevida',
+    categoryId: CATEGORY_ID,
+    categoryName: 'Financeiro',
+    sectorId: null,
+    assigneeId: EMPLOYEE_ID,
+    createdAt: '2026-11-16T10:00:00.000Z',
+    updatedAt: '2026-11-18T08:00:00.000Z',
+  },
+];
 
 const visitante: AuthSessionResponse = {
   authenticated: false,
@@ -35,7 +75,7 @@ function equipe(permissions: AccountResponse['permissions']): AuthSessionRespons
     company: { slug: 'acme', name: 'Acme' },
     staffSignIn: 'NONE',
     account: {
-      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      id: EMPLOYEE_ID,
       name: 'Marina Lopes',
       email: null,
       kind: 'EMPLOYEE',
@@ -53,17 +93,51 @@ function equipe(permissions: AccountResponse['permissions']): AuthSessionRespons
   };
 }
 
-function renderHome(sessao: AuthSessionResponse) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify(sessao), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    ),
-  );
+interface HomeApiOptions {
+  recent?: TicketSummary[];
+  total?: number;
+  statusCounts?: Partial<Record<TicketStatus, number>>;
+  failStatusOnce?: TicketStatus;
+  failRecentOnce?: boolean;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function renderHome(sessao: AuthSessionResponse, options: HomeApiOptions = {}) {
+  let failedStatus = false;
+  let failedRecent = false;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost');
+    if (url.pathname === '/api/auth/session') return json(sessao);
+    if (url.pathname === '/api/notifications/unread-count') return json({ count: 0 });
+    if (url.pathname === '/api/tickets') {
+      const status = url.searchParams.get('status') as TicketStatus | null;
+      if (status === options.failStatusOnce && !failedStatus) {
+        failedStatus = true;
+        return json({ message: 'Falha temporária.' }, 500);
+      }
+      if (status === null && options.failRecentOnce && !failedRecent) {
+        failedRecent = true;
+        return json({ message: 'Falha temporária.' }, 500);
+      }
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const pageSize = Number(url.searchParams.get('pageSize') ?? 20);
+      const total = status
+        ? (options.statusCounts?.[status] ?? 0)
+        : (options.total ?? options.recent?.length ?? 0);
+      return json({
+        data: status ? [] : (options.recent ?? []),
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: ['/'] }));
   render(
@@ -71,6 +145,7 @@ function renderHome(sessao: AuthSessionResponse) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return fetchMock;
 }
 
 afterEach(() => {
@@ -135,7 +210,7 @@ describe('HomePage', () => {
   });
 
   it('greets a signed-in consumer by first name', async () => {
-    renderHome({
+    const fetchMock = renderHome({
       authenticated: true,
       account: conta,
       company: { slug: 'acme', name: 'Acme' },
@@ -144,6 +219,9 @@ describe('HomePage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
     expect(screen.queryByText('Esta área estará disponível em breve.')).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/tickets'))).toBe(
+      false,
+    );
   });
 
   it('offers the complaint list and the new complaint form to a signed-in consumer', async () => {
@@ -185,13 +263,92 @@ describe('HomePage', () => {
   it('offers the staff queue to an employee who views all tickets, and no complaint links', async () => {
     renderHome(equipe(['TICKET_VIEW_ALL']));
 
-    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'Abrir atendimentos' }).getAttribute('href')).toBe(
+    expect(main.getByRole('heading', { name: 'Meus atendimentos' })).toBeTruthy();
+    expect(main.getByRole('link', { name: 'Ver todos' }).getAttribute('href')).toBe(
       '/atendimentos',
     );
     expect(main.queryByRole('link', { name: 'Ver minhas reclamações' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Registrar nova reclamação' })).toBeNull();
+  });
+
+  it('shows real status counts and recent assigned tickets from the filtered ticket API', async () => {
+    const fetchMock = renderHome(equipe(['TICKET_VIEW_ASSIGNED']), {
+      recent: recentTickets,
+      statusCounts: { IN_SERVICE: 4, IN_MEDIATION: 2 },
+    });
+
+    const main = within(await screen.findByRole('main'));
+    await main.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
+    const summary = within(await main.findByRole('region', { name: 'Resumo dos atendimentos' }));
+    expect(summary.getByRole('heading', { name: 'Em atendimento' })).toBeTruthy();
+    expect(summary.getByText('4')).toBeTruthy();
+    expect(summary.getByRole('heading', { name: 'Em mediação' })).toBeTruthy();
+    expect(summary.getByText('2')).toBeTruthy();
+    expect(main.getByText('Produto com defeito')).toBeTruthy();
+    expect(main.getByText('Cobrança indevida')).toBeTruthy();
+    expect(main.getByText('ABCD-EFGH-IJKL')).toBeTruthy();
+    expect(main.getByText(formatDateTime(recentTickets[0].updatedAt))).toBeTruthy();
+    const ticketLink = main.getByRole('link', {
+      name: 'Abrir atendimento ABCD-EFGH-IJKL: Produto com defeito',
+    });
+    expect(within(ticketLink).getByText(ticketStatusLabels.IN_SERVICE)).toBeTruthy();
+    expect(ticketLink.getAttribute('href')).toBe(`/reclamacoes/${recentTickets[0].id}`);
+    expect(main.queryByText('Concluídos hoje')).toBeNull();
+    expect(main.queryByText('Conversas recentes')).toBeNull();
+    expect(main.getByText('Aqui você pode acompanhar seus atendimentos e conversas.')).toBeTruthy();
+
+    const ticketRequests = fetchMock.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost'))
+      .filter((url) => url.pathname === '/api/tickets');
+    expect(ticketRequests).toHaveLength(3);
+    expect(ticketRequests.every((url) => url.searchParams.get('assigneeId') === EMPLOYEE_ID)).toBe(
+      true,
+    );
+    expect(
+      ticketRequests.some(
+        (url) =>
+          url.searchParams.get('pageSize') === '5' &&
+          url.searchParams.get('sort') === '-updatedAt' &&
+          url.searchParams.get('status') === null,
+      ),
+    ).toBe(true);
+    expect(ticketRequests.map((url) => url.searchParams.get('status'))).toEqual(
+      expect.arrayContaining(['IN_SERVICE', 'IN_MEDIATION']),
+    );
+  });
+
+  it('retries a failed status count without losing the dashboard', async () => {
+    const fetchMock = renderHome(equipe(['TICKET_VIEW_ASSIGNED']), {
+      statusCounts: { IN_SERVICE: 3 },
+      failStatusOnce: 'IN_SERVICE',
+    });
+
+    const alert = await screen.findByRole('alert');
+    await userEvent.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByRole('heading', { name: 'Em atendimento' })).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.filter(
+        ([input]) =>
+          String(input).includes('/api/tickets?') && String(input).includes('status=IN_SERVICE'),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('preserves the recent-ticket retry state and shows an empty state when no tickets exist', async () => {
+    const fetchMock = renderHome(equipe(['TICKET_VIEW_ASSIGNED']), {
+      failRecentOnce: true,
+    });
+
+    const alert = await screen.findByRole('alert');
+    await userEvent.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Você não tem atendimentos atribuídos.')).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.filter(
+        ([input]) => new URL(String(input), 'http://localhost').pathname === '/api/tickets',
+      ),
+    ).toHaveLength(4);
   });
 
   it('offers the mediations to an employee who conducts them', async () => {
@@ -206,12 +363,15 @@ describe('HomePage', () => {
   });
 
   it('shows only the title to an employee without staff permissions', async () => {
-    renderHome(equipe([]));
+    const fetchMock = renderHome(equipe([]));
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
     const main = within(screen.getByRole('main'));
     expect(main.queryByRole('link')).toBeNull();
     expect(main.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/tickets'))).toBe(
+      false,
+    );
   });
 
   it('offers the administration card to an employee with an administration permission', async () => {

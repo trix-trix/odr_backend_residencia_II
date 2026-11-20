@@ -17,9 +17,11 @@ const STATUS_VARIANTS: Record<TicketStatus, BadgeVariant> = {
   CLOSED: 'outline',
 };
 
+const badgeTextClass = 'h-auto min-h-5 min-w-max whitespace-nowrap px-2.5 py-1 leading-none';
+
 export function StatusBadge({ status, className }: { status: TicketStatus; className?: string }) {
   return (
-    <Badge variant={STATUS_VARIANTS[status]} className={cn('whitespace-normal', className)}>
+    <Badge variant={STATUS_VARIANTS[status]} className={cn(badgeTextClass, className)}>
       {ticketStatusLabels[status]}
     </Badge>
   );
@@ -35,7 +37,7 @@ export function PriorityBadge({
   return (
     <Badge
       variant={priority === 'HIGH' ? 'destructive' : 'outline'}
-      className={cn('whitespace-normal', className)}
+      className={cn(badgeTextClass, className)}
     >
       {`Prioridade ${ticketPriorityLabels[priority]}`}
     </Badge>

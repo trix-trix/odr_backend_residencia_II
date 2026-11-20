@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
+import { SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -27,7 +28,10 @@ export function StaffTicketsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeading title="Atendimentos" />
+      <PageHeading
+        title="Meus atendimentos"
+        description="Acompanhe os chamados disponíveis para o seu perfil."
+      />
 
       {/* The route guard loads the session first; the list waits here for an account so no query goes out without one. */}
       {account ? (
@@ -88,7 +92,7 @@ function StaffQueue({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {canSeeAll ? (
         <div role="group" aria-label="Escopo" className="flex flex-wrap gap-2">
           <Button
@@ -108,63 +112,89 @@ function StaffQueue({
         </div>
       ) : null}
 
-      <form role="search" onSubmit={submitSearch} className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="staff-status">Situação</Label>
-          <NativeSelect
-            id="staff-status"
-            value={status ?? ''}
-            onChange={(event) => {
-              setStatus(valueOrUndefined<TicketStatus>(event.target.value));
-              setPage(1);
-            }}
-          >
-            <option value="">Todas</option>
-            {TicketStatus.options.map((value) => (
-              <option key={value} value={value}>
-                {ticketStatusLabels[value]}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+      <section
+        aria-label="Filtros de atendimentos"
+        className="rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+      >
+        <form
+          role="search"
+          onSubmit={submitSearch}
+          className="grid grid-cols-1 items-end gap-4 md:grid-cols-[minmax(16rem,1fr)_12rem_12rem_auto]"
+        >
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="staff-search">Buscar por assunto</Label>
+            <div className="relative">
+              <SearchIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="staff-search"
+                type="text"
+                maxLength={100}
+                placeholder="Digite o assunto"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                className="h-10 pl-9"
+              />
+            </div>
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="staff-type">Tipo</Label>
-          <NativeSelect
-            id="staff-type"
-            value={type ?? ''}
-            onChange={(event) => {
-              setType(valueOrUndefined<TicketType>(event.target.value));
-              setPage(1);
-            }}
-          >
-            <option value="">Todos</option>
-            {TicketType.options.map((value) => (
-              <option key={value} value={value}>
-                {ticketTypeLabels[value]}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="staff-status">Situação</Label>
+            <NativeSelect
+              id="staff-status"
+              value={status ?? ''}
+              onChange={(event) => {
+                setStatus(valueOrUndefined<TicketStatus>(event.target.value));
+                setPage(1);
+              }}
+              className="w-full"
+            >
+              <option value="">Todas</option>
+              {TicketStatus.options.map((value) => (
+                <option key={value} value={value}>
+                  {ticketStatusLabels[value]}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
 
-        <div className="flex min-w-48 flex-1 flex-col gap-2">
-          <Label htmlFor="staff-search">Buscar</Label>
-          <Input
-            id="staff-search"
-            type="text"
-            maxLength={100}
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-          />
-        </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="staff-type">Tipo</Label>
+            <NativeSelect
+              id="staff-type"
+              value={type ?? ''}
+              onChange={(event) => {
+                setType(valueOrUndefined<TicketType>(event.target.value));
+                setPage(1);
+              }}
+              className="w-full"
+            >
+              <option value="">Todos</option>
+              {TicketType.options.map((value) => (
+                <option key={value} value={value}>
+                  {ticketTypeLabels[value]}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
 
-        <div className="flex gap-2">
-          <Button type="submit">Buscar</Button>
-          <Button type="button" variant="ghost" onClick={clearFilters}>
-            Limpar filtros
-          </Button>
-        </div>
-      </form>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <Button type="submit" className="h-10">
+              Buscar
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={clearFilters}
+              className="h-10"
+            >
+              Limpar filtros
+            </Button>
+          </div>
+        </form>
+      </section>
 
       <StaffTicketList
         tickets={tickets.data?.data ?? []}
@@ -187,7 +217,10 @@ function StaffQueue({
       />
 
       {pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}

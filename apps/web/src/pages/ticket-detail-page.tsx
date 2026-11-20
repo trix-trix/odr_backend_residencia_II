@@ -1,9 +1,14 @@
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
+import type { AccountResponse, TicketEventResponse, TicketResponse } from '@residencia/contracts';
+import { MessageSquareTextIcon } from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSession } from '@/features/auth/queries';
 import { BackLink } from '@/components/back-link';
 import { conversationReadOnlyReason } from '@/features/conversations/can-write';
@@ -16,9 +21,13 @@ import { TicketDetail } from '@/features/tickets/components/ticket-detail';
 import { TicketResolutionActions } from '@/features/tickets/components/ticket-resolution-actions';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
 import { TicketTriageActions } from '@/features/tickets/components/ticket-triage-actions';
+import { PriorityBadge, StatusBadge } from '@/features/tickets/components/status-badge';
 import { useTicket, useTicketEvents } from '@/features/tickets/queries';
 import { ApiRequestError } from '@/lib/api/client';
 import { messageForError } from '@/lib/error-messages';
+import { formatDateTime } from '@/lib/format';
+import { ticketEventKindLabels } from '@/lib/labels';
+import { hasAnyPermission } from '@/lib/permissions';
 
 const ticketRoute = getRouteApi('/reclamacoes/$ticketId');
 
@@ -45,40 +54,263 @@ export function TicketDetailPage() {
 
       {ticket.data ? (
         <>
-          <TicketDetail ticket={ticket.data} />
-          {/* Each block decides by the account's permissions and renders nothing without them. */}
-          {account ? (
+          {account?.kind === 'EMPLOYEE' ? (
+            <StaffTicketDetail
+              ticket={ticket.data}
+              ticketId={ticketId}
+              account={account}
+              events={events.data ?? []}
+              eventsLoading={events.isPending}
+              eventsError={
+                events.error
+                  ? messageForError(
+                      events.error,
+                      'Não foi possível carregar o andamento. Atualize a página e tente de novo.',
+                    )
+                  : null
+              }
+              onRetryEvents={() => void events.refetch()}
+            />
+          ) : (
             <>
-              <TicketTriageActions ticket={ticket.data} account={account} />
-              <TicketResolutionActions ticket={ticket.data} account={account} />
-              {mediationEnabled() && (
+              <TicketDetail ticket={ticket.data} />
+              {account ? (
                 <>
-                  <MediationPanel ticketId={ticketId} account={account} />
-                  <AgreementPanel ticketId={ticketId} account={account} />
+                  <TicketTriageActions ticket={ticket.data} account={account} />
+                  <TicketResolutionActions ticket={ticket.data} account={account} />
+                  {mediationEnabled() ? (
+                    <>
+                      <MediationPanel ticketId={ticketId} account={account} />
+                      <AgreementPanel ticketId={ticketId} account={account} />
+                    </>
+                  ) : null}
                 </>
-              )}
+              ) : null}
+              <ConversationPanel
+                ticketId={ticketId}
+                readOnly={account ? conversationReadOnlyReason(ticket.data, account) : null}
+                viewerId={account?.id}
+              />
+              <TicketAttachments ticketId={ticketId} />
+              <TicketTimeline
+                viewer="CONSUMER"
+                events={events.data ?? []}
+                loading={events.isPending}
+                error={
+                  events.error
+                    ? messageForError(
+                        events.error,
+                        'Não foi possível carregar o andamento. Atualize a página e tente de novo.',
+                      )
+                    : null
+                }
+              />
             </>
-          ) : null}
-          <ConversationPanel
-            ticketId={ticketId}
-            readOnly={account ? conversationReadOnlyReason(ticket.data, account) : null}
-          />
-          <TicketAttachments ticketId={ticketId} />
-          <TicketTimeline
-            viewer={account?.kind === 'EMPLOYEE' ? 'EMPLOYEE' : 'CONSUMER'}
-            events={events.data ?? []}
-            loading={events.isPending}
-            error={
-              events.error
-                ? messageForError(
-                    events.error,
-                    'Não foi possível carregar o andamento. Atualize a página e tente de novo.',
-                  )
-                : null
-            }
-          />
+          )}
         </>
       ) : null}
+    </div>
+  );
+}
+
+function StaffTicketDetail({
+  ticket,
+  ticketId,
+  account,
+  events,
+  eventsLoading,
+  eventsError,
+  onRetryEvents,
+}: {
+  ticket: TicketResponse;
+  ticketId: string;
+  account: AccountResponse;
+  events: readonly TicketEventResponse[];
+  eventsLoading: boolean;
+  eventsError: string | null;
+  onRetryEvents: () => void;
+}) {
+  const canTriage =
+    ticket.status !== 'CLOSED' &&
+    hasAnyPermission(account, ['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN']);
+  const canResolve = hasAnyPermission(account, ['TICKET_RESPOND', 'TICKET_CLOSE']);
+  const latestUpdate = [...events]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))[0];
+  const consumerName = events.find(
+    (event) => event.actor.kind === 'CONSUMER' && event.actor.name,
+  )?.actor.name;
+
+  return (
+    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:gap-6">
+      <div className="lg:col-span-2">
+        <PageHeading
+        title={
+          <>
+            Atendimento <span className="font-mono text-primary">#{ticket.trackingCode}</span>
+          </>
+        }
+        className="text-2xl"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              status={ticket.status}
+              className="border-primary/20 bg-primary/10 text-primary"
+            />
+            {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
+            {conversationReadOnlyReason(ticket, account) === null ? (
+              <Link
+                to="/atendimentos/$ticketId/responder"
+                params={{ ticketId: ticket.id }}
+                className={buttonVariants({ className: 'h-9 gap-2' })}
+              >
+                <MessageSquareTextIcon aria-hidden="true" />
+                Responder
+              </Link>
+            ) : null}
+          </div>
+        }
+      />
+      </div>
+
+      <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-6 lg:col-span-2">
+        <TicketDetail ticket={ticket} staffView />
+        <div className="mt-6 border-t pt-5">
+          <TicketAttachments ticketId={ticketId} />
+        </div>
+      </section>
+
+      <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-start-1 lg:row-start-3">
+        <Tabs defaultValue="resposta" className="gap-5">
+          <TabsList
+            variant="line"
+            className="h-auto w-full justify-start gap-2 overflow-x-auto rounded-none border-b px-0 pb-1"
+          >
+            <TabsTrigger value="resposta" className="px-3 py-2 data-active:text-primary">
+              Resposta
+            </TabsTrigger>
+            <TabsTrigger value="historico" className="px-3 py-2 data-active:text-primary">
+              Histórico
+            </TabsTrigger>
+            <TabsTrigger value="cliente" className="px-3 py-2 data-active:text-primary">
+              Detalhes do cliente
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="resposta" className="min-w-0">
+            {eventsLoading ? (
+              <SkeletonGroup className="flex flex-col gap-3">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-16 w-full" />
+              </SkeletonGroup>
+            ) : eventsError ? (
+              <QueryError message={eventsError} onRetry={onRetryEvents} />
+            ) : latestUpdate ? (
+              <article className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">Última atualização</h2>
+                  <time
+                    dateTime={latestUpdate.occurredAt}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {formatDateTime(latestUpdate.occurredAt)}
+                  </time>
+                </div>
+                <p className="font-medium">{ticketEventKindLabels[latestUpdate.kind]}</p>
+                <p className="text-sm text-muted-foreground">
+                  {latestUpdate.actor.name ??
+                    (latestUpdate.actor.kind === 'EMPLOYEE'
+                      ? 'Equipe de atendimento'
+                      : latestUpdate.actor.kind === 'CONSUMER'
+                        ? 'Consumidor (anônimo)'
+                        : 'Sistema')}
+                </p>
+                {latestUpdate.note ? (
+                  <p className="break-words whitespace-pre-wrap">{latestUpdate.note}</p>
+                ) : latestUpdate.kind === 'REPLIED' ? (
+                  <a href="#responder" className="w-fit text-sm font-medium text-primary underline">
+                    Ver mensagem na conversa
+                  </a>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Sem observação adicional.</p>
+                )}
+              </article>
+            ) : (
+              <Empty>
+                <EmptyDescription>Ainda não há resposta registrada no histórico.</EmptyDescription>
+              </Empty>
+            )}
+          </TabsContent>
+
+          <TabsContent value="historico" className="min-w-0">
+            <TicketTimeline
+              viewer="EMPLOYEE"
+              title="Histórico"
+              events={events}
+              loading={eventsLoading}
+              error={eventsError}
+            />
+          </TabsContent>
+
+          <TabsContent value="cliente" className="min-w-0">
+            {eventsLoading ? (
+              <SkeletonGroup className="flex flex-col gap-3">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-8 w-64" />
+              </SkeletonGroup>
+            ) : eventsError ? (
+              <QueryError message={eventsError} onRetry={onRetryEvents} />
+            ) : consumerName ? (
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <dt className="text-sm text-muted-foreground">Nome</dt>
+                  <dd className="break-words">{consumerName}</dd>
+                </div>
+              </dl>
+            ) : (
+              <Empty>
+                <EmptyDescription>
+                  Nenhum dado de identificação do cliente está disponível neste atendimento.
+                </EmptyDescription>
+              </Empty>
+            )}
+          </TabsContent>
+        </Tabs>
+      </section>
+
+      <aside className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-3">
+        {canTriage ? (
+          <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+            <TicketTriageActions ticket={ticket} account={account} />
+          </section>
+        ) : null}
+        {canResolve ? (
+          <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+            <TicketResolutionActions ticket={ticket} account={account} />
+          </section>
+        ) : null}
+        {mediationEnabled() ? (
+          <>
+            <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+              <MediationPanel ticketId={ticketId} account={account} />
+            </section>
+            <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+              <AgreementPanel ticketId={ticketId} account={account} />
+            </section>
+          </>
+        ) : null}
+      </aside>
+
+      <section
+        id="responder"
+        className="min-w-0 scroll-mt-20 rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-span-2 lg:row-start-4"
+      >
+        <ConversationPanel
+          ticketId={ticketId}
+          readOnly={conversationReadOnlyReason(ticket, account)}
+          viewer="EMPLOYEE"
+          viewerId={account.id}
+        />
+      </section>
     </div>
   );
 }

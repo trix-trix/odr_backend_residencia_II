@@ -24,6 +24,7 @@ export function LoginPage() {
       <PageHeading title="Entrar" description="Acesse para registrar e acompanhar reclamações." />
       <Card>
         <CardContent className="flex flex-col gap-4">
+          <h2 className="font-heading text-base font-medium">Acesso do consumidor</h2>
           {search.registered && (
             <Alert>
               <AlertDescription>Conta criada. Entre para continuar.</AlertDescription>
@@ -85,12 +86,17 @@ export function LoginPage() {
       )}
 
       {staffSignIn === 'GOVBR' && company && (
-        <a
-          href={govbrLoginUrl(company)}
-          className={buttonVariants({ variant: 'outline', className: 'w-full' })}
-        >
-          Entrar com Gov.br (funcionários)
-        </a>
+        <Card size="sm" className="bg-muted/40">
+          <CardContent className="flex flex-col gap-3">
+            <h2 className="font-heading text-base font-medium">Acesso do funcionário</h2>
+            <a
+              href={govbrLoginUrl(company)}
+              className={buttonVariants({ variant: 'outline', className: 'w-full' })}
+            >
+              Entrar com Gov.br
+            </a>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

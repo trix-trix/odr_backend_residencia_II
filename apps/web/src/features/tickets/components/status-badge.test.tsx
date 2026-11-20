@@ -13,7 +13,10 @@ describe('StatusBadge', () => {
   it.each(TicketStatus.options)('shows the label of %s', (status) => {
     render(<StatusBadge status={status} />);
 
-    expect(screen.getByText(ticketStatusLabels[status])).toBeTruthy();
+    const badge = screen.getByText(ticketStatusLabels[status]);
+    expect(badge).toBeTruthy();
+    expect(badge.className).toContain('whitespace-nowrap');
+    expect(badge.className).toContain('min-w-max');
   });
 });
 
@@ -27,6 +30,9 @@ describe('PriorityBadge', () => {
   it('shows the low priority label', () => {
     render(<PriorityBadge priority="LOW" />);
 
-    expect(screen.getByText('Prioridade Baixa')).toBeTruthy();
+    const badge = screen.getByText('Prioridade Baixa');
+    expect(badge).toBeTruthy();
+    expect(badge.className).toContain('whitespace-nowrap');
+    expect(badge.className).toContain('min-w-max');
   });
 });
