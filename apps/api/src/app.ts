@@ -7,6 +7,7 @@ import secureJson from 'secure-json-parse';
 import type { Config } from './config';
 import type { Database } from './db';
 import { attachmentRoutes } from './modules/attachments/routes';
+import { installationRoutes } from './modules/installation/installation.routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
 import { conversationRoutes } from './modules/conversations/routes';
@@ -122,6 +123,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(notificationRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
+  await app.register(installationRoutes);
 
   return app;
 }

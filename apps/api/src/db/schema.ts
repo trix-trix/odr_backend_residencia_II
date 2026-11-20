@@ -544,3 +544,27 @@ export const notification = pgTable(
     index('notification_employee_index').on(t.companyId, t.employeeId),
   ],
 );
+
+// ==========================================
+// Identidade da Instalacao (Linha Unica) - Dev Lucas Lisboa
+// ==========================================
+export const installationConfig = pgTable(
+  'installation_config',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    legalName: varchar('legal_name', { length: 200 }).notNull(),
+    tradeName: varchar('trade_name', { length: 200 }).notNull(),
+    cpfCnpj: varchar('cpf_cnpj', { length: 18 }).notNull(),
+    logoUrl: varchar('logo_url', { length: 500 }),
+    primaryColor: varchar('primary_color', { length: 7 }).default('#000000'),
+    secondaryColor: varchar('secondary_color', { length: 7 }).default('#ffffff'),
+    backgroundColor: varchar('background_color', { length: 7 }).default('#f4f4f5'),
+    termsOfUse: text('terms_of_use'),
+    supportChannels: text('support_channels'),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+);
+
+export type InstallationConfig = typeof installationConfig.$inferSelect;
