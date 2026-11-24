@@ -24,7 +24,6 @@ import {
   conversation,
   employee,
   message,
-  notification,
   ticket,
   ticketEvent,
 } from '../../db/schema';
@@ -32,6 +31,7 @@ import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
 import { toResponse as attachmentResponse } from '../attachments/routes';
+import { type NotificationRecipient, enqueueNotification } from '../notifications/outbox';
 import { canReadTicket } from '../tickets/access';
 
 // A chamado's conversations follow the chamado: whoever may read it reads them, and anyone else
@@ -270,25 +270,21 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
           });
         }
         // Tell the other side. The text carries nothing from the message itself.
-        const recipient =
+        const recipient: NotificationRecipient | null =
           account.kind === 'EMPLOYEE'
-            ? { consumerId: found.ticket.consumerId, employeeId: null }
+            ? { kind: 'CONSUMER', id: found.ticket.consumerId }
             : found.ticket.assigneeId
-              ? { consumerId: null, employeeId: found.ticket.assigneeId }
+              ? { kind: 'EMPLOYEE', id: found.ticket.assigneeId }
               : null;
         if (recipient) {
-          await tx.insert(notification).values({
-            id: randomUUID(),
-            version: 0,
-            companyId,
-            ...recipient,
+          await enqueueNotification(tx, companyId, now, {
+            recipient,
             ticketId,
             type: 'NEW_MESSAGE',
             content:
               account.kind === 'EMPLOYEE'
                 ? 'Você recebeu uma nova mensagem da empresa no seu chamado.'
                 : 'O consumidor enviou uma nova mensagem em um atendimento seu.',
-            createdAt: now,
           });
         }
         return { replayed: false, row };

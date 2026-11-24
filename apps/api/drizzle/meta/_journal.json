@@ -64,6 +64,20 @@
       "when": 1794412980829,
       "tag": "0008_role_configure_needs_installation_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795494492794,
+      "tag": "0009_outbox_and_survey",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795494502717,
+      "tag": "0010_outbox_survey_rls",
+      "breakpoints": true
     }
   ]
 }

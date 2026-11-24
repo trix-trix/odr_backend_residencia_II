@@ -44,6 +44,15 @@ const Environment = z.object({
     .int()
     .positive()
     .default(30 * 60),
+  // Background queue worker drain cadence; 0 turns the in-process runner off (tests drain directly).
+  QUEUE_WORKER_INTERVAL_SECONDS: seconds(5),
+
+  // Outbound mail. The default transport only logs; no SMTP client is wired yet (see TODO.md).
+  MAIL_TRANSPORT: z.enum(['log']).default('log'),
+  MAIL_FROM: z.string().min(1).default('no-reply@localhost'),
+  // How often the poller moves PENDING outbox rows onto the queue; 0 turns it off.
+  NOTIFICATION_DISPATCH_INTERVAL_SECONDS: seconds(10),
+  NOTIFICATION_DISPATCH_BATCH_SIZE: z.coerce.number().int().positive().default(50),
 
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   SESSION_COOKIE_SECURE: z.stringbool().default(true),
@@ -121,17 +130,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       cache: {
         prefix: `${e.REDIS_NAMESPACE}:cache:`,
         defaultTtlSeconds: e.REDIS_CACHE_DEFAULT_TTL_SECONDS,
-        ttlSeconds: { roles: 2 * 3600, sectors: 3600, 'installation-config': 3600 } as Record<
-          string,
-          number
-        >,
+        ttlSeconds: {
+          roles: 2 * 3600,
+          sectors: 3600,
+          categories: 3600,
+          'installation-config': 3600,
+        } as Record<string, number>,
       },
       queue: {
         prefix: `${e.REDIS_NAMESPACE}:queue:`,
         dlqSuffix: ':dlq',
         maxAttempts: e.REDIS_QUEUE_MAX_ATTEMPTS,
+        workerIntervalSeconds: e.QUEUE_WORKER_INTERVAL_SECONDS,
       },
       topic: { prefix: `${e.REDIS_NAMESPACE}:topic:` },
+    },
+    mail: {
+      transport: e.MAIL_TRANSPORT,
+      from: e.MAIL_FROM,
+    },
+    notifications: {
+      dispatchIntervalSeconds: e.NOTIFICATION_DISPATCH_INTERVAL_SECONDS,
+      dispatchBatchSize: e.NOTIFICATION_DISPATCH_BATCH_SIZE,
     },
     session: {
       secret: e.SESSION_SECRET,

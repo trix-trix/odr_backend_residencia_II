@@ -6,10 +6,14 @@ import secureJson from 'secure-json-parse';
 
 import type { Config } from './config';
 import type { Database } from './db';
+import type { RedisClient } from './lib/redis/client';
+import type { Mailer } from './mail/types';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
+import { analyticsRoutes } from './modules/analytics/routes';
 import { conversationRoutes } from './modules/conversations/routes';
+import { scheduleNotificationDispatch } from './modules/notifications/dispatch';
 import { ticketActionRoutes } from './modules/tickets/actions';
 import { ticketRoutes } from './modules/tickets/routes';
 import { notificationRoutes } from './modules/notifications/routes';
@@ -18,10 +22,13 @@ import { companyRoutes } from './modules/companies/routes';
 import { employeeRoutes } from './modules/employees/routes';
 import { roleRoutes } from './modules/roles/routes';
 import { sectorRoutes } from './modules/sectors/routes';
+import { surveyRoutes } from './modules/surveys/routes';
 import auth from './plugins/auth';
 import company from './plugins/company';
 import db, { type Redis } from './plugins/db';
 import errors from './plugins/errors';
+import mail from './plugins/mail';
+import redisInfra from './plugins/redis-infra';
 import session from './plugins/session';
 import storagePlugin from './plugins/storage';
 import { LOCAL_STORAGE_PATH } from './storage/local';
@@ -57,8 +64,12 @@ function withRedactedRequests(logger: NonNullable<AppOptions['logger']>) {
 export interface AppOptions {
   config: Config;
   db: Database;
-  redis: Redis;
+  // The decorated interface plus the list/pub-sub commands the queue and topic need; a real
+  // node-redis client satisfies both.
+  redis: Redis & RedisClient;
   storage: Storage;
+  /** Overrides the default log mailer; tests pass a fake that records what was sent. */
+  mailer?: Mailer;
   /** Null without a Gov.br client; staff login is then not installed. */
   govBr: GovBrClient | null;
   logger?: FastifyServerOptions['logger'];
@@ -97,10 +108,12 @@ export async function buildApp(options: AppOptions) {
   await app.register(sensible);
   await app.register(errors);
   await app.register(db, { config, db: options.db, redis: options.redis });
+  await app.register(redisInfra, { config, redis: options.redis });
   await app.register(session);
   await app.register(company);
   await app.register(auth);
   await app.register(storagePlugin, { storage: options.storage });
+  await app.register(mail, { config, mailer: options.mailer });
 
   app.get('/health', { config: { access: 'public', company: 'none' } }, async (request, reply) => {
     try {
@@ -119,9 +132,14 @@ export async function buildApp(options: AppOptions) {
   await app.register(ticketRoutes);
   await app.register(ticketActionRoutes);
   await app.register(conversationRoutes);
+  await app.register(surveyRoutes);
   await app.register(notificationRoutes);
+  await app.register(analyticsRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
+
+  // Background delivery of outbox notifications (poller + queue worker); no-op when intervals are 0.
+  scheduleNotificationDispatch(app);
 
   return app;
 }

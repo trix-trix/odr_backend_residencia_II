@@ -17,10 +17,18 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { type Executor, withCompany } from '../../db';
-import { type Ticket, employee, notification, sector, ticket, ticketEvent } from '../../db/schema';
+import {
+  type Ticket,
+  employee,
+  satisfactionSurvey,
+  sector,
+  ticket,
+  ticketEvent,
+} from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
+import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
 import { queryTickets, readable, response } from './routes';
 
 /**
@@ -43,6 +51,8 @@ interface Change {
     Partial<Pick<Ticket, 'resolution' | 'resolutionPath' | 'resolvedAt' | 'closedAt'>>;
   event: TicketEventKind;
   note?: string | null;
+  /** Extra notifications beyond the consumer's status notice (e.g. telling a new assignee). */
+  notify?: NotifyInput[];
 }
 
 function requireStatus(current: Ticket, allowed: readonly TicketStatus[]) {
@@ -95,16 +105,15 @@ async function act(
     const status = change.set.status;
     const notice = status && status !== current.status ? STATUS_NOTICE[status] : undefined;
     if (notice) {
-      await tx.insert(notification).values({
-        id: randomUUID(),
-        version: 0,
-        companyId,
-        consumerId: current.consumerId,
+      await enqueueNotification(tx, companyId, now, {
+        recipient: { kind: 'CONSUMER', id: current.consumerId },
         ticketId: current.id,
         type: 'STATUS_CHANGED',
         content: notice,
-        createdAt: now,
       });
+    }
+    for (const extra of change.notify ?? []) {
+      await enqueueNotification(tx, companyId, now, extra);
     }
     // Read without the access check: routing can move a chamado out of the actor's own reach.
     const [row] = await queryTickets(tx).where(eq(ticket.id, current.id));
@@ -170,6 +179,8 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
       ) {
         throw httpErrors.badRequest('Employee is not available');
       }
+      // A hand-off tells the new assignee; taking one's own case notifies no one but the consumer.
+      const handoff = assigneeId !== account.id;
       return {
         set: {
           assigneeId,
@@ -178,7 +189,18 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         },
         event: 'ASSIGNED',
         // The actor line already names whoever took the case; a note only for a hand-off.
-        note: assigneeId === account.id ? null : assignee.name,
+        note: handoff ? assignee.name : null,
+        notify: handoff
+          ? [
+              {
+                recipient: { kind: 'EMPLOYEE', id: assigneeId },
+                ticketId: current.id,
+                type: 'STATUS_CHANGED',
+                content: 'Um chamado foi atribuído a você.',
+                subject: 'Chamado atribuído a você',
+              },
+            ]
+          : undefined,
       };
     }),
   );
@@ -205,9 +227,25 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: schemaFor(ResolveTicketRequest),
     },
     async (request) =>
-      act(app, request, async (_tx, current, account, now) => {
+      act(app, request, async (tx, current, account, now) => {
         requireStatus(current, IN_WORK);
         requireOwnerOrSupervisor(account, current);
+        // Open the satisfaction survey for the consumer. It does not gate closure (see TODO.md);
+        // onConflictDoNothing keeps it idempotent if a chamado is resolved more than once.
+        await tx
+          .insert(satisfactionSurvey)
+          .values({
+            id: randomUUID(),
+            version: 0,
+            companyId: current.companyId,
+            ticketId: current.id,
+            consumerId: current.consumerId,
+            status: 'PENDING',
+            createdAt: now,
+          })
+          .onConflictDoNothing({
+            target: [satisfactionSurvey.companyId, satisfactionSurvey.ticketId],
+          });
         return {
           set: {
             status: 'RESOLVED',
