@@ -29,8 +29,8 @@ Inside `apps/api/src`, code is grouped by feature rather than by layer:
 | `app.ts`, `main.ts`, `config.ts` | Wiring, startup, and every environment variable. |
 | `db/` | The Drizzle schema, client and migration runner. |
 | `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
-| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `categories`, `notifications`, `attachments`. |
-| `lib/redis/` | Redis queue, topic and cache (infrastructure, no callers yet). |
+| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `categories`, `notifications`, `surveys`, `analytics`, `attachments`. |
+| `lib/redis/` | Redis queue, topic and cache. The queue drains notification e-mails; the cache backs the category list. |
 | `storage/` | The local and S3-compatible stores behind one small interface. |
 
 The API validates requests and serializes responses with the schemas in
@@ -436,9 +436,12 @@ filed as `SUBMITTED`.
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
 holding one must not by itself authorise reading a chamado; what the anonymous
-lookup endpoint pairs it with is still to be decided. Nothing models the
-satisfaction survey: the flows specify its sequence only, so any rating scale
-would be invented.
+lookup endpoint pairs it with is still to be decided.
+
+A **satisfaction survey** opens when a chamado is resolved: resolving creates a
+`satisfaction_survey` row (one per chamado), the consumer answers it once with a
+1–5 score and an optional comment, and it does **not** gate closure (a provisional
+rule for the demo; see TODO.md). The dashboard reads its averages.
 
 ## Tickets API
 
@@ -448,20 +451,23 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 
 | Route | Behavior |
 | --- | --- |
-| `POST /api/tickets` | Files a chamado (`CreateTicketRequest`, `categoryId` required, the category must be enabled in the company). Consumers only (`403` for staff). Appends a `SUBMITTED` event and a notification in the same transaction; priority starts as the category's default. Returns `201` with the ticket and its tracking code. |
+| `POST /api/tickets` | Files a chamado (`CreateTicketRequest`, `categoryId` required, the category must be enabled in the company). Consumers only (`403` for staff). Appends a `SUBMITTED` event and a notification (in-app plus an outbox e-mail) in the same transaction; priority starts as the category's default. Returns `201` with the ticket and its tracking code. |
 | `GET /api/tickets` | The caller's readable chamados, paged (`TicketListQuery`: `status`, `type`, `categoryId`, `sectorId`, `assigneeId`, `q`, `from`, `to`, `sort`, `page`, `pageSize`). `q` matches the problem text literally and case-insensitively; `from` and `to` bound `createdAt`. Scope, count, order and paging run in SQL. |
 | `GET /api/tickets/{id}` | One chamado; `404` when it does not exist or the caller may not read it. |
 | `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. |
 | `POST /api/tickets/{id}/route` | `RouteTicketRequest`. `TICKET_ASSIGN`. Moves the chamado to an enabled sector of the company (`400` otherwise); `SUBMITTED` becomes `ROUTED`. |
 | `POST /api/tickets/{id}/assign` | `AssignTicketRequest`. Taking it yourself needs `TICKET_RESPOND` or `TICKET_ASSIGN`; handing it to someone else needs `TICKET_ASSIGN`, and below `INSTALLATION` scope only to an employee of your own sector (`400` otherwise). Status becomes `IN_SERVICE`; an unrouted chamado takes the assignee's sector. |
 | `POST /api/tickets/{id}/priority` | `PrioritizeTicketRequest`. `TICKET_PRIORITIZE`. No status change. |
-| `POST /api/tickets/{id}/resolve` | `ResolveTicketRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while in service. Status becomes `RESOLVED`. |
-| `POST /api/tickets/{id}/close` | `CloseTicketRequest`. `TICKET_CLOSE`, by the assignee or a holder of `TICKET_ASSIGN`, once resolved. Status becomes `CLOSED`. |
+| `POST /api/tickets/{id}/resolve` | `ResolveTicketRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while in service. Status becomes `RESOLVED`, and a PENDING satisfaction survey opens for the consumer. |
+| `POST /api/tickets/{id}/close` | `CloseTicketRequest`. `TICKET_CLOSE`, by the assignee or a holder of `TICKET_ASSIGN`, once resolved. Status becomes `CLOSED`. An unanswered survey does not block it. |
+| `GET /api/tickets/{id}/satisfaction` | The chamado's survey (`SatisfactionResponse`); readable by whoever may read the chamado. `404` before it is resolved. |
+| `POST /api/tickets/{id}/satisfaction` | `SubmitSatisfactionRequest` (`score` 1–5, optional `comment`). The consumer only; the chamado must be resolved or closed; `409` if already answered. |
 | `GET /api/notifications` | The caller's notifications, newest first; `?unread=true\|false`. |
 | `GET /api/notifications/unread-count` | `{ "count" }`. |
 | `POST /api/notifications/{id}/read` | Marks one read. |
 | `POST /api/notifications/read-all` | Marks every unread one read in a single statement; `204`. |
-| `GET /api/categories` | Enabled categories of the company, by name. |
+| `GET /api/categories` | Enabled categories of the company, by name. Cached per company and evicted on any admin category write. |
+| `GET /api/reports/dashboard` | `REPORT_VIEW`. Dashboard aggregates (`DashboardResponse`): totals by status/type/category/sector/resolution path, mean first-response time, agreement rate and satisfaction, over an optional `from`/`to` window and bounded by the caller's scope (a sector manager sees only their sector). |
 
 **Staff actions** (the five `POST` routes above) all read the chamado through
 `canReadTicket` (`404` when the caller may not), refuse a closed chamado or a
@@ -729,20 +735,47 @@ the container is removed.
 ## Redis queue, topic and cache
 
 `src/lib/redis/` holds three small factories over the node-redis client:
-`createQueue`, `createTopic` and `createCache`. They are infrastructure only:
-nothing enqueues, publishes or caches yet. Key prefixes derive from
+`createQueue`, `createTopic` and `createCache`, decorated as `app.queue`,
+`app.topic` and `app.cache` by `plugins/redis-infra.ts`. Key prefixes derive from
 `REDIS_NAMESPACE` (default `residencia`): `<ns>:queue:<name>` (a list, LPUSH in,
 RPOP out, so FIFO), `<ns>:queue:<name>:dlq` (dead letters), `<ns>:topic:<name>`
 (pub/sub, raw JSON, no envelope) and `<ns>:cache:<name>::<key>` (JSON, TTL per
-name: roles 2h, sectors 1h, installation-config 1h, else
+name: roles 2h, sectors 1h, categories 1h, installation-config 1h, else
 `REDIS_CACHE_DEFAULT_TTL_SECONDS`; null is never cached).
 
+- `scheduleQueueWorkers` (`lib/redis/worker-runner.ts`) drains registered workers
+  on an interval in this process (`QUEUE_WORKER_INTERVAL_SECONDS`; 0 turns it off),
+  mirroring the attachment maintenance scheduler.
 - Delivery is at most once: a message is removed before it is processed, so a
   crash mid-work loses it. A failing worker is retried at once with no backoff,
   up to `REDIS_QUEUE_MAX_ATTEMPTS`, then dead-lettered; a payload failing its
   Zod schema goes straight to the dead-letter list. `requeueFromDlq` is manual.
 - Topics keep nothing: a subscriber sees only what is published while connected.
   Subscribing and blocking pops each use a duplicate connection, closed by `close()`.
+- The category list is cached per company and evicted on any admin category write.
+  The account/role lookup is deliberately **not** cached: a permission change must
+  take effect on the next request.
+
+## Notifications and e-mail
+
+Notifications are written with `enqueueNotification` (`modules/notifications/outbox.ts`)
+in the same transaction as the change that triggers them — a chamado received,
+routed, assigned, resolved or closed, a reassignment to a new mediator, or a new
+message. It writes two rows: the in-app `notification` the recipient reads through
+`/api/notifications`, and a `notification_outbox` row (channel `EMAIL`, status
+`PENDING`) for background delivery.
+
+A poller (`NOTIFICATION_DISPATCH_INTERVAL_SECONDS`; 0 off) moves PENDING rows onto
+the `notifications` queue (`PENDING → QUEUED`, a conditional update so two instances
+never enqueue one twice). The dispatch worker resolves the recipient's e-mail,
+sends it through `app.mailer`, and marks the row `SENT`; a recipient with no address
+is `SKIPPED`. A send failure is retried through the queue and, on the final attempt,
+the row is marked `FAILED` and dead-lettered. The poller and worker run as the table
+owner, across companies, outside row-level security — like attachment maintenance.
+
+`app.mailer` (`mail/`) is injected like storage and the Gov.br client. The only
+transport today is `MAIL_TRANSPORT=log`, which records that an e-mail would have
+been sent without a body; wire a real SMTP/SES transport before relying on delivery.
 
 ## Tests
 

@@ -117,7 +117,8 @@ describe('conversations and messages', () => {
     const staffNotices = NotificationPage.parse(
       (await w.mediator.get('/api/notifications')).json(),
     );
-    expect(staffNotices.data.map((n) => n.type)).toEqual(['NEW_MESSAGE']);
+    // Newest first: the consumer's message, then the earlier notice that the chamado was assigned.
+    expect(staffNotices.data.map((n) => n.type)).toEqual(['NEW_MESSAGE', 'STATUS_CHANGED']);
 
     const events = TicketEventList.parse(
       (await w.consumer.get(`/api/tickets/${w.ticketId}/events`)).json(),

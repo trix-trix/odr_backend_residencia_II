@@ -22,9 +22,12 @@ import { companyOf } from '../../src/plugins/company';
 import { SESSION_COOKIE, signIn } from '../../src/plugins/session';
 import { createStorage } from '../../src/plugins/storage';
 import type { Storage } from '../../src/storage/types';
+import type { MailMessage, Mailer } from '../../src/mail/types';
 import {
   type Company,
   notification,
+  notificationOutbox,
+  satisfactionSurvey,
   attachment,
   category,
   company,
@@ -54,12 +57,34 @@ function connectRedis() {
 
 export type Redis = ReturnType<typeof connectRedis>;
 
+/** A mailer that records what it was asked to send; set `fail` to make every send throw. */
+export interface RecordingMailer extends Mailer {
+  readonly sent: MailMessage[];
+  fail: boolean;
+}
+
+export function createRecordingMailer(): RecordingMailer {
+  const sent: MailMessage[] = [];
+  return {
+    sent,
+    fail: false,
+    async send(message) {
+      if (this.fail) {
+        throw new Error('mailer failure (test)');
+      }
+      sent.push(message);
+    },
+  };
+}
+
 export interface Harness {
   readonly app: FastifyInstance;
   readonly config: Config;
   readonly db: Database;
   readonly redis: Redis;
   readonly storage: Storage;
+  /** The mailer the dispatch worker uses; inspect `.sent` or set `.fail` in tests. */
+  readonly mailer: RecordingMailer;
   /** The harness company, with its seeded roles; recreated by `reset`. */
   readonly company: Company;
   /** Where the local store keeps files. */
@@ -105,6 +130,9 @@ export async function startHarness(
     AUTH_ANONYMOUS_RATE_LIMIT: '1000',
     COMPANY_SIGNUP_RATE_LIMIT: '1000',
     ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
+    // Background queue/outbox runners off: tests drain the queue and poll the outbox by hand.
+    QUEUE_WORKER_INTERVAL_SECONDS: '0',
+    NOTIFICATION_DISPATCH_INTERVAL_SECONDS: '0',
     LOG_LEVEL: 'silent',
     ...env,
   });
@@ -112,12 +140,14 @@ export async function startHarness(
   const redis = connectRedis();
   await redis.connect();
   const storage = await createStorage(config);
+  const mailer = createRecordingMailer();
 
   const app = await buildApp({
     config,
     db: database.db,
     redis,
     storage,
+    mailer,
     govBr: extras.govBr ?? null,
     logger: extras.logger ?? false,
   });
@@ -149,6 +179,7 @@ export async function startHarness(
     db: database.db,
     redis,
     storage,
+    mailer,
     storageRoot,
     company: undefined as unknown as Company,
     sessionKey: (sessionId) => `${TEST_SESSION_NAMESPACE}:sessions:${sessionId}`,
@@ -173,6 +204,8 @@ export async function startHarness(
 export async function clearDatabase(db: Database): Promise<void> {
   for (const table of [
     notification,
+    notificationOutbox,
+    satisfactionSurvey,
     attachment,
     message,
     conversation,

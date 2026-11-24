@@ -17,18 +17,11 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { escapeLike } from '../../lib/like';
-import {
-  category,
-  consumer,
-  employee,
-  notification,
-  sector,
-  ticket,
-  ticketEvent,
-} from '../../db/schema';
+import { category, consumer, employee, sector, ticket, ticketEvent } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account } from '../auth/account';
+import { enqueueNotification } from '../notifications/outbox';
 import { canReadTicket, readableTicketsCondition } from './access';
 import { generateTrackingCode } from './tracking-code';
 
@@ -137,15 +130,11 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             actorId: account.id,
             occurredAt: now,
           });
-          await tx.insert(notification).values({
-            id: randomUUID(),
-            version: 0,
-            companyId,
-            consumerId: account.id,
+          await enqueueNotification(tx, companyId, now, {
+            recipient: { kind: 'CONSUMER', id: account.id },
             ticketId: id,
             type: 'STATUS_CHANGED',
             content: 'Seu chamado foi recebido e aguarda atendimento.',
-            createdAt: now,
           });
           return response(await readable(tx, id, account));
         });

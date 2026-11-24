@@ -40,6 +40,8 @@ const COMPANY_OWNED = [
   'message',
   'attachment',
   'notification',
+  'notification_outbox',
+  'satisfaction_survey',
 ];
 
 /**

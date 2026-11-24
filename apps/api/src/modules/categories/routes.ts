@@ -43,15 +43,22 @@ function duplicateName(error: unknown): never {
 const adminAccess = { permission: 'INSTALLATION_CONFIGURE' } as const;
 
 export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
-  app.get('/api/categories', { schema: { response: { 200: CategoryList } } }, async (request) =>
-    withCompany(app.db, companyOf(request).id, (tx) =>
-      tx
-        .select(selection)
-        .from(category)
-        .where(eq(category.enabled, true))
-        .orderBy(asc(category.name), asc(category.id)),
-    ),
-  );
+  // Read often (consumers filing a chamado) and changed rarely (admin only), so it is cached per
+  // company under residencia:cache:categories and evicted on every write below.
+  app.get('/api/categories', { schema: { response: { 200: CategoryList } } }, async (request) => {
+    const companyId = companyOf(request).id;
+    const cached = await app.cache.cached('categories', companyId, () =>
+      withCompany(app.db, companyId, (tx) =>
+        tx
+          .select(selection)
+          .from(category)
+          .where(eq(category.enabled, true))
+          .orderBy(asc(category.name), asc(category.id)),
+      ),
+    );
+    // The loader always returns an array; the ?? only satisfies cached()'s nullable type.
+    return cached ?? [];
+  });
 
   // Administration, under /api/admin/: INSTALLATION_CONFIGURE, enforced by the access hook.
   app.get(
@@ -98,6 +105,7 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
           }
           return row;
         });
+        await app.cache.evict('categories', companyId);
         return await reply.code(201).send(created);
       } catch (error) {
         return duplicateName(error);
@@ -113,8 +121,9 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const patch = request.body;
+      const companyId = companyOf(request).id;
       try {
-        return await withCompany(app.db, companyOf(request).id, async (tx) => {
+        const updated = await withCompany(app.db, companyId, async (tx) => {
           const [current] = await tx
             .select({ version: category.version })
             .from(category)
@@ -143,6 +152,8 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
           }
           return updated;
         });
+        await app.cache.evict('categories', companyId);
+        return updated;
       } catch (error) {
         return duplicateName(error);
       }

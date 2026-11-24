@@ -19,6 +19,7 @@ import {
   ResolutionPath,
   NotificationType,
   RoleCode,
+  SatisfactionStatus,
   TicketEventKind,
   TicketPriority,
   TicketStatus,
@@ -34,6 +35,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -544,3 +546,92 @@ export const notification = pgTable(
     index('notification_employee_index').on(t.companyId, t.employeeId),
   ],
 );
+
+// The transactional outbox for notifications that leave the system (e-mail). Written in the same
+// transaction as the in-app notification, then drained by a background worker through the Redis
+// queue (retry + dead-letter). An internal lifecycle, not a client contract, so its statuses live
+// here rather than in the contracts.
+const OUTBOX_STATUSES = ['PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED'] as const;
+
+export const notificationOutbox = pgTable(
+  'notification_outbox',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    channel: varchar('channel', { length: 16 }).notNull(),
+    recipientKind: varchar('recipient_kind', { length: 16, enum: values(ActorKind) }).notNull(),
+    recipientId: uuid('recipient_id'),
+    ticketId: uuid('ticket_id'),
+    type: varchar('type', { length: 32, enum: values(NotificationType) }).notNull(),
+    subject: varchar('subject', { length: 200 }).notNull(),
+    body: text('body').notNull(),
+    status: varchar('status', { length: 16, enum: OUTBOX_STATUSES }).notNull(),
+    attempts: integer('attempts').notNull(),
+    lastError: varchar('last_error', { length: 500 }),
+    createdAt: timestamptz('created_at').notNull(),
+    sentAt: timestamptz('sent_at'),
+  },
+  (t) => [
+    companyOwner('notification_outbox_company_fk', t.companyId),
+    foreignKey({
+      name: 'notification_outbox_ticket_fk',
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
+    }),
+    check('notification_outbox_channel_valid', oneOf(t.channel, ['EMAIL'])),
+    check('notification_outbox_type_valid', oneOf(t.type, NotificationType.options)),
+    check('notification_outbox_status_valid', oneOf(t.status, OUTBOX_STATUSES)),
+    // A real recipient is required: unlike a ticket event, the outbox never records a system action.
+    check(
+      'notification_outbox_recipient_kind_valid',
+      oneOf(t.recipientKind, ['CONSUMER', 'EMPLOYEE']),
+    ),
+    check('notification_outbox_recipient_present', sql`${t.recipientId} IS NOT NULL`),
+    index('notification_outbox_status_index').on(t.status),
+  ],
+);
+
+// One satisfaction survey per chamado, created PENDING when the ticket is resolved and answered
+// once by its consumer. It does not gate closure (see TODO.md).
+export const satisfactionSurvey = pgTable(
+  'satisfaction_survey',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    ticketId: uuid('ticket_id').notNull(),
+    consumerId: uuid('consumer_id').notNull(),
+    status: varchar('status', { length: 16, enum: values(SatisfactionStatus) }).notNull(),
+    score: integer('score'),
+    comment: varchar('comment', { length: 2000 }),
+    createdAt: timestamptz('created_at').notNull(),
+    answeredAt: timestamptz('answered_at'),
+  },
+  (t) => [
+    // One survey per chamado.
+    unique('satisfaction_survey_ticket_unique').on(t.companyId, t.ticketId),
+    companyOwner('satisfaction_survey_company_fk', t.companyId),
+    foreignKey({
+      name: 'satisfaction_survey_ticket_fk',
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
+    }),
+    foreignKey({
+      name: 'satisfaction_survey_consumer_fk',
+      columns: [t.companyId, t.consumerId],
+      foreignColumns: [consumer.companyId, consumer.id],
+    }),
+    check('satisfaction_survey_status_valid', oneOf(t.status, SatisfactionStatus.options)),
+    check('satisfaction_survey_score_range', sql`${t.score} IS NULL OR ${t.score} BETWEEN 1 AND 5`),
+    // Answered exactly when a score and a timestamp are present.
+    check(
+      'satisfaction_survey_answered_complete',
+      sql`(${t.status} = 'ANSWERED') = (${t.score} IS NOT NULL AND ${t.answeredAt} IS NOT NULL)`,
+    ),
+    index('satisfaction_survey_status_index').on(t.companyId, t.status),
+  ],
+);
+
+export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
+export type SatisfactionSurvey = typeof satisfactionSurvey.$inferSelect;

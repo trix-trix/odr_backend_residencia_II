@@ -95,8 +95,9 @@ WebSocket signaling later, using separate keys/channels.
   the agreed machine; replace it when this item is decided.
 - [ ] Confirm whether satisfaction responses are optional and whether an
   unanswered survey can prevent closure; the diagram specifies sequence only.
-  Nothing models the survey yet, deliberately: any rating scale would be
-  invented. Settle the scale and optionality, then model it.
+  **Provisionally modelled for the demo:** `satisfaction_survey` with a 1–5 score
+  and optional comment, opened at RESOLVED and not gating closure (see Integration
+  follow-up). Settle the scale and optionality, then make this final.
 - [x] Implement email/password registration and login with Redis sessions,
   CSRF protection, session rotation, logout, and current-user/session endpoints.
 - [x] Split accounts into `Consumer` and `Employee` aggregates: consumers sign
@@ -327,14 +328,18 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Apply the agreed case outcome after mediation ends; do not equate closing
   a mediation with resolving its parent case without a defined rule.
 - [ ] Persist resolution outcomes and expose satisfaction survey submission
-  followed by case closure according to the agreed optionality rules.
+  followed by case closure according to the agreed optionality rules. Submission
+  now exists (`GET`/`POST /api/tickets/{id}/satisfaction`), provisionally
+  non-blocking; the agreed optionality rule is still open (see Integration follow-up).
 
 ## 8. Reports and administration
 
 - [ ] Provide administrator case lists with filters, details, and progress.
 - [ ] Implement company and administrator reporting with report selection,
   date ranges, filters, indicators, and exports scoped to the actor's permissions
-  within this installation.
+  within this installation. A dashboard of the core indicators exists
+  (`GET /api/reports/dashboard`, scope-bounded; see Integration follow-up);
+  report selection and CSV/PDF export are still open.
 - [ ] Add installation-wide branding settings (UI colors, logo, etc.) managed
   by administrators and exposed through a defined frontend configuration API.
 - [x] Administration of complaint categories (`/api/admin/categories`) and
@@ -342,6 +347,9 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Implement administration of general settings, service flows, and
   notification configuration after their contracts are defined.
 - [ ] Implement notification delivery only for the agreed triggers/channels.
+  Background e-mail delivery exists (outbox + queue worker + injected Mailer; see
+  Integration follow-up), but the transport is a log stub and the triggers/channels
+  are provisional, not the agreed set.
 
 ## 9. Optional AI assistance
 
@@ -383,8 +391,23 @@ WebSocket signaling later, using separate keys/channels.
 ## Integration follow-up
 
 - [x] Redis queue (with dead letters and retries), topic and cache exist as
-  infrastructure in `apps/api/src/lib/redis`, ported from the Java build, with no
-  callers. Delivery is at most once and retries have no backoff (README).
+  infrastructure in `apps/api/src/lib/redis`, ported from the Java build. Delivery
+  is at most once and retries have no backoff (README). Now wired: an in-process
+  worker runner (`worker-runner.ts`), the category-list cache, and the notification
+  outbox + dispatch worker (below). The topic still has no callers.
+- [x] Asynchronous notifications: `notification_outbox` written transactionally
+  beside each in-app notification, a poller onto the Redis queue, and a dispatch
+  worker that sends via an injected `Mailer` (log transport only) with retry →
+  dead-letter, marking rows SENT/FAILED/SKIPPED. Triggers: status change, new
+  message, reassignment, submission. A real SMTP/SES transport is still to be wired.
+- [x] Satisfaction survey (`satisfaction_survey`): opened PENDING when a chamado is
+  resolved, answered once by its consumer (score 1–5 + optional comment), read via
+  `GET /api/tickets/{id}/satisfaction`. **Provisional for the demo:** it does not
+  gate closure; settle optionality and the scale before finalising.
+- [x] Reports dashboard (`GET /api/reports/dashboard`, `REPORT_VIEW`): optimised
+  aggregates — mean first-response time, agreement rate, volume by
+  status/type/category/sector/resolution path, and satisfaction — bounded by the
+  caller's scope. Export (CSV/PDF) is still open.
 - [x] Attachment audit logging (uploaded, downloaded, rejected) and storage errors
   logged as class names only (README, Attachments API).
 

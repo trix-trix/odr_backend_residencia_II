@@ -29,9 +29,14 @@ describe('loadConfig', () => {
       cache: {
         prefix: 'residencia:cache:',
         defaultTtlSeconds: 1800,
-        ttlSeconds: { roles: 7200, sectors: 3600, 'installation-config': 3600 },
+        ttlSeconds: { roles: 7200, sectors: 3600, categories: 3600, 'installation-config': 3600 },
       },
-      queue: { prefix: 'residencia:queue:', dlqSuffix: ':dlq', maxAttempts: 3 },
+      queue: {
+        prefix: 'residencia:queue:',
+        dlqSuffix: ':dlq',
+        maxAttempts: 3,
+        workerIntervalSeconds: 5,
+      },
       topic: { prefix: 'residencia:topic:' },
     });
 
