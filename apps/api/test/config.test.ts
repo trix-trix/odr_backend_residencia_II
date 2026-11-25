@@ -10,6 +10,69 @@ const required = {
 };
 
 describe('loadConfig', () => {
+  it('defaults to the log mail transport', () => {
+    expect(loadConfig(required).mail).toStrictEqual({
+      transport: 'log',
+      from: 'no-reply@localhost',
+    });
+  });
+
+  it('validates SMTP transport settings and credentials', () => {
+    expect(() => loadConfig({ ...required, MAIL_TRANSPORT: 'unknown' })).toThrow('MAIL_TRANSPORT');
+    expect(() => loadConfig({ ...required, MAIL_TRANSPORT: 'smtp' })).toThrow(
+      'MAIL_SMTP_HOST is required',
+    );
+    for (const partialAuth of [{ MAIL_SMTP_USER: 'user' }, { MAIL_SMTP_PASS: 'pass' }]) {
+      expect(() =>
+        loadConfig({
+          ...required,
+          MAIL_TRANSPORT: 'smtp',
+          MAIL_SMTP_HOST: 'localhost',
+          ...partialAuth,
+        }),
+      ).toThrow('Set both MAIL_SMTP_USER and MAIL_SMTP_PASS');
+    }
+
+    expect(
+      loadConfig({
+        ...required,
+        MAIL_TRANSPORT: 'smtp',
+        MAIL_SMTP_HOST: 'relay.example',
+        MAIL_SMTP_PORT: '2525',
+        MAIL_SMTP_SECURE: 'true',
+        MAIL_SMTP_REQUIRE_TLS: 'true',
+        MAIL_SMTP_TIMEOUT_SECONDS: '21',
+      }).mail,
+    ).toStrictEqual({
+      transport: 'smtp',
+      from: 'no-reply@localhost',
+      host: 'relay.example',
+      port: 2525,
+      secure: true,
+      requireTls: true,
+      auth: undefined,
+      timeoutMs: 21_000,
+    });
+
+    expect(
+      loadConfig({
+        ...required,
+        MAIL_TRANSPORT: 'smtp',
+        MAIL_SMTP_HOST: 'relay.example',
+        MAIL_SMTP_USER: 'user',
+        MAIL_SMTP_PASS: 'secret',
+      }).mail,
+    ).toMatchObject({
+      transport: 'smtp',
+      host: 'relay.example',
+      port: 587,
+      secure: false,
+      requireTls: false,
+      auth: { user: 'user', pass: 'secret' },
+      timeoutMs: 15_000,
+    });
+  });
+
   it('defaults to local storage, every recognised type and secure cookies', () => {
     const config = loadConfig(required);
 

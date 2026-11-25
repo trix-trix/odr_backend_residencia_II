@@ -11,4 +11,5 @@ export interface MailMessage {
  */
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
+  close?(): Promise<void> | void;
 }

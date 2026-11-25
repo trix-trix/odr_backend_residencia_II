@@ -399,9 +399,10 @@ WebSocket signaling later, using separate keys/channels.
   outbox + dispatch worker (below). The topic still has no callers.
 - [x] Asynchronous notifications: `notification_outbox` written transactionally
   beside each in-app notification, a poller onto the Redis queue, and a dispatch
-  worker that sends via an injected `Mailer` (log transport only) with retry →
-  dead-letter, marking rows SENT/FAILED/SKIPPED. Triggers: status change, new
-  message, reassignment, submission. A real SMTP/SES transport is still to be wired.
+  worker that sends via an injected `Mailer` (log or SMTP transport) with retry →
+  dead-letter, marking rows SENT/FAILED/SKIPPED. SMTP supports standard relays,
+  safe error handling, and transport cleanup. Triggers: status change, new message,
+  reassignment, submission.
 - [x] Satisfaction survey (`satisfaction_survey`): opened PENDING when a chamado is
   resolved, answered once by its consumer (score 1–5 + optional comment), read via
   `GET /api/tickets/{id}/satisfaction`. **Provisional for the demo:** it does not

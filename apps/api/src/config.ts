@@ -47,9 +47,16 @@ const Environment = z.object({
   // Background queue worker drain cadence; 0 turns the in-process runner off (tests drain directly).
   QUEUE_WORKER_INTERVAL_SECONDS: seconds(5),
 
-  // Outbound mail. The default transport only logs; no SMTP client is wired yet (see TODO.md).
-  MAIL_TRANSPORT: z.enum(['log']).default('log'),
+  // Outbound mail. SMTP works with standard relays, including AWS SES SMTP and Mailpit.
+  MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
   MAIL_FROM: z.string().min(1).default('no-reply@localhost'),
+  MAIL_SMTP_HOST: optional,
+  MAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  MAIL_SMTP_SECURE: z.stringbool().default(false),
+  MAIL_SMTP_REQUIRE_TLS: z.stringbool().default(false),
+  MAIL_SMTP_USER: optional,
+  MAIL_SMTP_PASS: optional,
+  MAIL_SMTP_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(15),
   // How often the poller moves PENDING outbox rows onto the queue; 0 turns it off.
   NOTIFICATION_DISPATCH_INTERVAL_SECONDS: seconds(10),
   NOTIFICATION_DISPATCH_BATCH_SIZE: z.coerce.number().int().positive().default(50),
@@ -145,10 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       },
       topic: { prefix: `${e.REDIS_NAMESPACE}:topic:` },
     },
-    mail: {
-      transport: e.MAIL_TRANSPORT,
-      from: e.MAIL_FROM,
-    },
+    mail: mailConfig(e),
     notifications: {
       dispatchIntervalSeconds: e.NOTIFICATION_DISPATCH_INTERVAL_SECONDS,
       dispatchBatchSize: e.NOTIFICATION_DISPATCH_BATCH_SIZE,
@@ -175,6 +179,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 export type Config = ReturnType<typeof loadConfig>;
 export type GovBrConfig = NonNullable<Config['govBr']>;
 export type StorageConfig = Config['storage'];
+export type MailConfig = Config['mail'];
+
+function mailConfig(e: Env) {
+  if (e.MAIL_TRANSPORT === 'log') {
+    return { transport: 'log' as const, from: e.MAIL_FROM };
+  }
+  if (!e.MAIL_SMTP_HOST) {
+    throw new Error('MAIL_SMTP_HOST is required when MAIL_TRANSPORT is smtp');
+  }
+  if (Boolean(e.MAIL_SMTP_USER) !== Boolean(e.MAIL_SMTP_PASS)) {
+    throw new Error('Set both MAIL_SMTP_USER and MAIL_SMTP_PASS, or neither');
+  }
+  return {
+    transport: 'smtp' as const,
+    from: e.MAIL_FROM,
+    host: e.MAIL_SMTP_HOST,
+    port: e.MAIL_SMTP_PORT,
+    secure: e.MAIL_SMTP_SECURE,
+    requireTls: e.MAIL_SMTP_REQUIRE_TLS,
+    auth:
+      e.MAIL_SMTP_USER && e.MAIL_SMTP_PASS
+        ? { user: e.MAIL_SMTP_USER, pass: e.MAIL_SMTP_PASS }
+        : undefined,
+    timeoutMs: e.MAIL_SMTP_TIMEOUT_SECONDS * 1000,
+  };
+}
 
 function govBrConfig(e: Env) {
   if (!e.GOVBR_CLIENT_ID) {
