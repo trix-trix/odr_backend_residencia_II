@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useSession } from '@/features/auth/queries';
 import { useCreateSector, useSectors, useUpdateSector } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { type FieldErrors, validate } from '@/lib/validate';
@@ -29,9 +30,18 @@ const DESCRIPTION_MAX_LENGTH = 255;
 type FormTarget = { sector: SectorResponse | null };
 
 export function SectorsAdminPage() {
+  const { data: session } = useSession();
+  const account = session?.account ?? null;
   const sectors = useSectors();
   const toggle = useUpdateSector();
   const [form, setForm] = useState<FormTarget | null>(null);
+
+  // Mirrors the API's write rules, so no control leads to a refusal.
+  const canCreate = account?.kind === 'EMPLOYEE' && account.scope === 'INSTALLATION';
+  const canEditSector = (sector: SectorResponse) =>
+    account?.kind === 'EMPLOYEE' &&
+    (account.scope === 'INSTALLATION' ||
+      (account.sectorId != null && account.sectorId === sector.id));
 
   return (
     <div className="flex flex-col gap-8">
@@ -39,7 +49,11 @@ export function SectorsAdminPage() {
         <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
           title="Setores"
-          actions={<Button onClick={() => setForm({ sector: null })}>Novo setor</Button>}
+          actions={
+            canCreate ? (
+              <Button onClick={() => setForm({ sector: null })}>Novo setor</Button>
+            ) : undefined
+          }
         />
       </div>
 
@@ -83,6 +97,7 @@ export function SectorsAdminPage() {
             <SectorItem
               key={sector.id}
               sector={sector}
+              canEdit={canEditSector(sector)}
               onEdit={() => setForm({ sector })}
               onToggle={() => toggle.mutate({ id: sector.id, body: { enabled: !sector.enabled } })}
             />
@@ -97,10 +112,12 @@ export function SectorsAdminPage() {
 
 function SectorItem({
   sector,
+  canEdit,
   onEdit,
   onToggle,
 }: {
   sector: SectorResponse;
+  canEdit: boolean;
   onEdit: () => void;
   onToggle: () => void;
 }) {
@@ -119,14 +136,16 @@ function SectorItem({
           <p className="text-sm text-muted-foreground">{sector.description}</p>
         )}
       </div>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          Editar
-        </Button>
-        <Button variant="outline" size="sm" onClick={onToggle}>
-          {sector.enabled ? 'Desativar' : 'Ativar'}
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            Editar
+          </Button>
+          <Button variant="outline" size="sm" onClick={onToggle}>
+            {sector.enabled ? 'Desativar' : 'Ativar'}
+          </Button>
+        </div>
+      )}
     </li>
   );
 }

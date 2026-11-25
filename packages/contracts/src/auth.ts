@@ -55,7 +55,8 @@ export type RoleSummary = z.infer<typeof RoleSummary>;
 /**
  * An authenticated caller. `permissions` is always present and is what clients
  * branch on. `role` is null for consumers, who hold no role, and a consumer's
- * `name` and `email` are null while they are anonymous.
+ * `name` and `email` are null while they are anonymous. `sectorId` is the sector an employee
+ * belongs to, null for one without a sector and for consumers.
  */
 export const AccountResponse = z.object({
   id: z.uuid(),
@@ -64,6 +65,7 @@ export const AccountResponse = z.object({
   kind: AccountKind,
   anonymous: z.boolean(),
   scope: AccessScope,
+  sectorId: z.uuid().nullable().optional(),
   role: RoleSummary.nullable(),
   permissions: z.array(Permission),
 });

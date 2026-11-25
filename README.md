@@ -302,12 +302,13 @@ so no administrator edit can widen them.
 
 Every account response carries `permissions` and is what clients branch on;
 `role` is an object for employees and null for consumers, and a consumer's
-`name` and `email` are null while they are anonymous:
+`name` and `email` are null while they are anonymous. `sectorId` is an employee's
+sector, null for one without a sector and for consumers:
 
 ```json
 {
   "id": "…", "name": "Example Consumer", "email": "consumer@example.com",
-  "kind": "CONSUMER", "anonymous": false, "scope": "SELF", "role": null,
+  "kind": "CONSUMER", "anonymous": false, "scope": "SELF", "sectorId": null, "role": null,
   "permissions": ["TICKET_SUBMIT", "TICKET_VIEW_OWN", "TICKET_REPLY", "SURVEY_RESPOND"]
 }
 ```
@@ -315,7 +316,7 @@ Every account response carries `permissions` and is what clients branch on;
 ```json
 {
   "id": "…", "name": "Example Mediator", "email": null,
-  "kind": "EMPLOYEE", "anonymous": false, "scope": "SECTOR",
+  "kind": "EMPLOYEE", "anonymous": false, "scope": "SECTOR", "sectorId": "…",
   "role": {
     "id": "…", "code": "MEDIATOR", "name": "Mediador", "scope": "SECTOR",
     "permissions": ["TICKET_VIEW_ASSIGNED", "TICKET_RESPOND", "…"]

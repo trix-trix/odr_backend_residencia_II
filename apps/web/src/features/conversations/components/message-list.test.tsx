@@ -110,7 +110,9 @@ describe('MessageList', () => {
       />,
     );
 
-    const messages = within(screen.getByRole('list', { name: 'Mensagens' })).getAllByRole('listitem');
+    const messages = within(screen.getByRole('list', { name: 'Mensagens' })).getAllByRole(
+      'listitem',
+    );
     expect(messages[0]?.getAttribute('data-direction')).toBe('sent');
     expect(messages[1]?.getAttribute('data-direction')).toBe('received');
     expect(messages[2]?.getAttribute('data-direction')).toBe('received');
@@ -121,8 +123,16 @@ describe('MessageList', () => {
     render(
       <MessageList
         messages={[
-          buildMessage({ content: 'Primeira', sentAt: new Date(2026, 9, 5, 16).toISOString() }),
-          buildMessage({ content: 'Segunda', sentAt: new Date(2026, 9, 5, 14).toISOString() }),
+          buildMessage({
+            id: 'a1b2c3d4-0000-4000-8000-000000000006',
+            content: 'Primeira',
+            sentAt: new Date(2026, 9, 5, 16).toISOString(),
+          }),
+          buildMessage({
+            id: 'a1b2c3d4-0000-4000-8000-000000000007',
+            content: 'Segunda',
+            sentAt: new Date(2026, 9, 5, 14).toISOString(),
+          }),
         ]}
       />,
     );
@@ -156,9 +166,7 @@ describe('MessageList', () => {
     list.scrollTop = 12;
     fireEvent.scroll(list);
     scrollHeight = 200;
-    rerender(
-      <MessageList messages={[first, second, third, buildMessage({ id: 'fourth' })]} />,
-    );
+    rerender(<MessageList messages={[first, second, third, buildMessage({ id: 'fourth' })]} />);
     expect(list.scrollTop).toBe(12);
   });
 

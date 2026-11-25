@@ -45,6 +45,20 @@ const contaSemPermissao: AccountResponse = {
   permissions: [],
 };
 
+const gestoraDeSetor: AccountResponse = {
+  ...conta,
+  scope: 'SECTOR',
+  sectorId: SETOR_ID,
+  role: { ...papelGestora, scope: 'SECTOR' },
+};
+
+const outroSetor: SectorResponse = {
+  id: '2a1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+  name: 'Financeiro',
+  description: null,
+  enabled: true,
+};
+
 const sessao: AuthSessionResponse = {
   authenticated: true,
   account: conta,
@@ -235,6 +249,41 @@ describe('SectorsAdminPage', () => {
 
     expect(await screen.findByText('Atendimento ao cliente')).toBeTruthy();
     expect(chamadasDaLista).toBe(2);
+  });
+
+  it('offers a sector-scoped manager the controls of their own sector only', async () => {
+    const { chamadas } = renderApp(gestoraDeSetor, (chamada) =>
+      chamada.method === 'GET' ? json([setor, outroSetor]) : respostaPadrao(chamada),
+    );
+
+    const proprio = (await screen.findByText('Atendimento ao cliente')).closest('li')!;
+    const outro = screen.getByText('Financeiro').closest('li')!;
+    expect(screen.queryByRole('button', { name: 'Novo setor' })).toBeNull();
+    expect(within(outro).queryByRole('button')).toBeNull();
+
+    await userEvent.click(within(proprio).getByRole('button', { name: 'Editar' }));
+    const dialogo = await screen.findByRole('dialog');
+    expect((within(dialogo).getByLabelText('Nome') as HTMLInputElement).value).toBe(setor.name);
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(within(proprio).getByRole('button', { name: 'Desativar' }));
+    await waitFor(() => {
+      const patch = chamadas.find((chamada) => chamada.method === 'PATCH');
+      expect(patch?.url).toContain(`/api/company/sectors/${SETOR_ID}`);
+      expect(patch?.body).toEqual({ enabled: false });
+    });
+  });
+
+  it('offers a sector-scoped manager without a sector no controls', async () => {
+    renderApp({ ...gestoraDeSetor, sectorId: null }, () => json([setor, outroSetor]));
+
+    expect(await screen.findByText('Atendimento ao cliente')).toBeTruthy();
+    expect(screen.getByText('Financeiro')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Novo setor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ativar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Desativar' })).toBeNull();
   });
 
   it('sends an account without SECTOR_MANAGE back to the home page', async () => {
