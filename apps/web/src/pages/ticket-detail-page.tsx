@@ -19,6 +19,7 @@ import { MediationPanel } from '@/features/mediation/components/mediation-panel'
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
 import { TicketDetail } from '@/features/tickets/components/ticket-detail';
 import { TicketResolutionActions } from '@/features/tickets/components/ticket-resolution-actions';
+import { TicketSatisfactionPanel } from '@/features/tickets/components/ticket-satisfaction-panel';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
 import { TicketTriageActions } from '@/features/tickets/components/ticket-triage-actions';
 import { PriorityBadge, StatusBadge } from '@/features/tickets/components/status-badge';
@@ -76,6 +77,7 @@ export function TicketDetailPage() {
               <TicketDetail ticket={ticket.data} />
               {account ? (
                 <>
+                  <TicketSatisfactionPanel ticket={ticket.data} account={account} />
                   <TicketTriageActions ticket={ticket.data} account={account} />
                   <TicketResolutionActions ticket={ticket.data} account={account} />
                   {mediationEnabled() ? (
@@ -134,42 +136,42 @@ function StaffTicketDetail({
     ticket.status !== 'CLOSED' &&
     hasAnyPermission(account, ['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN']);
   const canResolve = hasAnyPermission(account, ['TICKET_RESPOND', 'TICKET_CLOSE']);
-  const latestUpdate = [...events]
-    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))[0];
-  const consumerName = events.find(
-    (event) => event.actor.kind === 'CONSUMER' && event.actor.name,
-  )?.actor.name;
+  const latestUpdate = [...events].sort(
+    (a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
+  )[0];
+  const consumerName = events.find((event) => event.actor.kind === 'CONSUMER' && event.actor.name)
+    ?.actor.name;
 
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:gap-6">
       <div className="lg:col-span-2">
         <PageHeading
-        title={
-          <>
-            Atendimento <span className="font-mono text-primary">#{ticket.trackingCode}</span>
-          </>
-        }
-        className="text-2xl"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge
-              status={ticket.status}
-              className="border-primary/20 bg-primary/10 text-primary"
-            />
-            {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
-            {conversationReadOnlyReason(ticket, account) === null ? (
-              <Link
-                to="/atendimentos/$ticketId/responder"
-                params={{ ticketId: ticket.id }}
-                className={buttonVariants({ className: 'h-9 gap-2' })}
-              >
-                <MessageSquareTextIcon aria-hidden="true" />
-                Responder
-              </Link>
-            ) : null}
-          </div>
-        }
-      />
+          title={
+            <>
+              Atendimento <span className="font-mono text-primary">#{ticket.trackingCode}</span>
+            </>
+          }
+          className="text-2xl"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge
+                status={ticket.status}
+                className="border-primary/20 bg-primary/10 text-primary"
+              />
+              {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
+              {conversationReadOnlyReason(ticket, account) === null ? (
+                <Link
+                  to="/atendimentos/$ticketId/responder"
+                  params={{ ticketId: ticket.id }}
+                  className={buttonVariants({ className: 'h-9 gap-2' })}
+                >
+                  <MessageSquareTextIcon aria-hidden="true" />
+                  Responder
+                </Link>
+              ) : null}
+            </div>
+          }
+        />
       </div>
 
       <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-6 lg:col-span-2">
@@ -278,6 +280,7 @@ function StaffTicketDetail({
       </section>
 
       <aside className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-3">
+        <TicketSatisfactionPanel ticket={ticket} account={account} />
         {canTriage ? (
           <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
             <TicketTriageActions ticket={ticket} account={account} />

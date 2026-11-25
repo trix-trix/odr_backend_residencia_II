@@ -1,7 +1,11 @@
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { CreateTicketRequest, TicketListQuery } from '@residencia/contracts';
+import type {
+  CreateTicketRequest,
+  SubmitSatisfactionRequest,
+  TicketListQuery,
+} from '@residencia/contracts';
 
 import {
   assignTicket,
@@ -11,12 +15,14 @@ import {
   discardDraft,
   getDraft,
   getTicket,
+  getTicketSatisfaction,
   listTicketEvents,
   listTickets,
   prioritizeTicket,
   resolveTicket,
   routeTicket,
   saveDraft,
+  submitTicketSatisfaction,
 } from './api';
 
 export const ticketKeys = {
@@ -24,6 +30,7 @@ export const ticketKeys = {
   list: (query?: Partial<TicketListQuery>) => ['tickets', 'list', query ?? {}] as const,
   detail: (id: string) => ['tickets', 'detail', id] as const,
   events: (id: string) => ['tickets', 'events', id] as const,
+  satisfaction: (id: string) => ['tickets', 'satisfaction', id] as const,
   draft: ['tickets', 'draft'] as const,
 };
 
@@ -50,6 +57,22 @@ export function useTicketEvents(ticketId: string) {
   });
 }
 
+export function useTicketSatisfaction(ticketId: string, enabled = true) {
+  return useQuery({
+    queryKey: ticketKeys.satisfaction(ticketId),
+    queryFn: () => getTicketSatisfaction(ticketId),
+    enabled: ticketId !== '' && enabled,
+  });
+}
+
+export function useSubmitTicketSatisfaction(ticketId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SubmitSatisfactionRequest) => submitTicketSatisfaction(ticketId, body),
+    onSuccess: (survey) => queryClient.setQueryData(ticketKeys.satisfaction(ticketId), survey),
+  });
+}
+
 export function useCreateTicket() {
   const queryClient = useQueryClient();
   const attempt = useRef<{ body: string; key: string } | null>(null);
@@ -70,7 +93,7 @@ export function useCreateTicket() {
 
 /**
  * A staff action on one chamado. Whatever it changes shows in the chamado, its andamento and
- * the lists, so all three refresh.
+ * the lists, so all three refresh, as does the survey that resolving opens.
  */
 function useTicketAction<TBody>(
   ticketId: string,
@@ -84,6 +107,7 @@ function useTicketAction<TBody>(
         queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
         queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
         queryClient.invalidateQueries({ queryKey: ['tickets', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ticketKeys.satisfaction(ticketId) }),
       ]),
   });
 }

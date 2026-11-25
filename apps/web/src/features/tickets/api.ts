@@ -1,5 +1,6 @@
 import {
   DraftResponse,
+  SatisfactionResponse,
   SubmitTicketResponse,
   TicketEventList,
   TicketPage as TicketPageSchema,
@@ -12,6 +13,7 @@ import {
   type ResolveTicketRequest,
   type RouteTicketRequest,
   type SaveDraftRequest,
+  type SubmitSatisfactionRequest,
   type TicketListQuery,
   type TicketPage,
 } from '@residencia/contracts';
@@ -100,6 +102,34 @@ export function resolveTicket(ticketId: string, body: ResolveTicketRequest) {
 
 export function closeTicket(ticketId: string, body: CloseTicketRequest) {
   return postAction(ticketId, 'close', body);
+}
+
+function satisfactionPath(ticketId: string): string {
+  return `${TICKETS_PATH}/${encodeURIComponent(ticketId)}/satisfaction`;
+}
+
+/** `null` when the chamado has no survey; the API answers 404 for that case. */
+export async function getTicketSatisfaction(
+  ticketId: string,
+): Promise<SatisfactionResponse | null> {
+  try {
+    return await apiRequest({ path: satisfactionPath(ticketId), schema: SatisfactionResponse });
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export function submitTicketSatisfaction(
+  ticketId: string,
+  body: SubmitSatisfactionRequest,
+): Promise<SatisfactionResponse> {
+  return apiRequest({
+    path: satisfactionPath(ticketId),
+    method: 'POST',
+    body,
+    schema: SatisfactionResponse,
+  });
 }
 
 /** `null` when the consumer has no draft; the API answers 404 for that case. */

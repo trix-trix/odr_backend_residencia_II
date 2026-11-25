@@ -104,7 +104,7 @@ describe('staff ticket actions', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(apiMock.mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, c.body]);
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledTimes(4);
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ticketKeys.detail(TICKET_ID) }),
     );
@@ -113,6 +113,9 @@ describe('staff ticket actions', () => {
     );
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ['tickets', 'list'] }),
+    );
+    expect(invalidate).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ticketKeys.satisfaction(TICKET_ID) }),
     );
   });
 
