@@ -15,11 +15,11 @@ import { combineModeration, moderate } from './moderation';
 import { redact, redactText } from './redact';
 import type { AiClient, ComplaintAssistInput, TicketContext } from './types';
 
-// Gemini and OpenAI-compatible chat models over plain fetch. Every free text and category label
-// is scrubbed for structured PII and known participant names first, and structured identity columns
-// (names, e-mails, CPFs, tracking codes, keys) are never attached. Output is requested as JSON
-// against a schema and parsed strictly; anything else is a provider failure. Prompts, responses and
-// keys are never logged: failures carry only a reason code.
+// Gemini, OpenAI-compatible and Anthropic chat models over plain fetch. Every free text and
+// category label is scrubbed for structured PII and known participant names first, and structured
+// identity columns (names, e-mails, CPFs, tracking codes, keys) are never attached. Output is
+// requested as JSON against a schema and parsed strictly; anything else is a provider failure.
+// Prompts, responses and keys are never logged: failures carry only a reason code.
 
 export type AiFailureReason = 'timeout' | 'network' | 'http' | 'invalid_output';
 
@@ -153,7 +153,58 @@ export function openAiTransport(config: AiConfig, fetchFn: Fetch = fetch): Model
   };
 }
 
-// JSON Schema that both providers' structured output accepts: every property required, nothing
+const ANTHROPIC_VERSION = '2023-06-01';
+const ANTHROPIC_MAX_TOKENS = 4096;
+
+const AnthropicResponse = z.object({
+  content: z
+    .array(
+      z.object({
+        type: z.string(),
+        text: z.string().optional(),
+      }),
+    )
+    .min(1),
+});
+
+/** Anthropic's Messages API with native structured JSON Schema outputs. */
+export function anthropicTransport(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
+  const url = config.baseUrl.endsWith('/v1')
+    ? `${config.baseUrl}/messages`
+    : `${config.baseUrl}/v1/messages`;
+  return async (request) => {
+    const body = await post(
+      fetchFn,
+      url,
+      { 'x-api-key': config.apiKey ?? '', 'anthropic-version': ANTHROPIC_VERSION },
+      {
+        model: config.model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        temperature: 0.2,
+        system: request.system,
+        messages: [{ role: 'user', content: request.user }],
+        output_config: {
+          format: {
+            type: 'json_schema',
+            schema: request.schema,
+          },
+        },
+      },
+      config.timeoutMs,
+    );
+    const parsed = AnthropicResponse.safeParse(body);
+    if (!parsed.success) throw new AiProviderError('invalid_output');
+    const textContent = parsed.data.content
+      .flatMap((block) =>
+        block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
+      )
+      .join('');
+    if (!textContent) throw new AiProviderError('invalid_output');
+    return parseJson(textContent);
+  };
+}
+
+// JSON Schema that every provider's structured output accepts: every property required, nothing
 // extra, null spelled as anyOf.
 const text = { type: 'string' };
 const nullableText = { anyOf: [{ type: 'string' }, { type: 'null' }] };
@@ -366,7 +417,12 @@ export function remoteAiClient(provider: AiProvider, transport: ModelTransport):
 }
 
 export function transportFor(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
-  return config.provider === 'gemini'
-    ? geminiTransport(config, fetchFn)
-    : openAiTransport(config, fetchFn);
+  switch (config.provider) {
+    case 'gemini':
+      return geminiTransport(config, fetchFn);
+    case 'anthropic':
+      return anthropicTransport(config, fetchFn);
+    default:
+      return openAiTransport(config, fetchFn);
+  }
 }

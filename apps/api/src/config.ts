@@ -107,8 +107,8 @@ const Environment = z.object({
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
   ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
 
-  // Optional AI assistance. `mock` is deterministic and local; `gemini` and `openai` send redacted
-  // text to the provider and need AI_API_KEY.
+  // Optional AI assistance. `mock` is deterministic and local; `gemini`, `openai` and `anthropic`
+  // send redacted text to the provider and need AI_API_KEY.
   AI_PROVIDER: AiProvider.default('disabled'),
   AI_API_KEY: optional,
   AI_MODEL: optional,
@@ -199,11 +199,12 @@ const AI_DEFAULTS = {
   mock: { model: 'mock-local', baseUrl: '' },
   gemini: { model: 'gemini-2.5-flash', baseUrl: 'https://generativelanguage.googleapis.com' },
   openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
+  anthropic: { model: 'claude-haiku-4-5', baseUrl: 'https://api.anthropic.com' },
 } as const;
 
 function aiConfig(e: Env) {
   const provider = e.AI_PROVIDER;
-  const remote = provider === 'gemini' || provider === 'openai';
+  const remote = provider === 'gemini' || provider === 'openai' || provider === 'anthropic';
   if (remote && !e.AI_API_KEY) {
     throw new Error(`AI_API_KEY is required when AI_PROVIDER is ${provider}`);
   }
