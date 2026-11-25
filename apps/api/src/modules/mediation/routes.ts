@@ -23,7 +23,7 @@ import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type Executor, isUniqueViolation, withCompany } from '../../db';
+import { type Executor, isUniqueViolation } from '../../db';
 import {
   type Agreement,
   type AgreementAcceptance,
@@ -40,6 +40,7 @@ import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
 import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
+import { withPublishedNotifications } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from '../tickets/access';
 import {
   IN_WORK,
@@ -225,7 +226,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const account = accountOf(request);
       const q = request.query;
-      return withCompany(app.db, companyOf(request).id, async (tx) => {
+      return withPublishedNotifications(app, companyOf(request).id, async (tx) => {
         const where = and(
           readableTicketsCondition(account),
           q.status ? eq(mediation.status, q.status) : undefined,
@@ -261,7 +262,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     '/api/tickets/:id/mediations',
     { schema: { params: IdParam, response: { 200: MediationList } } },
     async (request) =>
-      withCompany(app.db, companyOf(request).id, async (tx) => {
+      withPublishedNotifications(app, companyOf(request).id, async (tx) => {
         await readable(tx, request.params.id, accountOf(request));
         const rows = await tx
           .select()
@@ -285,7 +286,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      const created = await withCompany(app.db, companyId, async (tx) => {
+      const created = await withPublishedNotifications(app, companyId, async (tx) => {
         const current = (await readable(tx, request.params.id, account)).ticket;
         requireStatus(current, IN_WORK);
         requireOwnerOrSupervisor(account, current);
@@ -313,7 +314,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      return withCompany(app.db, companyId, async (tx) => {
+      return withPublishedNotifications(app, companyId, async (tx) => {
         const found = await readableMediation(tx, account, request.params.id);
         if (found.mediation.status !== 'FORWARDED') {
           throw httpErrors.conflict('Mediation is not awaiting a mediator');
@@ -361,7 +362,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      return withCompany(app.db, companyId, async (tx) => {
+      return withPublishedNotifications(app, companyId, async (tx) => {
         const found = await readableMediation(tx, account, request.params.id);
         if (found.mediation.status !== 'FORWARDED') {
           throw httpErrors.conflict('Mediation is not awaiting a mediator');
@@ -407,7 +408,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      return withCompany(app.db, companyId, async (tx) => {
+      return withPublishedNotifications(app, companyId, async (tx) => {
         const found = await readableMediation(tx, account, request.params.id);
         requireCaseworker(account, found.ticket, found.mediation);
         if (
@@ -487,7 +488,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     '/api/tickets/:id/agreements',
     { schema: { params: IdParam, response: { 200: AgreementList } } },
     async (request) =>
-      withCompany(app.db, companyOf(request).id, async (tx) => {
+      withPublishedNotifications(app, companyOf(request).id, async (tx) => {
         const current = (await readable(tx, request.params.id, accountOf(request))).ticket;
         // Expiry is applied when read, so every reader sees the same status the accept route would.
         await expireAgreements(tx, current.id, new Date(), { all: false });
@@ -526,7 +527,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
       const body = request.body;
-      const created = await withCompany(app.db, companyId, async (tx) => {
+      const created = await withPublishedNotifications(app, companyId, async (tx) => {
         const current = (await readable(tx, request.params.id, account)).ticket;
         const running = await activeMediation(tx, current.id, ['IN_PROGRESS', 'AGREEMENT_PENDING']);
         requireCaseworker(account, current, running);
@@ -647,7 +648,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
       const body = request.body;
-      const outcome = await withCompany(app.db, companyId, async (tx) => {
+      const outcome = await withPublishedNotifications(app, companyId, async (tx) => {
         const [found] = await tx
           .select({ agreement, ticket })
           .from(agreement)
@@ -783,7 +784,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      const recorded = await withCompany(app.db, companyId, async (tx) => {
+      const recorded = await withPublishedNotifications(app, companyId, async (tx) => {
         const current = (await readable(tx, request.params.id, account)).ticket;
         const active = await activeMediation(tx, current.id);
         requireCaseworker(account, current, active);

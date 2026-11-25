@@ -113,7 +113,11 @@ export interface Harness {
  */
 export async function startHarness(
   env: Record<string, string> = {},
-  extras: { govBr?: GovBrClient; logger?: FastifyServerOptions['logger'] } = {},
+  extras: {
+    govBr?: GovBrClient;
+    logger?: FastifyServerOptions['logger'];
+    realtime?: { heartbeatIntervalMs?: number };
+  } = {},
 ): Promise<Harness> {
   const storageRoot = mkdtempSync(path.join(tmpdir(), 'residencia-test-attachments-'));
   const config = loadConfig({
@@ -154,6 +158,7 @@ export async function startHarness(
     mailer,
     govBr: extras.govBr ?? null,
     logger: extras.logger ?? false,
+    realtime: extras.realtime,
   });
   app.get('/api/admin/probe', () => ({ allowed: true }));
   app.get(

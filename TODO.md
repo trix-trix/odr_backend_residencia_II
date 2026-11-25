@@ -326,9 +326,9 @@ WebSocket signaling later, using separate keys/channels.
   read the chamado reads; each side is notified. Delivery is HTTP polling.
   The `MEDIATION` conversation opens when a mediation is accepted, closes when
   it ends, and reopens for the next one; its mediator may post there.
-- [ ] Decide the delivery mechanism; if using the declared WebSocket dependency,
-  authorize subscriptions and publishing as well as HTTP access. Use Redis for
-  signaling, with keys/channels separate from auth sessions.
+- [x] Deliver live conversation messages and account notifications over
+  authenticated, ticket-authorized WebSockets backed by Redis pub/sub, with
+  company-scoped channels separate from auth sessions.
 - [ ] Define how sending a message affects case progress. Provisionally, a staff
   reply appends a `REPLIED` event and a consumer message appends nothing; neither
   changes the status. Reading another case's conversation is `404` (tested).

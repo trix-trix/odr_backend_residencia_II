@@ -35,6 +35,7 @@ import { toResponse as attachmentResponse } from '../attachments/routes';
 import { type NotificationRecipient, enqueueNotification } from '../notifications/outbox';
 import { ACTIVE_MEDIATION } from '../mediation/mediations';
 import { canReadTicket } from '../tickets/access';
+import { publishConversationMessage, publishNotification } from '../realtime/publish';
 
 // A chamado's conversations follow the chamado: whoever may read it reads them, and anyone else
 // is told they do not exist. Messages are immutable, so there is nothing to version.
@@ -47,13 +48,18 @@ const conversationResponse = (c: Conversation) => ({
   closedAt: c.closedAt?.toISOString() ?? null,
 });
 
-async function readableConversation(tx: Executor, account: Account, id: string) {
+export async function findReadableConversation(tx: Executor, account: Account, id: string) {
   const [found] = await tx
     .select({ conversation, ticket })
     .from(conversation)
     .innerJoin(ticket, eq(ticket.id, conversation.ticketId))
     .where(eq(conversation.id, id));
-  if (!found || !canReadTicket(account, found.ticket)) {
+  return found && canReadTicket(account, found.ticket) ? found : null;
+}
+
+async function readableConversation(tx: Executor, account: Account, id: string) {
+  const found = await findReadableConversation(tx, account, id);
+  if (!found) {
     throw httpErrors.notFound('Conversation not found');
   }
   return found;
@@ -222,7 +228,15 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
           const previous = await app.redis.get(replayKey);
           if (previous) {
             const [row] = await tx.select().from(message).where(eq(message.id, previous));
-            if (row) return { replayed: true, row };
+            if (row) {
+              return {
+                replayed: true,
+                row,
+                notice: null,
+                ticketId: found.ticket.id,
+                conversationId: found.conversation.id,
+              };
+            }
           }
         }
         // The mediation running in this conversation, whose mediator speaks for the company here.
@@ -294,18 +308,18 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
             : staff
               ? { kind: 'EMPLOYEE', id: staff }
               : null;
-        if (recipient) {
-          await enqueueNotification(tx, companyId, now, {
-            recipient,
-            ticketId,
-            type: 'NEW_MESSAGE',
-            content:
-              account.kind === 'EMPLOYEE'
-                ? 'Você recebeu uma nova mensagem da empresa no seu chamado.'
-                : 'O consumidor enviou uma nova mensagem em um atendimento seu.',
-          });
-        }
-        return { replayed: false, row };
+        const notice = recipient
+          ? await enqueueNotification(tx, companyId, now, {
+              recipient,
+              ticketId,
+              type: 'NEW_MESSAGE',
+              content:
+                account.kind === 'EMPLOYEE'
+                  ? 'Você recebeu uma nova mensagem da empresa no seu chamado.'
+                  : 'O consumidor enviou uma nova mensagem em um atendimento seu.',
+            })
+          : null;
+        return { replayed: false, row, notice, ticketId, conversationId: found.conversation.id };
       });
 
       if (replayKey && !sent.replayed) {
@@ -317,6 +331,16 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
         messageResponses(tx, [sent.row]),
       );
       if (!response) throw new Error('Message response missing');
+      if (!sent.replayed) {
+        await publishConversationMessage(
+          app,
+          companyId,
+          sent.ticketId,
+          sent.conversationId,
+          response,
+        );
+        if (sent.notice) await publishNotification(app, companyId, sent.notice);
+      }
       return reply.code(sent.replayed ? 200 : 201).send(response);
     },
   );

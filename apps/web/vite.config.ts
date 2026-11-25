@@ -22,7 +22,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': api,
+      '/api': { target: api, ws: true },
       '/oauth2': api,
       '/login/oauth2': api,
     },
