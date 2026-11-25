@@ -2,6 +2,7 @@ import type { Permission } from '@residencia/contracts';
 import {
   BriefcaseBusinessIcon,
   Building2Icon,
+  PaletteIcon,
   ShieldCheckIcon,
   TagsIcon,
   type LucideIcon,
@@ -39,6 +40,14 @@ export const adminSections = [
     icon: ShieldCheckIcon,
     title: 'Cargos e permissões',
     description: 'Edite o nome, o alcance e as permissões de cada cargo.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/identidade',
+    icon: PaletteIcon,
+    title: 'Identidade visual',
+    description:
+      'Personalize o logotipo, as cores, os termos de uso e os canais de atendimento da empresa.',
     permission: 'INSTALLATION_CONFIGURE',
   },
 ] as const satisfies readonly {

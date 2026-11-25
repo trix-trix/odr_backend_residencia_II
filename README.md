@@ -4,8 +4,8 @@ Backend for a hosted, self-service product: many companies share one database,
 each organized by sectors. A chamado is a `Ticket` whose `type` is `RECLAMACAO`
 or `DENUNCIA`. Every company-owned table carries a `company_id`, and PostgreSQL
 row-level security confines each request to its own company's rows; see
-[Companies](#companies). Company branding, filiais, and sector management are
-planned; see [TODO.md](TODO.md) and [AGENTS.md](AGENTS.md).
+[Companies](#companies). Filiais are planned; see [TODO.md](TODO.md) and
+[AGENTS.md](AGENTS.md).
 
 ## Repository layout
 

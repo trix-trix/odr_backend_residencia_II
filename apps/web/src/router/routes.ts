@@ -8,6 +8,7 @@ import { adminPermissions } from '@/features/admin/sections';
 import { formatTitle } from '@/lib/document-title';
 import { AdminPage } from '@/pages/admin-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
+import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
 import { HomePage } from '@/pages/home-page';
@@ -187,6 +188,14 @@ const rolesAdminRoute = createRoute({
   component: RolesAdminPage,
 });
 
+const brandingAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/identidade',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Identidade visual') }] }),
+  component: BrandingAdminPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -206,4 +215,5 @@ export const routeTree = rootRoute.addChildren([
   sectorsAdminRoute,
   employeesAdminRoute,
   rolesAdminRoute,
+  brandingAdminRoute,
 ]);

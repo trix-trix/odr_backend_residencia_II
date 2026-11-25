@@ -21,6 +21,14 @@ import type { AccountResponse } from '@residencia/contracts';
 import { QueryError } from '@/components/query-error';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -40,6 +48,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
+import { isSafeHttpUrl } from '@/features/branding/apply-branding';
+import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
+import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
 import { selectedCompany } from '@/lib/company';
 import { messageForError } from '@/lib/error-messages';
@@ -327,13 +338,32 @@ function MobileMenu({
 
 export function RootLayout() {
   const session = useSession();
+  const branding = usePublicBranding();
   const logout = useLogout();
   const navigate = useNavigate();
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const [footerDialog, setFooterDialog] = useState<'terms' | 'support' | null>(null);
 
   const data = session.data;
   const account = data?.authenticated ? data.account : null;
   const visitor = data !== undefined && !data.authenticated;
   const entries = data === undefined ? [] : navigationFor(account);
+
+  const brandingData = branding.data;
+  const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
+  const logoUrl = brandingData?.logoUrl ?? null;
+  const showLogo = logoUrl !== null && isSafeHttpUrl(logoUrl) && failedLogoUrl !== logoUrl;
+  const termsOfUse = brandingData?.termsOfUse?.trim() || null;
+  const supportChannels = brandingData?.supportChannels?.trim() || null;
+
+  const activeDialogTitle =
+    footerDialog === 'terms'
+      ? 'Termos de uso'
+      : footerDialog === 'support'
+        ? 'Canais de atendimento'
+        : '';
+  const activeDialogBody =
+    footerDialog === 'terms' ? termsOfUse : footerDialog === 'support' ? supportChannels : null;
 
   function signOut() {
     logout.mutate(undefined, { onSuccess: () => void navigate({ to: '/' }) });
@@ -348,13 +378,25 @@ export function RootLayout() {
         Ir para o conteúdo
       </a>
       <DocumentTitle />
+      <CompanyBrandingEffect />
 
       <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
         <div className="flex h-16 items-center gap-3 border-b px-6">
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-            O
-          </span>
-          <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+          {showLogo ? (
+            <img
+              src={logoUrl}
+              alt={companyDisplayName ? `Logo de ${companyDisplayName}` : 'Logo da empresa'}
+              className="h-8 max-w-40 object-contain"
+              onError={() => setFailedLogoUrl(logoUrl)}
+            />
+          ) : (
+            <>
+              <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                O
+              </span>
+              <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+            </>
+          )}
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-5">
           {data !== undefined && entries.length > 0 ? (
@@ -451,11 +493,67 @@ export function RootLayout() {
         </main>
 
         <footer className="border-t bg-background">
-          <p className="mx-auto w-full max-w-screen-2xl px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
-            Atendimento por ODRCOM Residência
-          </p>
+          <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {companyDisplayName ? (
+                <>
+                  <span className="font-medium text-foreground">{companyDisplayName}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              ) : null}
+              <span>Atendimento por ODRCOM Residência</span>
+            </div>
+            {termsOfUse || supportChannels ? (
+              <div className="flex flex-wrap items-center gap-4">
+                {termsOfUse ? (
+                  <button
+                    type="button"
+                    onClick={() => setFooterDialog('terms')}
+                    className="cursor-pointer underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    Termos de uso
+                  </button>
+                ) : null}
+                {supportChannels ? (
+                  <button
+                    type="button"
+                    onClick={() => setFooterDialog('support')}
+                    className="cursor-pointer underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    Canais de atendimento
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </footer>
       </div>
+
+      <Dialog
+        open={footerDialog !== null && activeDialogBody !== null}
+        onOpenChange={(open) => {
+          if (!open) setFooterDialog(null);
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-lg">
+          <DialogHeader className="flex-row items-center justify-between">
+            <DialogTitle>{activeDialogTitle}</DialogTitle>
+            <DialogClose
+              render={<Button variant="ghost" size="icon-sm" aria-label="Fechar janela" />}
+            >
+              <XIcon aria-hidden="true" />
+            </DialogClose>
+          </DialogHeader>
+          {activeDialogBody ? (
+            <div className="max-h-[60vh] overflow-y-auto pr-1">
+              <p className="text-sm break-words whitespace-pre-wrap">{activeDialogBody}</p>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline">Fechar</Button>} />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

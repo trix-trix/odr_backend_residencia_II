@@ -14,7 +14,7 @@ Confirmed: a hosted self-service with many companies in one database. Every
 company-owned table has a `company_id`, enforced by PostgreSQL row-level
 security; a request names its company with `X-Company: <slug>`; public signup
 creates companies. This supersedes the earlier one-company-per-database and
-schema-per-tenant decision. Sectors, filiais and company branding remain.
+schema-per-tenant decision. Filiais remain.
 Confirmed: `Consumer` and `Employee` are separate aggregates, because they
 authenticate in unrelated ways. There is no single user table, and roles
 describe staff only.
@@ -156,9 +156,11 @@ WebSocket signaling later, using separate keys/channels.
   before a company can be used by consumers, or a claim/dispute process. Also
   decide the alphanumeric CNPJ, which the Receita begins issuing in July 2026
   and which the digits-only column and validator reject.
-- [ ] Build company configuration and branding (logo, UI colors, texts, terms,
-  channels): the `company` row holds identity only, and no configuration table
-  exists.
+- [x] Build company branding (logo, UI colors, terms of use, support channels):
+  `company_branding` table with RLS, `GET /api/company/branding`,
+  `GET`/`PATCH /api/admin/branding`, and the frontend theme and `Identidade
+  visual` admin UI (`/administracao/identidade`). Additional company
+  configuration beyond branding remains open below.
 - [ ] Decide custom domains: `X-Company` is a slug the frontend must know; a
   company at its own domain would need a domain-to-company mapping and a
   decision on cookies (one `SESSION` cookie serves one company at a time).
@@ -342,8 +344,10 @@ WebSocket signaling later, using separate keys/channels.
   within this installation. A dashboard of the core indicators exists
   (`GET /api/reports/dashboard`, scope-bounded; see Integration follow-up);
   report selection and CSV/PDF export are still open.
-- [ ] Add installation-wide branding settings (UI colors, logo, etc.) managed
-  by administrators and exposed through a defined frontend configuration API.
+- [x] Add installation-wide branding settings (UI colors, logo, etc.) managed
+  by administrators and exposed through a defined frontend configuration API
+  (`GET /api/company/branding`, `GET`/`PATCH /api/admin/branding`, and the
+  `Identidade visual` admin screen and theme application in `apps/web`).
 - [x] Administration of complaint categories (`/api/admin/categories`) and
   profiles/permissions (`/api/admin/roles`).
 - [ ] Implement administration of general settings, service flows, and
