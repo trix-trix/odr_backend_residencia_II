@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import {
+  BarChart3Icon,
   ChevronDownIcon,
   EllipsisIcon,
   FilePlus2Icon,
@@ -57,6 +58,7 @@ type NavTarget =
   | '/reclamacoes/nova'
   | '/atendimentos'
   | '/mediacoes'
+  | '/relatorios'
   | '/administracao';
 
 interface NavEntry {
@@ -86,6 +88,9 @@ function navigationFor(account: AccountResponse | null): NavEntry[] {
   }
   if (mediationEnabled() && hasPermission(account, 'MEDIATION_CONDUCT')) {
     entries.push({ to: '/mediacoes', label: 'Mediações', icon: HandshakeIcon });
+  }
+  if (hasPermission(account, 'REPORT_VIEW')) {
+    entries.push({ to: '/relatorios', label: 'Relatórios', icon: BarChart3Icon });
   }
   if (hasAnyPermission(account, adminPermissions)) {
     entries.push({ to: '/administracao', label: 'Administração', icon: SettingsIcon });
@@ -213,7 +218,13 @@ function SectionHeading({ children }: { children: string }) {
   );
 }
 
-function PrimaryNavigation({ entries, onNavigate }: { entries: NavEntry[]; onNavigate?: () => void }) {
+function PrimaryNavigation({
+  entries,
+  onNavigate,
+}: {
+  entries: NavEntry[];
+  onNavigate?: () => void;
+}) {
   if (entries.length === 0) return null;
 
   return (
@@ -397,7 +408,10 @@ export function RootLayout() {
                 </>
               ) : visitor ? (
                 <>
-                  <Link to="/entrar" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                  <Link
+                    to="/entrar"
+                    className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                  >
                     Entrar
                   </Link>
                   <Link to="/cadastro" className={buttonVariants({ size: 'sm' })}>

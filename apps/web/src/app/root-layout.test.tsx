@@ -339,6 +339,26 @@ describe('RootLayout', () => {
     expect(nav.queryByRole('link', { name: 'Administração' })).toBeNull();
   });
 
+  it('offers the reports link before administration to an employee with REPORT_VIEW', async () => {
+    stubServer(equipe(['REPORT_VIEW', 'SECTOR_MANAGE']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    const links = await nav.findAllByRole('link');
+    const labels = links.map((link) => link.textContent);
+    expect(nav.getByRole('link', { name: 'Relatórios' }).getAttribute('href')).toBe('/relatorios');
+    expect(labels.indexOf('Relatórios')).toBeLessThan(labels.indexOf('Administração'));
+  });
+
+  it('hides the reports link without REPORT_VIEW', async () => {
+    stubServer(equipe(['TICKET_VIEW_ASSIGNED']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    await nav.findByRole('link', { name: 'Atendimentos' });
+    expect(nav.queryByRole('link', { name: 'Relatórios' })).toBeNull();
+  });
+
   it('titles the header with the company trade name, not its slug', async () => {
     window.history.pushState({}, '', '/e/minha-empresa/');
     stubServer(visitante);
@@ -389,9 +409,7 @@ describe('RootLayout', () => {
     expect(
       (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
     ).toBe('page');
-    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
-      'bg-primary/10',
-    );
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('bg-primary/10');
     expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('text-primary');
     expect(
       nav.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('aria-current'),
