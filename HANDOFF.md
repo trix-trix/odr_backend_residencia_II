@@ -4,7 +4,8 @@ Where the work stands and what comes next, for whoever (or whichever agent) pick
 [AGENTS.md](AGENTS.md) for the rules and [TODO.md](TODO.md) for the full backlog; this file is the
 short version. Update it when you stop, in the same commit as the work.
 
-Last updated 2026-11-25, at `main` = `da844a1` (after PRs #11, #13, #15, and #16).
+Last updated 2026-11-25, based on `main` = `6c92e61` (after PRs #11–#26) plus presentation demo
+polish (rich showcase seed, company self-signup UI, ticket type selection, and Mailpit dev profile).
 
 ## State
 
@@ -12,46 +13,67 @@ Last updated 2026-11-25, at `main` = `da844a1` (after PRs #11, #13, #15, and #16
 web app (`apps/web`). The Java tree is gone; everything `main` had in Java after the port began
 (PR #5's attachment hardening, the Redis cache and queue) is ported, see PR #9.
 
-A two-sided demo works end to end in the browser: a consumer files a complaint, staff take it and
-reply, the consumer answers, staff resolve and close it, and the consumer is notified at each step.
+A two-sided demo works end to end in the browser: a consumer (or a newly registered company) files a
+complaint or report, staff take it and reply, the consumer answers, mediation and agreements can be
+conducted and formalised, staff resolve and close the case, the consumer answers the satisfaction
+survey, and managers/administrators view reports and branding.
 
 What exists:
 
-- **Companies:** self-signup (`POST /api/companies`), isolation by `company_id` and row-level security.
+- **Companies & branding:** self-signup API (`POST /api/companies`) and web flow ("Cadastrar nova
+  empresa" on `/`), isolation by `company_id` and row-level security, plus per-company visual
+  branding API (`GET /api/company/branding`, `GET/PATCH /api/admin/branding`) and web theme +
+  admin branding editor (PRs #20, #25).
 - **Consumers:** register and login, anonymous access with an access key (with UX clarity
   distinguishing access key vs. tracking code, PR #11 / AD-001).
 - **Staff sign-in:** Gov.br (never run against the real provider) or, in development only, the
   simulated sign-in (`STAFF_LOGIN_SIMULATION=true`, refused when `NODE_ENV=production`).
-- **Chamados:** submission with attachments, list, detail, andamento, direct ticket assignment /
-  assignee picker (`GET /api/company/assignees`, PR #13 / AD-002), notifications.
+- **Chamados:** registration wizard supporting `Reclamação` (`RECLAMACAO`) and `Denúncia`
+  (`DENUNCIA`), attachments, list, detail, andamento, authenticated tracking-code lookup
+  (`GET /api/tickets/by-code/:trackingCode`, PR #26), direct ticket assignment / assignee picker
+  (`GET /api/company/assignees`, PR #13 / AD-002), notifications.
 - **Staff actions & UI:** route, assign (self-assignment or directly to a mediator via assignee
-  picker), priority, resolve, close, under a **provisional** status order
-  `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED → CLOSED` agreed only for the demo (TODO.md);
-  refreshed staff UI & dedicated staff reply screen (`/atendimentos/$ticketId/responder`, PR #15).
-- **Conversation:** the attendance conversation and its messages; the consumer, the assignee and
-  holders of `TICKET_ASSIGN` post.
-- **Surveys & Analytics:** provisional `satisfaction_survey` API
-  (`GET/POST /api/tickets/:id/satisfaction`, opened on resolve, non-blocking) and scope-bounded
-  `GET /api/reports/dashboard` analytics (PR #16).
-- **Administration:** employees, roles and permissions, categories, sectors.
+  picker), priority, resolution-path, resolve, close, under the ticket state machine in
+  `modules/tickets/actions.ts`; refreshed staff UI & dedicated staff reply screen
+  (`/atendimentos/$ticketId/responder`, PR #15).
+- **Conversation:** attendance and mediation conversations and their messages; the consumer, the
+  assignee, the active mediator (in mediation), and holders of `TICKET_ASSIGN` post.
+- **Mediation & agreements:** `resolution-path`, forwarding, accepting and refusing mediations,
+  closing them, agreements with SHA-256 hashed terms and per-party acceptance, and no-agreement
+  (`modules/mediation`, PR #24). The web app shows mediation by default; `VITE_MEDIATION=false`
+  hides it.
+- **Surveys & Analytics:** `satisfaction_survey` API (`GET/POST /api/tickets/:id/satisfaction`,
+  opened on resolve, non-blocking) and web survey UI (PRs #16, #21); scope-bounded
+  `GET /api/reports/dashboard` and web reports dashboard page (PRs #16, #22).
+- **Administration:** employees, roles and permissions, categories, sectors (sector writes gated by
+  scope, PR #18), branding.
 - **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
-  e-mails (with log-only mailer stub), Redis cache backing `GET /api/categories`, and Redis topic
-  pub/sub (PR #16; only the pub/sub topic still has no callers).
-- **Mediation:** the ticket state machine, `resolution-path`, forwarding, accepting and refusing
-  mediations, closing them, agreements with hashed terms and per-party acceptance, and no-agreement
-  (`modules/mediation`). The web app shows mediation by default; `VITE_MEDIATION=false` hides it.
+  e-mails via log or real SMTP transport (`MAIL_TRANSPORT=log|smtp`, PR #23), with optional local
+  Mailpit Compose profile (`docker compose --profile mail up -d`); `pnpm compose:env` preserves
+  custom `.env` settings and auto-wires Mailpit when running; Redis cache backing
+  `GET /api/categories`; Redis topic pub/sub (no callers yet).
 
 ## Run the demo
 
 ```sh
-docker compose up -d postgres redis && pnpm compose:env   # rewrites apps/api/.env
-# add STAFF_LOGIN_SIMULATION=true to apps/api/.env if compose:env dropped it
-pnpm --filter @residencia/api seed:demo                   # idempotent; prints the staff CPFs
+docker compose up -d postgres redis
+# Optional: local SMTP sink + web UI for notification e-mails
+docker compose --profile mail up -d mailpit
+pnpm compose:env                                          # preserves custom vars in apps/api/.env
+# Add STAFF_LOGIN_SIMULATION=true to apps/api/.env once (kept on subsequent compose:env runs)
+pnpm --filter @residencia/api seed:demo                   # idempotent; seeds base + showcase data
 pnpm dev
 ```
 
-Open `http://localhost:5173/e/demo-residencia/`. Staff sign in on "Entrar" with a CPF from the
-seed (all fake):
+Open `http://localhost:5173/e/demo-residencia/` (or `http://localhost:5173/` to enter a company slug
+or register a new company).
+
+`seed:demo` populates `demo-residencia` with branding, sectors, categories, four staff accounts, an
+identified consumer, an anonymous consumer, and 8 showcase chamados (`DEMO-0001`–`DEMO-0008`)
+covering every lifecycle status, conversations, an active mediation with a pending agreement, a
+formalised agreement, notifications, and answered/pending satisfaction surveys.
+
+Staff sign in on "Entrar" with a fake CPF from the seed:
 
 | Name | Role | CPF |
 | --- | --- | --- |
@@ -60,30 +82,37 @@ seed (all fake):
 | Mediador Demo Um | Mediador | 390.533.447-05 |
 | Mediador Demo Dois | Mediador | 168.995.350-09 |
 
-Consumers register or use "Continuar sem login". Use two browser profiles for the two sides: one
-cookie holds one session. A mediator only sees cases assigned to them; an administrator or Gerente
-can take the case ("Assumir atendimento") or assign it directly to a mediator via the assignee picker.
+Identified demo consumer (sign in with email and password on "Entrar"):
+
+| Name | E-mail | Password |
+| --- | --- | --- |
+| Consumidor Demo | `consumidor@demo.residencia.test` | `SenhaDemo123!` |
+
+Consumers can also register a new account or use "Continuar sem login". Use two browser profiles for
+the two sides: one cookie holds one session. A mediator only sees cases assigned to them; an
+administrator or Gerente can take the case ("Assumir atendimento") or assign it directly to a
+mediator via the assignee picker.
 
 ## Next steps (proposed, not agreed)
 
-1. Frontend wiring for the satisfaction survey and reports dashboard.
-2. Multi-tenant company branding and configuration (logos, UI colors, terms, custom domains).
-3. Real SMTP/SES mailer transport replacing the log-only notification mailer stub.
-4. Mediation follow-ups: response deadlines, automatic agreement expiry, whether an effective
+1. Mediation follow-ups: response deadlines, automatic agreement expiry, whether an effective
    agreement should resolve the chamado (TODO.md, section 7).
-5. Tracking-code lookup for anonymous consumers: decide what the code is paired with first.
+2. Unauthenticated tracking-code lookup: decide what the code is paired with before exposing any
+   public lookup endpoint.
+3. Optional AI assistance (case summaries, staff drafts, consumer suggestions) once the LGPD
+   decision is settled.
+4. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
+5. Real Gov.br provider integration and confiability level (selo) verification.
 
 ## Known open items
 
-- **Setores screen:** offers create and edit to a sector-scoped manager; the API refuses those writes.
 - **Admin forms:** the contracts carry no `version`, so a stale form cannot detect a concurrent edit.
 - **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
 - **Focus ring:** the theme's ring colour may be too faint on white.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
 - **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
-- **AI support:** an OpenAI-based assistant (case summaries, staff drafts, consumer suggestions) is
-  planned only; the LGPD question is open.
+- **AI support:** an OpenAI-based assistant is planned only; the LGPD question is open.
 
 ## Working notes for agents
 
@@ -98,8 +127,8 @@ can take the case ("Assumir atendimento") or assign it directly to a mediator vi
 ## Checks
 
 ```sh
-pnpm --filter @residencia/api test   # unit suite: 106 passed, 7 skipped (S3 needs MinIO); full integration runs in CI
-pnpm --filter @residencia/web test   # 685 passed across 83 files
-pnpm typecheck && pnpm lint
+pnpm --filter @residencia/api test
+pnpm --filter @residencia/web test -- --run
+pnpm build && pnpm typecheck && pnpm lint
 pnpm --filter @residencia/api db:check
 ```

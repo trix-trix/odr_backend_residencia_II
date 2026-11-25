@@ -1,9 +1,33 @@
+import type { DashboardResponse, TicketPage } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { DEMO_COMPANY, DEMO_STAFF, seedDemo } from '../src/db/demo-data';
+import {
+  DEMO_COMPANY,
+  DEMO_CONSUMER,
+  DEMO_STAFF,
+  DEMO_TRACKING_CODES,
+  seedDemo,
+  seedDemoShowcase,
+} from '../src/db/demo-data';
+import {
+  agreement,
+  agreementAcceptance,
+  category,
+  company,
+  companyBranding,
+  consumer,
+  conversation,
+  employee,
+  mediation,
+  message,
+  notification,
+  satisfactionSurvey,
+  sector,
+  ticket,
+  ticketEvent,
+} from '../src/db/schema';
 import { seedRoles } from '../src/modules/companies/companies';
-import { category, company, employee, sector } from '../src/db/schema';
 import { type Harness, startHarness } from './support/harness';
 
 describe('demo seed', () => {
@@ -23,6 +47,20 @@ describe('demo seed', () => {
     sectors: await harness.db.$count(sector),
     categories: await harness.db.$count(category),
     employees: await harness.db.$count(employee),
+  });
+
+  const showcaseCounts = async () => ({
+    branding: await harness.db.$count(companyBranding),
+    consumers: await harness.db.$count(consumer),
+    tickets: await harness.db.$count(ticket),
+    events: await harness.db.$count(ticketEvent),
+    conversations: await harness.db.$count(conversation),
+    messages: await harness.db.$count(message),
+    mediations: await harness.db.$count(mediation),
+    agreements: await harness.db.$count(agreement),
+    acceptances: await harness.db.$count(agreementAcceptance),
+    notifications: await harness.db.$count(notification),
+    surveys: await harness.db.$count(satisfactionSurvey),
   });
 
   it('creates the company, sectors, categories and staff once, however often it runs', async () => {
@@ -101,5 +139,119 @@ describe('demo seed', () => {
       expect(response.json()).toMatchObject({ name: member.name, role: { code: member.code } });
       await visitor.csrf();
     }
+  });
+
+  it('seeds the full showcase once and stays strictly idempotent across consecutive runs', async () => {
+    await seedDemo(harness.db);
+    const first = await seedDemoShowcase(harness.db);
+    expect(first).toMatchObject({
+      brandingCreated: true,
+      consumersCreated: 2,
+      ticketsCreated: DEMO_TRACKING_CODES.length,
+      consumer: {
+        name: DEMO_CONSUMER.name,
+        email: DEMO_CONSUMER.email,
+        password: DEMO_CONSUMER.password,
+        existing: false,
+      },
+    });
+
+    const afterFirst = await showcaseCounts();
+    expect(afterFirst.branding).toBe(1);
+    expect(afterFirst.consumers).toBe(2);
+    expect(afterFirst.tickets).toBe(8);
+    expect(afterFirst.events).toBeGreaterThanOrEqual(30);
+    expect(afterFirst.conversations).toBeGreaterThanOrEqual(8);
+    expect(afterFirst.messages).toBeGreaterThanOrEqual(12);
+    expect(afterFirst.mediations).toBe(3);
+    expect(afterFirst.agreements).toBe(2);
+    expect(afterFirst.acceptances).toBe(4);
+    expect(afterFirst.notifications).toBeGreaterThanOrEqual(8);
+    expect(afterFirst.surveys).toBe(3);
+
+    const seededTickets = await harness.db
+      .select({
+        trackingCode: ticket.trackingCode,
+        status: ticket.status,
+        type: ticket.type,
+      })
+      .from(ticket);
+    expect(seededTickets.map((row) => row.trackingCode).sort()).toStrictEqual([
+      ...DEMO_TRACKING_CODES,
+    ]);
+    expect(new Set(seededTickets.map((row) => row.status))).toStrictEqual(
+      new Set([
+        'SUBMITTED',
+        'ROUTED',
+        'IN_SERVICE',
+        'IN_NEGOTIATION',
+        'IN_MEDIATION',
+        'RESOLVED',
+        'CLOSED',
+      ]),
+    );
+    expect(new Set(seededTickets.map((row) => row.type))).toStrictEqual(
+      new Set(['RECLAMACAO', 'DENUNCIA']),
+    );
+
+    const second = await seedDemoShowcase(harness.db);
+    expect(second).toMatchObject({
+      brandingCreated: false,
+      consumersCreated: 0,
+      ticketsCreated: 0,
+      consumer: {
+        email: DEMO_CONSUMER.email,
+        existing: true,
+      },
+    });
+    expect(await showcaseCounts()).toStrictEqual(afterFirst);
+  });
+
+  it('seeds an identified consumer who authenticates via POST /api/auth/login and populates analytics', async () => {
+    await seedDemoShowcase(harness.db);
+
+    const consumerBrowser = harness.browser();
+    consumerBrowser.company = DEMO_COMPANY.slug;
+    await consumerBrowser.csrf();
+    const login = await consumerBrowser.post('/api/auth/login', {
+      email: DEMO_CONSUMER.email,
+      password: DEMO_CONSUMER.password,
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json()).toMatchObject({
+      kind: 'CONSUMER',
+      anonymous: false,
+      name: DEMO_CONSUMER.name,
+      email: DEMO_CONSUMER.email,
+    });
+
+    const ownTickets = await consumerBrowser.get('/api/tickets');
+    expect(ownTickets.statusCode).toBe(200);
+    expect(ownTickets.json<TicketPage>().pagination.total).toBe(6);
+
+    const brandingRes = await consumerBrowser.get('/api/company/branding');
+    expect(brandingRes.statusCode).toBe(200);
+    expect(brandingRes.json()).toMatchObject({
+      slug: DEMO_COMPANY.slug,
+      primaryColor: '#1d4ed8',
+      secondaryColor: '#0f766e',
+    });
+
+    const adminBrowser = harness.browser();
+    adminBrowser.company = DEMO_COMPANY.slug;
+    await adminBrowser.csrf();
+    const staffLogin = await adminBrowser.post('/api/auth/simulated-staff-login', {
+      cpf: DEMO_STAFF[0]!.cpf,
+    });
+    expect(staffLogin.statusCode).toBe(200);
+
+    const dashboard = await adminBrowser.get('/api/reports/dashboard');
+    expect(dashboard.statusCode).toBe(200);
+    const data = dashboard.json<DashboardResponse>();
+    expect(data.total).toBe(8);
+    expect(data.avgResponseTimeSeconds).toBeGreaterThan(0);
+    expect(data.agreementRate).toBeGreaterThan(0);
+    expect(data.satisfaction.responses).toBe(2);
+    expect(data.satisfaction.average).toBe(4.5);
   });
 });

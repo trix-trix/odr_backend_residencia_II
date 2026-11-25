@@ -20,6 +20,25 @@ export const STEP_TITLES: Record<RegistrationStep, string> = {
   review: 'Revisar informação',
 };
 
+export const TICKET_TYPE_OPTIONS: readonly {
+  value: TicketType;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'RECLAMACAO',
+    label: 'Reclamação',
+    description:
+      'Relate um problema com produto, serviço, cobrança ou atendimento para buscar uma solução.',
+  },
+  {
+    value: 'DENUNCIA',
+    label: 'Denúncia',
+    description:
+      'Reporte conduta irregular, prática abusiva ou descumprimento de normas para apuração.',
+  },
+];
+
 /** What the form holds while the person types: every field is text, empty meaning "not given". */
 export interface RegistrationValues {
   type: TicketType;

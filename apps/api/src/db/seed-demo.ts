@@ -1,5 +1,5 @@
-// `pnpm seed:demo`: make sure the demo company exists in DATABASE_URL, adding what is missing.
-import { DEMO_COMPANY, seedDemo } from './demo-data';
+// `pnpm seed:demo`: make sure the demo company and showcase data exist in DATABASE_URL, adding what is missing.
+import { DEMO_COMPANY, seedDemo, seedDemoShowcase } from './demo-data';
 import { connectDatabase } from './index';
 
 const url = process.env['DATABASE_URL'];
@@ -15,6 +15,7 @@ if (process.env['NODE_ENV'] === 'production') {
 const database = connectDatabase(url);
 try {
   const result = await seedDemo(database.db);
+  const showcase = await seedDemoShowcase(database.db);
   const verb = (created: number) => (created > 0 ? `${created} created` : 'already there');
   console.log(
     `Company ${DEMO_COMPANY.slug}: ${result.companyCreated ? 'created' : 'already there'}`,
@@ -22,6 +23,9 @@ try {
   console.log(`Sectors: ${verb(result.sectorsCreated)}`);
   console.log(`Categories: ${verb(result.categoriesCreated)}`);
   console.log(`Staff: ${verb(result.staffCreated)}`);
+  console.log(`Branding: ${showcase.brandingCreated ? 'created' : 'already there'}`);
+  console.log(`Consumers: ${verb(showcase.consumersCreated)}`);
+  console.log(`Showcase tickets: ${verb(showcase.ticketsCreated)}`);
   console.log('');
   const rows = result.staff.map((row) => ({
     name: row.name,
@@ -37,6 +41,10 @@ try {
   for (const row of rows) {
     console.log(line(row.name, row.role, row.cpf, row.note));
   }
+  console.log('');
+  console.log('Demo consumer (identified):');
+  console.log(`  email:    ${showcase.consumer.email}`);
+  console.log(`  password: ${showcase.consumer.password}`);
   console.log('');
   console.log(`Sign in at /e/${DEMO_COMPANY.slug}/entrar with STAFF_LOGIN_SIMULATION=true.`);
 } finally {
