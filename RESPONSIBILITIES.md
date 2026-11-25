@@ -1,8 +1,16 @@
 # Plano de Desenvolvimento Backend - Divisão de Responsabilidades (6 Desenvolvedores)
 
+> [!WARNING]
+> Este documento reflete a arquitetura legada e superada (`Java 21` / `Spring Boot` /
+> empresa única / `Flyway`), removida durante a migração para Node/TypeScript, e é
+> mantido apenas para contexto histórico. Os colaboradores devem seguir as diretrizes e
+> arquitetura atuais em [AGENTS.md](AGENTS.md), [README.md](README.md), [TODO.md](TODO.md)
+> e [HANDOFF.md](HANDOFF.md) (`company_id` multi-tenant com PostgreSQL RLS, Fastify 5 e
+> Drizzle ORM).
+
 **Projeto:** ODRCOM Residencia Backend (`Java 21` · `Spring Boot 4.1` · `Spring Data JDBC` · `Redis` · `PostgreSQL`)
 
-Este documento define a organização técnica e a alocação de responsabilidades entre os 6 desenvolvedores do time, alinhado à arquitetura real do repositório ([AGENTS.md](file:///f:/ryang/Development/principal/odr_backend_residencia_II/AGENTS.md)), isolamento de domínios e contratos acordados.
+Este documento define a organização técnica e a alocação de responsabilidades entre os 6 desenvolvedores do time, alinhado à arquitetura real do repositório ([AGENTS.md](AGENTS.md)), isolamento de domínios e contratos acordados.
 
 ---
 

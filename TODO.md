@@ -42,7 +42,9 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Document a verified local startup procedure and required configuration
   (README and `apps/api/.env.example`).
 - [ ] Add CI running lint, typecheck, `drizzle-kit check` and the test suite
-  against PostgreSQL and Redis services.
+  against PostgreSQL and Redis services (CI in `.github/workflows/ci.yml` already
+  runs `lint`, `typecheck`, `test`, and `build` against PostgreSQL and Redis;
+  only `drizzle-kit check` remains to be added).
 
 ## 2. Settle contracts and domain decisions
 

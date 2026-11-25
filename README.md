@@ -14,7 +14,7 @@ A [pnpm](https://pnpm.io) workspace driven by [Turborepo](https://turborepo.com)
 | Path | What it is |
 | --- | --- |
 | `apps/api` | The HTTP API: [Fastify](https://fastify.dev), [Drizzle](https://orm.drizzle.team) over PostgreSQL, sessions in Redis. |
-| `apps/web` | Reserved for the frontend, which another team owns. Empty. |
+| `apps/web` | The React frontend: React 19, Vite, Tailwind 4, TanStack Router/Query/Form, shadcn/Base UI; see [apps/web/AGENTS.md](apps/web/AGENTS.md). |
 | `packages/contracts` | [Zod](https://zod.dev) schemas for every request and response, shared by the API and its clients. |
 | `packages/tsconfig` | The TypeScript settings every package extends. |
 
@@ -29,7 +29,7 @@ Inside `apps/api/src`, code is grouped by feature rather than by layer:
 | `app.ts`, `main.ts`, `config.ts` | Wiring, startup, and every environment variable. |
 | `db/` | The Drizzle schema, client and migration runner. |
 | `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
-| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `permissions`, `tickets`, `categories`, `notifications`, `surveys`, `analytics`, `attachments`. |
+| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `companies`, `permissions`, `tickets`, `conversations`, `categories`, `sectors`, `employees`, `roles`, `notifications`, `surveys`, `analytics`, `attachments`. |
 | `lib/redis/` | Redis queue, topic and cache. The queue drains notification e-mails; the cache backs the category list. |
 | `storage/` | The local and S3-compatible stores behind one small interface. |
 
@@ -50,7 +50,7 @@ Docker with Compose, then:
 pnpm install
 docker compose up -d postgres redis
 pnpm compose:env      # writes apps/api/.env from the ports Compose assigned
-pnpm dev              # builds the contracts and runs the API with reload
+pnpm dev              # builds the contracts and runs the API and web app with reload
 ```
 
 The API listens on port 8080. Compose publishes PostgreSQL and Redis on
@@ -428,10 +428,14 @@ reply. Attachments have a service and HTTP layer; see
 it and its andamento, notifications and the category catalog; see
 [Tickets API](#tickets-api).
 
-Everything else is schema. There is no service or HTTP layer over conversations
-or messages, and nothing moves a ticket between states: `TicketStatus` lists the
-states the flows draw, not a validated machine, and a new chamado is simply
-filed as `SUBMITTED`.
+Filing a chamado, reading it and its andamento, provisional staff transitions
+(`route`, `assign`, `priority`, `resolve`, `close`), attendance conversations
+and messages, the satisfaction survey, notifications and outbox, and dashboard
+analytics all have HTTP routes; see the sections below. Mediation (the
+`MEDIATION` conversation, `resolution-path`, and agreements) and the final
+validated state machine are still open; `TicketStatus` lists the states the
+flows draw rather than a final state machine, and a new chamado starts as
+`SUBMITTED`.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
