@@ -28,12 +28,12 @@ export function useNotifications(query?: ListQuery) {
 }
 
 /** `enabled` keeps a visitor, who has no notifications, from calling the API. */
-export function useUnreadCount(enabled: boolean) {
+export function useUnreadCount(enabled: boolean, { live = false }: { live?: boolean } = {}) {
   return useQuery({
     queryKey: notificationKeys.unreadCount,
     queryFn: getUnreadCount,
     enabled,
-    refetchInterval: UNREAD_POLL_MS,
+    refetchInterval: live ? false : UNREAD_POLL_MS,
   });
 }
 

@@ -52,6 +52,7 @@ import { isSafeHttpUrl } from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
+import { useNotificationStream } from '@/features/notifications/use-notification-stream';
 import { selectedCompany } from '@/lib/company';
 import { messageForError } from '@/lib/error-messages';
 import { mediationEnabled } from '@/lib/features';
@@ -346,6 +347,7 @@ export function RootLayout() {
 
   const data = session.data;
   const account = data?.authenticated ? data.account : null;
+  useNotificationStream(account !== null);
   const visitor = data !== undefined && !data.authenticated;
   const entries = data === undefined ? [] : navigationFor(account);
 

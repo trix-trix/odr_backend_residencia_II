@@ -24,14 +24,14 @@ export function useConversations(ticketId: string) {
  * Pages of messages, newest page first: `nextCursor` reaches older ones. This direction is
  * an assumption, since the contract only says the list is cursor-paginated and append-only.
  */
-export function useMessages(conversationId: string) {
+export function useMessages(conversationId: string, { live = false }: { live?: boolean } = {}) {
   return useInfiniteQuery({
     queryKey: conversationKeys.messages(conversationId),
     queryFn: ({ pageParam }) => listMessages(conversationId, { cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: conversationId !== '',
-    refetchInterval: MESSAGES_POLL_MS,
+    refetchInterval: live ? false : MESSAGES_POLL_MS,
   });
 }
 

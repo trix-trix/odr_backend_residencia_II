@@ -13,6 +13,7 @@ import { conversationTypeLabels } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 
 import { flattenMessages, useConversations, useMessages } from '../queries';
+import { useConversationStream } from '../use-conversation-stream';
 import { MessageComposer } from './message-composer';
 import { MessageList } from './message-list';
 
@@ -37,8 +38,7 @@ export function ConversationPanel({
     <section
       className={cn(
         'flex min-w-0 flex-col gap-4',
-        hasConversations &&
-          'h-[min(68dvh,52rem)] min-h-[26rem] max-h-[calc(100dvh-8rem)]',
+        hasConversations && 'h-[min(68dvh,52rem)] min-h-[26rem] max-h-[calc(100dvh-8rem)]',
       )}
     >
       <h2 className="shrink-0 text-lg font-semibold">Conversa</h2>
@@ -104,11 +104,7 @@ function Conversations({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {conversations.length > 1 ? (
-        <div
-          role="group"
-          aria-label="Tipo de conversa"
-          className="flex shrink-0 flex-wrap gap-2"
-        >
+        <div role="group" aria-label="Tipo de conversa" className="flex shrink-0 flex-wrap gap-2">
           {conversations.map((conversation) => (
             <Button
               key={conversation.id}
@@ -159,10 +155,20 @@ function ConversationView({
   viewer: 'CONSUMER' | 'EMPLOYEE';
   viewerId: string | null;
 }) {
-  const messages = useMessages(conversation.id);
+  const { live } = useConversationStream(conversation.id, conversation.ticketId);
+  const messages = useMessages(conversation.id, { live });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {live ? (
+        <span
+          role="status"
+          aria-label="Conversa em tempo real"
+          className="w-fit rounded-full border border-emerald-600/30 bg-emerald-600/10 px-2.5 py-1 text-xs font-medium text-emerald-800"
+        >
+          Tempo real
+        </span>
+      ) : null}
       <MessageList
         messages={flattenMessages(messages.data?.pages)}
         viewer={viewer}

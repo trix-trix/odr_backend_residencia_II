@@ -30,7 +30,12 @@ import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
 import { activeMediation, openMediation } from '../mediation/mediations';
-import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
+import {
+  type EnqueuedNotification,
+  type NotifyInput,
+  enqueueNotification,
+} from '../notifications/outbox';
+import { publishNotification } from '../realtime/publish';
 import { queryTickets, readable, response } from './routes';
 
 /**
@@ -96,7 +101,8 @@ async function act(
 ): Promise<TicketResponse> {
   const account = accountOf(request);
   const companyId = companyOf(request).id;
-  return withCompany(app.db, companyId, async (tx) => {
+  const result = await withCompany(app.db, companyId, async (tx) => {
+    const notices: EnqueuedNotification[] = [];
     const current = (await readable(tx, request.params.id, account)).ticket;
     if (current.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
     const now = new Date();
@@ -121,21 +127,25 @@ async function act(
     const status = change.set.status;
     const notice = status && status !== current.status ? STATUS_NOTICE[status] : undefined;
     if (notice) {
-      await enqueueNotification(tx, companyId, now, {
-        recipient: { kind: 'CONSUMER', id: current.consumerId },
-        ticketId: current.id,
-        type: 'STATUS_CHANGED',
-        content: notice,
-      });
+      notices.push(
+        await enqueueNotification(tx, companyId, now, {
+          recipient: { kind: 'CONSUMER', id: current.consumerId },
+          ticketId: current.id,
+          type: 'STATUS_CHANGED',
+          content: notice,
+        }),
+      );
     }
     for (const extra of change.notify ?? []) {
-      await enqueueNotification(tx, companyId, now, extra);
+      notices.push(await enqueueNotification(tx, companyId, now, extra));
     }
     // Read without the access check: routing can move a chamado out of the actor's own reach.
     const [row] = await queryTickets(tx).where(eq(ticket.id, current.id));
     if (!row) throw httpErrors.notFound('Ticket not found');
-    return response(row);
+    return { ticket: response(row), notices };
   });
+  await Promise.all(result.notices.map((notice) => publishNotification(app, companyId, notice)));
+  return result.ticket;
 }
 
 const schemaFor = <Body>(body: Body) => ({

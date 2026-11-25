@@ -1,4 +1,5 @@
 import sensible from '@fastify/sensible';
+import websocket from '@fastify/websocket';
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
@@ -25,6 +26,7 @@ import { employeeRoutes } from './modules/employees/routes';
 import { roleRoutes } from './modules/roles/routes';
 import { sectorRoutes } from './modules/sectors/routes';
 import { surveyRoutes } from './modules/surveys/routes';
+import { realtimeRoutes } from './modules/realtime/routes';
 import auth from './plugins/auth';
 import company from './plugins/company';
 import db, { type Redis } from './plugins/db';
@@ -108,6 +110,7 @@ export async function buildApp(options: AppOptions) {
   });
 
   await app.register(sensible);
+  await app.register(websocket);
   await app.register(errors);
   await app.register(db, { config, db: options.db, redis: options.redis });
   await app.register(redisInfra, { config, redis: options.redis });
@@ -135,6 +138,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(ticketRoutes);
   await app.register(ticketActionRoutes);
   await app.register(conversationRoutes);
+  await app.register(realtimeRoutes);
   await app.register(mediationRoutes);
   await app.register(surveyRoutes);
   await app.register(notificationRoutes);
