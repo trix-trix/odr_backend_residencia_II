@@ -77,6 +77,8 @@ export interface AppOptions {
   /** Null without a Gov.br client; staff login is then not installed. */
   govBr: GovBrClient | null;
   logger?: FastifyServerOptions['logger'];
+  /** Overrides for WebSocket stream behavior in tests. */
+  realtime?: { heartbeatIntervalMs?: number };
 }
 
 /** The app, wired but not listening. Tests build it with their own dependencies. */
@@ -110,7 +112,7 @@ export async function buildApp(options: AppOptions) {
   });
 
   await app.register(sensible);
-  await app.register(websocket);
+  await app.register(websocket, { options: { maxPayload: 1024 } });
   await app.register(errors);
   await app.register(db, { config, db: options.db, redis: options.redis });
   await app.register(redisInfra, { config, redis: options.redis });
@@ -138,7 +140,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(ticketRoutes);
   await app.register(ticketActionRoutes);
   await app.register(conversationRoutes);
-  await app.register(realtimeRoutes);
+  await app.register(realtimeRoutes, options.realtime ?? {});
   await app.register(mediationRoutes);
   await app.register(surveyRoutes);
   await app.register(notificationRoutes);

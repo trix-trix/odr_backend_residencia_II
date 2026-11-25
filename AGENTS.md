@@ -50,7 +50,7 @@ decision (and its schema-per-tenant direction); do not restore it.
   `?company=<slug>` instead. Opt a route out with `config: { company: 'none' }`;
   `signed-url` routes are exempt without it. A route a browser opens as a plain
   link may opt in with `config: { company: 'query' }`, which reads `?company=` only
-  when the header is absent (only `GET /api/attachments/:id/content` does).
+  when the header is absent (`GET /api/attachments/:id/content` and WebSocket endpoints do).
 - **Public self-signup creates companies** (`POST /api/companies`): the company,
   its three seeded roles and its first administrator, in one transaction.
 - A session carries its `companyId` and counts as signed out under any other
@@ -160,7 +160,8 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `storage/`: the `Storage` interface and its local and S3-compatible
   implementations; `app.storage` is wrapped by `guardStorage` so its errors log as class names. Both must pass `test/storage/storage-contract.ts`.
 - `lib/`: small generic helpers; `lib/redis/` holds the queue, topic and cache
-  factories (infrastructure, no callers yet; prefixes from `REDIS_NAMESPACE`).
+  factories (prefixes from `REDIS_NAMESPACE`): `queue` and `worker-runner` back
+  notification dispatch, and `topic` backs live WebSocket streams.
 - `packages/contracts/src`: request and response schemas and the enums. Every
   response is declared there; the serializer strips anything a schema omits.
   Never derive them from the database schema, which would publish columns such
@@ -228,7 +229,7 @@ URL, PUT to storage, then confirm; downloads redirect to a short-lived URL.
 See the README's Attachments API before changing that flow.
 
 Sessions are `@fastify/session` with a Redis store, cookie `SESSION`, keys
-`residencia:session:sessions:<id>`, separate from future WebSocket signalling.
+`residencia:session:sessions:<id>`, separate from WebSocket pub/sub channels.
 Security sessions are unrelated to the `conversation` table.
 
 Unauthenticated visitors have no account at all. GET `/api/auth/session`

@@ -347,7 +347,7 @@ export function RootLayout() {
 
   const data = session.data;
   const account = data?.authenticated ? data.account : null;
-  useNotificationStream(account !== null);
+  useNotificationStream(account);
   const visitor = data !== undefined && !data.authenticated;
   const entries = data === undefined ? [] : navigationFor(account);
 

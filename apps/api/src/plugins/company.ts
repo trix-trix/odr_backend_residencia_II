@@ -10,9 +10,9 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /**
      * `none` for routes that run before a company is known, or outside one. `query` for a route a
-     * browser opens as a plain link, which cannot carry the header: without X-Company the company
-     * is read from `?company=<slug>`. Never set it on a route a script calls, or on one that
-     * changes anything: it exists for read-only navigations.
+     * browser opens or upgrades without custom headers (such as plain links and WebSockets):
+     * without X-Company the company is read from `?company=<slug>`. Never set it on state-changing
+     * HTTP endpoints or script-only APIs.
      */
     company?: 'none' | 'query';
   }

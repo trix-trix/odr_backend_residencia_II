@@ -4,8 +4,10 @@ import type { MessageResponse } from '@residencia/contracts';
 
 import { listConversations, listMessages, sendMessage } from './api';
 
-/** How often an open conversation looks for new messages; a live channel replaces it later. */
+/** How often an open conversation looks for new messages when no live stream is connected. */
 export const MESSAGES_POLL_MS = 15_000;
+/** Slow safety poll kept even while live, so dropped publishes or gaps recover cleanly. */
+export const MESSAGES_SAFETY_POLL_MS = 60_000;
 
 export const conversationKeys = {
   forTicket: (ticketId: string) => ['conversations', 'ticket', ticketId] as const,
@@ -31,7 +33,7 @@ export function useMessages(conversationId: string, { live = false }: { live?: b
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: conversationId !== '',
-    refetchInterval: live ? false : MESSAGES_POLL_MS,
+    refetchInterval: live ? MESSAGES_SAFETY_POLL_MS : MESSAGES_POLL_MS,
   });
 }
 

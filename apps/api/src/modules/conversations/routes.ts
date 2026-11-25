@@ -48,13 +48,18 @@ const conversationResponse = (c: Conversation) => ({
   closedAt: c.closedAt?.toISOString() ?? null,
 });
 
-async function readableConversation(tx: Executor, account: Account, id: string) {
+export async function findReadableConversation(tx: Executor, account: Account, id: string) {
   const [found] = await tx
     .select({ conversation, ticket })
     .from(conversation)
     .innerJoin(ticket, eq(ticket.id, conversation.ticketId))
     .where(eq(conversation.id, id));
-  if (!found || !canReadTicket(account, found.ticket)) {
+  return found && canReadTicket(account, found.ticket) ? found : null;
+}
+
+async function readableConversation(tx: Executor, account: Account, id: string) {
+  const found = await findReadableConversation(tx, account, id);
+  if (!found) {
     throw httpErrors.notFound('Conversation not found');
   }
   return found;

@@ -368,8 +368,8 @@ must be served over HTTPS; behind a TLS-terminating proxy set
 Secure cookie. Sessions expire after 30 minutes of inactivity
 (`SESSION_TIMEOUT_SECONDS`): every request pushes the Redis key's expiry out
 again. Keys live under `residencia:session:sessions:<id>`
-(`SESSION_NAMESPACE`); future WebSocket signaling should use separate keys and
-channels. Companies share the database and the Redis namespace; a session
+(`SESSION_NAMESPACE`); live WebSocket streams use separate pub/sub channels under
+`<REDIS_NAMESPACE>:topic:`. Companies share the database and the Redis namespace; a session
 carries its `companyId`.
 
 An unauthenticated visitor has no account at all and is never assigned a shared
@@ -539,8 +539,9 @@ messages arrive as `message.created` with the serialized `MessageResponse`;
 account notices arrive as `notification.created` with notification and ticket
 ids. Redis channels include the company id, and notification channels also
 include account kind and id. Publishing is best effort and happens after the
-database transaction commits. Connections send heartbeat pings and the web
-client reconnects with capped backoff while retaining polling as a fallback.
+database transaction commits. Connections send heartbeat pings, revalidate session and
+ticket access on each heartbeat (closing immediately on logout or replacement, and terminating on
+missed pongs), and the web client reconnects with capped backoff while retaining polling.
 
 In the `MEDIATION` conversation the mediator of the active mediation may also
 post (with `MEDIATION_CONDUCT`) even when not the assignee, and a consumer's

@@ -15,6 +15,5 @@ export const RealtimeEvent = z.discriminatedUnion('type', [
     notificationId: z.uuid(),
     ticketId: z.uuid().nullable(),
   }),
-  z.object({ type: z.literal('ticket.updated'), ticketId: z.uuid() }),
 ]);
 export type RealtimeEvent = z.infer<typeof RealtimeEvent>;
