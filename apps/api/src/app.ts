@@ -18,6 +18,7 @@ import { ticketActionRoutes } from './modules/tickets/actions';
 import { ticketRoutes } from './modules/tickets/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import { categoryRoutes } from './modules/categories/routes';
+import { companyBrandingRoutes } from './modules/companies/branding';
 import { companyRoutes } from './modules/companies/routes';
 import { employeeRoutes } from './modules/employees/routes';
 import { roleRoutes } from './modules/roles/routes';
@@ -125,6 +126,7 @@ export async function buildApp(options: AppOptions) {
     }
   });
   await app.register(companyRoutes);
+  await app.register(companyBrandingRoutes);
   await app.register(categoryRoutes);
   await app.register(sectorRoutes);
   await app.register(employeeRoutes);

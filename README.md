@@ -507,7 +507,7 @@ Company administration. All routes need a session, `X-Company` and, on writes,
 the CSRF header. Everything under `/api/admin/` requires `INSTALLATION_CONFIGURE`
 (`403` otherwise, `401` for a visitor); the sector writes require
 `SECTOR_MANAGE`, and the sector list is open to any staff account (`403` for a
-consumer), because staff need it to route work. Request and response shapes are `admin.ts` and `catalog.ts` in
+consumer), because staff need it to route work. Request and response shapes are `admin.ts`, `catalog.ts` and `company.ts` in
 the contracts.
 
 | Route | Behavior |
@@ -524,6 +524,9 @@ the contracts.
 | `GET /api/company/sectors` | Every sector of the company, by name, to any signed-in employee whatever their permissions or scope. |
 | `POST /api/company/sectors` | Creates one (`201`). |
 | `PATCH /api/company/sectors/{id}` | Changes `name`, `description` or `enabled`. |
+| `GET /api/company/branding` | The exception to the session rule: public, but still needs `X-Company` (`404 Company not found` without it). The company's `slug`, `tradeName` and branding (`logoUrl`, `primaryColor`, `secondaryColor`, `backgroundColor`, `termsOfUse`, `supportChannels`), each `null` until an administrator sets it (`PublicCompanyBrandingResponse`). Never the legal name or CPF/CNPJ. |
+| `GET /api/admin/branding` | The same branding plus `companyId`, `legalName`, `cpfCnpj` and `updatedAt` (`null` before the first edit) (`AdminCompanyBrandingResponse`). |
+| `PATCH /api/admin/branding` | `UpdateCompanyBrandingRequest`: any of the branding fields; an omitted one is kept, `null` clears it, `{}` is `400`. Colors are `#rrggbb` (stored lowercase); `logoUrl` must be `http://` or `https://`, up to 500 characters. The first edit creates the company's branding row. |
 
 `SECTOR_MANAGE` can be given to a role of narrower scope than `INSTALLATION`.
 Such a holder still lists every sector, but edits only their own, gets `404` on

@@ -31,6 +31,7 @@ import {
   attachment,
   category,
   company,
+  companyBranding,
   consumer,
   conversation,
   employee,
@@ -216,6 +217,7 @@ export async function clearDatabase(db: Database): Promise<void> {
     sector,
     consumer,
     role,
+    companyBranding,
     company,
   ]) {
     await db.delete(table);

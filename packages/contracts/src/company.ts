@@ -101,3 +101,76 @@ export const CompanyResponse = z.object({
   createdAt: z.iso.datetime(),
 });
 export type CompanyResponse = z.infer<typeof CompanyResponse>;
+
+/** `#rrggbb`; the API stores it lowercase. */
+export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+export const HexColor = z
+  .string()
+  .trim()
+  .regex(HEX_COLOR_PATTERN, 'Use a color like #1a2b3c')
+  .transform((value) => value.toLowerCase());
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+// Every client renders it as an image source, so only http(s): no javascript:, data: or file:.
+export const LogoUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(isHttpUrl, 'Use an http:// or https:// address');
+
+export const BRANDING_TERMS_MAX_LENGTH = 20000;
+export const BRANDING_SUPPORT_CHANNELS_MAX_LENGTH = 2000;
+
+/** A company's visual identity, terms and channels; every field is null until an admin sets it. */
+export const CompanyBranding = z.object({
+  logoUrl: z.string().nullable(),
+  primaryColor: z.string().nullable(),
+  secondaryColor: z.string().nullable(),
+  backgroundColor: z.string().nullable(),
+  termsOfUse: z.string().nullable(),
+  supportChannels: z.string().nullable(),
+});
+export type CompanyBranding = z.infer<typeof CompanyBranding>;
+
+/** `GET /api/company/branding`, served to any visitor: never the legal name or CPF/CNPJ. */
+export const PublicCompanyBrandingResponse = CompanyBranding.extend({
+  slug: z.string(),
+  tradeName: z.string(),
+});
+export type PublicCompanyBrandingResponse = z.infer<typeof PublicCompanyBrandingResponse>;
+
+/** `GET` and `PATCH /api/admin/branding`; `updatedAt` is null until the first edit. */
+export const AdminCompanyBrandingResponse = CompanyBranding.extend({
+  companyId: z.uuid(),
+  slug: z.string(),
+  legalName: z.string(),
+  tradeName: z.string(),
+  cpfCnpj: z.string(),
+  updatedAt: z.iso.datetime().nullable(),
+});
+export type AdminCompanyBrandingResponse = z.infer<typeof AdminCompanyBrandingResponse>;
+
+/** A PATCH: an omitted field is kept, `null` clears it, and an empty body is rejected. */
+export const UpdateCompanyBrandingRequest = z
+  .object({
+    logoUrl: LogoUrl.nullable(),
+    primaryColor: HexColor.nullable(),
+    secondaryColor: HexColor.nullable(),
+    backgroundColor: HexColor.nullable(),
+    termsOfUse: z.string().trim().max(BRANDING_TERMS_MAX_LENGTH).nullable(),
+    supportChannels: z.string().trim().max(BRANDING_SUPPORT_CHANNELS_MAX_LENGTH).nullable(),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to change.',
+  });
+export type UpdateCompanyBrandingRequest = z.infer<typeof UpdateCompanyBrandingRequest>;

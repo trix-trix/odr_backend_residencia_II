@@ -1,4 +1,12 @@
-import { CompanySignupRequest, CompanySlug, isValidCnpj, isValidCpf } from '@residencia/contracts';
+import {
+  CompanySignupRequest,
+  CompanySlug,
+  HexColor,
+  LogoUrl,
+  UpdateCompanyBrandingRequest,
+  isValidCnpj,
+  isValidCpf,
+} from '@residencia/contracts';
 import { describe, expect, it } from 'vitest';
 
 describe('company contract', () => {
@@ -45,5 +53,42 @@ describe('company contract', () => {
       cpfCnpj: '11222333000181',
       admin: { cpf: '52998224725' },
     });
+  });
+
+  it('accepts six-digit hex colors, lowercased, and refuses the rest', () => {
+    expect(HexColor.parse(' #1A2b3c ')).toBe('#1a2b3c');
+    for (const color of ['#fff', 'red', '#gggggg', '1a2b3c', '#1a2b3c4d']) {
+      expect(HexColor.safeParse(color).success, color).toBe(false);
+    }
+  });
+
+  it('accepts only http and https logo addresses of up to 500 characters', () => {
+    expect(LogoUrl.parse('https://cdn.example.com/logo.png')).toBe(
+      'https://cdn.example.com/logo.png',
+    );
+    expect(LogoUrl.safeParse('http://example.com/logo.svg').success).toBe(true);
+    for (const url of [
+      'javascript:alert(1)',
+      'data:image/png;base64,aaa',
+      'file:///etc/passwd',
+      'not a url',
+      `https://example.com/${'a'.repeat(500)}`,
+    ]) {
+      expect(LogoUrl.safeParse(url).success, url.slice(0, 40)).toBe(false);
+    }
+  });
+
+  it('takes a partial branding update, with null clearing a field, and refuses an empty one', () => {
+    expect(UpdateCompanyBrandingRequest.safeParse({}).success).toBe(false);
+    expect(UpdateCompanyBrandingRequest.parse({ primaryColor: '#ABCDEF' })).toStrictEqual({
+      primaryColor: '#abcdef',
+    });
+    expect(
+      UpdateCompanyBrandingRequest.parse({ logoUrl: null, termsOfUse: '  Termos  ' }),
+    ).toStrictEqual({ logoUrl: null, termsOfUse: 'Termos' });
+    expect(UpdateCompanyBrandingRequest.safeParse({ secondaryColor: 'blue' }).success).toBe(false);
+    expect(
+      UpdateCompanyBrandingRequest.safeParse({ supportChannels: 'x'.repeat(2001) }).success,
+    ).toBe(false);
   });
 });
