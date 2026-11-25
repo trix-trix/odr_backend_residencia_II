@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
+  BarChart3Icon,
   FilePlus2Icon,
   HandshakeIcon,
   HeadsetIcon,
@@ -178,6 +179,16 @@ function SignedInHome({ account }: { account: AccountResponse }) {
           />
         )}
 
+        {hasPermission(account, 'REPORT_VIEW') && (
+          <NavCard
+            to="/relatorios"
+            icon={BarChart3Icon}
+            title="Relatórios"
+            description="Acompanhe indicadores de atendimento, acordos e satisfação."
+            label="Abrir relatórios"
+          />
+        )}
+
         {hasAnyPermission(account, adminPermissions) && (
           <NavCard
             to="/administracao"
@@ -220,7 +231,18 @@ function StaffDashboard({ account }: { account: AccountResponse }) {
 
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
-      <PageHeading title={firstName ? `Olá, ${firstName}!` : 'Olá!'} description={description} />
+      <PageHeading
+        title={firstName ? `Olá, ${firstName}!` : 'Olá!'}
+        description={description}
+        actions={
+          hasPermission(account, 'REPORT_VIEW') ? (
+            <Link to="/relatorios" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <BarChart3Icon aria-hidden="true" className="size-4" />
+              Relatórios
+            </Link>
+          ) : undefined
+        }
+      />
 
       {countLoading ? (
         <div

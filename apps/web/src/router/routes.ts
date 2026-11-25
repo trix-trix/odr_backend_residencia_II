@@ -18,6 +18,7 @@ import { MyTicketsPage } from '@/pages/my-tickets-page';
 import { NewTicketPage } from '@/pages/new-ticket-page';
 import { NotificationsPage } from '@/pages/notifications-page';
 import { RegisterPage } from '@/pages/register-page';
+import { ReportsPage } from '@/pages/reports-page';
 import { RolesAdminPage } from '@/pages/roles-admin-page';
 import { SectorsAdminPage } from '@/pages/sectors-admin-page';
 import { StaffTicketsPage } from '@/pages/staff-tickets-page';
@@ -137,6 +138,14 @@ const mediationsRoute = createRoute({
   component: MediationsPage,
 });
 
+const reportsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/relatorios',
+  beforeLoad: requirePermission('REPORT_VIEW'),
+  head: () => ({ meta: [{ title: formatTitle('Relatórios') }] }),
+  component: ReportsPage,
+});
+
 /** Each screen needs its own permission; the menu opens to anyone who holds one of them. */
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -191,6 +200,7 @@ export const routeTree = rootRoute.addChildren([
   notificationsRoute,
   staffTicketsRoute,
   mediationsRoute,
+  reportsRoute,
   adminRoute,
   categoriesAdminRoute,
   sectorsAdminRoute,

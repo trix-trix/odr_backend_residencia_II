@@ -396,4 +396,22 @@ describe('HomePage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     expect(screen.queryByRole('link', { name: 'Abrir administração' })).toBeNull();
   });
+
+  it('offers the reports card to an employee with REPORT_VIEW', async () => {
+    renderHome(equipe(['REPORT_VIEW']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Abrir relatórios' }).getAttribute('href')).toBe(
+      '/relatorios',
+    );
+  });
+
+  it('offers a quick link to reports in the staff dashboard when REPORT_VIEW is present', async () => {
+    renderHome(equipe(['TICKET_VIEW_ASSIGNED', 'REPORT_VIEW']));
+
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Relatórios' }).getAttribute('href')).toBe('/relatorios');
+  });
 });
