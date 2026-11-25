@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { MediationListQuery } from '@residencia/contracts';
 
+import { conversationKeys } from '@/features/conversations/queries';
 import { ticketKeys } from '@/features/tickets/queries';
 
 import {
@@ -49,7 +50,10 @@ export function useTicketAgreements(ticketId: string) {
   });
 }
 
-/** Mediation changes the mediation lists and the chamado's status and andamento. */
+/**
+ * Mediation changes the mediation lists, the chamado's status and andamento, and its conversations
+ * (accepting opens the MEDIATION one, closing shuts it).
+ */
 function useRefreshAfter(ticketId: string) {
   const queryClient = useQueryClient();
   return () =>
@@ -57,6 +61,7 @@ function useRefreshAfter(ticketId: string) {
       queryClient.invalidateQueries({ queryKey: mediationKeys.all }),
       queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
       queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
+      queryClient.invalidateQueries({ queryKey: conversationKeys.forTicket(ticketId) }),
     ]);
 }
 

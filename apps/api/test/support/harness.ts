@@ -25,6 +25,9 @@ import type { Storage } from '../../src/storage/types';
 import type { MailMessage, Mailer } from '../../src/mail/types';
 import {
   type Company,
+  agreement,
+  agreementAcceptance,
+  mediation,
   notification,
   notificationOutbox,
   satisfactionSurvey,
@@ -209,6 +212,9 @@ export async function clearDatabase(db: Database): Promise<void> {
     satisfactionSurvey,
     attachment,
     message,
+    agreementAcceptance,
+    agreement,
+    mediation,
     conversation,
     ticketEvent,
     ticket,

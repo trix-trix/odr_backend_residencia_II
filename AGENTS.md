@@ -18,7 +18,8 @@ it survives only in git history before the port. The Node code is
 authoritative. Dependency presence does not mean a feature
 is implemented: the HTTP surface is authentication, attachments, ticket
 submission, list, detail and andamento, the staff ticket actions (route, assign,
-priority, resolve, close), conversations and messages, notifications, the category list and
+priority, resolution-path, resolve, close), mediation and agreements, conversations and
+messages, notifications, the category list and
 the administration of employees, roles, categories and sectors; the rest of the
 chamado model is schema only.
 
@@ -89,13 +90,16 @@ routing, reply and status change is appended to `TicketEvent`, which is what
 “Status/andamento” and “Visualizar andamento” read. Mediation is a phase of the
 same ticket rather than its own aggregate, because the staff member who works a
 chamado is the mediator; its accept, refuse, agree and formalise steps are event
-kinds. A conversation is `Conversation`, the diagram's *conversa*, one per ticket
+kinds, and the `mediation`, `agreement` and `agreement_acceptance` tables hold
+what the phase needs beyond the andamento (at most one active mediation per
+chamado). A conversation is `Conversation`, the diagram's *conversa*, one per ticket
 per `ConversationType` (`ATTENDANCE`, `MEDIATION`) so mediation messages stay
 separable. Do not assume the `ticket` or `conversation` tables already implement any
 complete flow: this is the model and its persistence. Filing a chamado, reading it
-and its andamento, and the staff actions (route, assign, priority, resolve,
-close, under a provisional state order) and the attendance conversation's messages
-have routes; mediation and the survey have none. The diagram's “gov” login does not specify an
+and its andamento, the staff actions (route, assign, priority, resolution-path,
+resolve, close, under the state machine documented in `modules/tickets/actions.ts`),
+mediation and agreements (`modules/mediation`), conversations' messages and the
+survey have routes. The diagram's “gov” login does not specify an
 identity provider or protocol. Sticky notes are proposed additions or questions;
 preserve that distinction in planning. Screen lists describe frontend needs;
 this repository should implement their backend contracts.
@@ -146,7 +150,7 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `modules/<feature>/`: a feature's routes plus plain functions holding its
   logic: `auth`, `companies`, `permissions` (bits, and the lockout guard in
   `lockout.ts`), `tickets`, `categories` (the public list and its admin routes),
-  `sectors`, `employees`, `roles`, `notifications`, `attachments`.
+  `sectors`, `employees`, `roles`, `notifications`, `attachments`, `mediation`.
   Functions take what they need (an `Executor`, or `Pick<FastifyInstance, …>`
   plus a `companyId`) and an `Account`; no service
   classes, no single-implementation interfaces. `canReadTicket` in
@@ -433,12 +437,12 @@ tree when this guide was last revised, not permanent architectural requirements.
 - Drizzle was chosen over Prisma after trialling Prisma 8's release candidate,
   which rejected every hand-written CHECK constraint as a failed migration. Do
   not swap the ORM without re-running that check.
-- The chamado model is schema only, apart from attachments, ticket submission,
-  list, detail and events, the staff actions, the attendance conversation's
-  messages (`modules/conversations`), notifications and the category list. The
-  staff actions move a ticket `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED →
-  CLOSED`, a provisional order agreed for the demo; `TicketStatus` lists the
-  states the diagram draws, not a validated machine. The Java build's unused
+- The chamado model has routes for attachments, ticket submission, list,
+  detail and events, the staff actions, conversations' messages
+  (`modules/conversations`), mediation and agreements (`modules/mediation`),
+  notifications and the category list. The staff actions and mediation steps
+  follow the state machine in `modules/tickets/actions.ts`; a mediation closed
+  with agreement leaves the chamado `IN_MEDIATION` until staff resolve it. The Java build's unused
   sector DTOs and `Collaborator` class were not ported.
 - Attachments upload through presigned URLs with a confirmation step, an
   expiry sweep and background hashing (see README). The S3 path is tested

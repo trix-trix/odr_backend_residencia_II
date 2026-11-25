@@ -12,6 +12,8 @@ import {
   resolveTicket,
   routeTicket,
 } from './api';
+import { conversationKeys } from '@/features/conversations/queries';
+
 import {
   ticketKeys,
   useAssignTicket,
@@ -104,7 +106,8 @@ describe('staff ticket actions', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(apiMock.mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, c.body]);
-    expect(invalidate).toHaveBeenCalledTimes(4);
+    const extra = c.name === 'useChooseResolutionPath' ? 2 : 0;
+    expect(invalidate).toHaveBeenCalledTimes(4 + extra);
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ticketKeys.detail(TICKET_ID) }),
     );
@@ -116,6 +119,20 @@ describe('staff ticket actions', () => {
     );
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ticketKeys.satisfaction(TICKET_ID) }),
+    );
+  });
+
+  it('useChooseResolutionPath also refreshes the mediations and conversations it can open', async () => {
+    vi.mocked(chooseResolutionPath).mockResolvedValue(UPDATED);
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const { result } = renderHook(() => useChooseResolutionPath(TICKET_ID), { wrapper });
+    result.current.mutate({ path: 'MEDIATION' });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['mediation'] }));
+    expect(invalidate).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: conversationKeys.forTicket(TICKET_ID) }),
     );
   });
 

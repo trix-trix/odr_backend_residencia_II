@@ -1,0 +1,665 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import {
+  AcceptAgreementResponse,
+  AgreementResponse,
+  ConversationList,
+  MediationList,
+  MediationPage,
+  MediationResponse,
+  NoAgreementResponse,
+  NotificationPage,
+  SubmitTicketResponse,
+  TicketEventList,
+  TicketResponse,
+} from '@residencia/contracts';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { agreement, conversation, mediation } from '../src/db/schema';
+import { signInConsumer, signInEmployee } from './support/admin';
+import {
+  insertCategory,
+  insertCompany,
+  insertEmployee,
+  insertSector,
+  violatedConstraint,
+} from './support/fixtures';
+import { Browser, type Harness, startHarness } from './support/harness';
+
+const AgreementList = z.array(AgreementResponse);
+const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+const inADay = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+describe('mediation', () => {
+  let harness: Harness;
+  beforeAll(async () => {
+    harness = await startHarness();
+  });
+  beforeEach(async () => {
+    await harness.reset();
+  });
+  afterAll(async () => {
+    await harness.close();
+  });
+
+  /** A chamado in service with mediator A, plus staff to act on it. */
+  async function world() {
+    const companyId = harness.company.id;
+    const db = harness.db;
+    const sectorA = await insertSector(db, companyId, 'Atendimento');
+    const sectorB = await insertSector(db, companyId, 'Financeiro');
+    const selected = await insertCategory(db, companyId, 'Cobrança');
+    const staff = async (
+      code: 'MEDIATOR' | 'MANAGER' | 'ADMIN',
+      cpf: string,
+      sectorId: string | null,
+    ) => {
+      const row = await insertEmployee(db, {
+        companyId,
+        cpf,
+        code,
+        sectorId,
+        name: `${code} ${cpf}`,
+      });
+      return { row, browser: await signInEmployee(harness, row.id) };
+    };
+    const consumer = await signInConsumer(harness);
+    const filed = await consumer.post('/api/tickets', {
+      type: 'RECLAMACAO',
+      categoryId: selected.id,
+      problem: 'Cobrança em dobro',
+    });
+    expect(filed.statusCode).toBe(201);
+    const ticketId = SubmitTicketResponse.parse(filed.json()).ticket.id;
+    const w = {
+      ticketId,
+      consumer,
+      sectorA,
+      mediatorA: await staff('MEDIATOR', '20000000001', sectorA.id),
+      mediatorB: await staff('MEDIATOR', '20000000002', sectorB.id),
+      managerA: await staff('MANAGER', '20000000003', sectorA.id),
+      admin: await staff('ADMIN', '20000000004', null),
+    };
+    expect(
+      (await act(w.admin.browser, ticketId, 'route', { sectorId: sectorA.id })).statusCode,
+    ).toBe(200);
+    expect(
+      (await act(w.managerA.browser, ticketId, 'assign', { assigneeId: w.mediatorA.row.id }))
+        .statusCode,
+    ).toBe(200);
+    return w;
+  }
+
+  const act = (browser: Browser, ticketId: string, action: string, payload: object = {}) =>
+    browser.post(`/api/tickets/${ticketId}/${action}`, payload);
+  const status = async (browser: Browser, ticketId: string) =>
+    TicketResponse.parse((await browser.get(`/api/tickets/${ticketId}`)).json()).status;
+  const events = async (browser: Browser, ticketId: string) =>
+    TicketEventList.parse((await browser.get(`/api/tickets/${ticketId}/events`)).json()).map(
+      (event) => event.kind,
+    );
+
+  /** Forwards the chamado and has mediator A take the mediation. */
+  async function inMediation(w: Awaited<ReturnType<typeof world>>) {
+    const forwarded = await act(w.mediatorA.browser, w.ticketId, 'mediations', {
+      note: 'Caso complexo',
+    });
+    expect(forwarded.statusCode).toBe(201);
+    const { id } = MediationResponse.parse(forwarded.json());
+    const accepted = await w.mediatorA.browser.post(`/api/mediations/${id}/accept`);
+    expect(accepted.statusCode).toBe(200);
+    return MediationResponse.parse(accepted.json());
+  }
+
+  describe('resolution path', () => {
+    it('moves a chamado between negotiation, other and mediation', async () => {
+      const w = await world();
+      const negotiating = await act(w.mediatorA.browser, w.ticketId, 'resolution-path', {
+        path: 'NEGOTIATION',
+        note: 'Proposta de estorno',
+      });
+      expect(negotiating.statusCode).toBe(200);
+      expect(TicketResponse.parse(negotiating.json())).toMatchObject({
+        status: 'IN_NEGOTIATION',
+        resolutionPath: 'NEGOTIATION',
+      });
+      expect(
+        (await act(w.mediatorA.browser, w.ticketId, 'resolution-path', { path: 'NEGOTIATION' }))
+          .statusCode,
+      ).toBe(409);
+
+      const other = await act(w.mediatorA.browser, w.ticketId, 'resolution-path', {
+        path: 'OTHER',
+      });
+      expect(TicketResponse.parse(other.json())).toMatchObject({
+        status: 'IN_SERVICE',
+        resolutionPath: 'OTHER',
+      });
+      expect(
+        (await act(w.mediatorA.browser, w.ticketId, 'resolution-path', { path: 'OTHER' }))
+          .statusCode,
+      ).toBe(409);
+
+      const mediating = await act(w.mediatorA.browser, w.ticketId, 'resolution-path', {
+        path: 'MEDIATION',
+      });
+      expect(TicketResponse.parse(mediating.json())).toMatchObject({
+        status: 'IN_MEDIATION',
+        resolutionPath: 'MEDIATION',
+      });
+      // Never in mediation without the mediation it is in.
+      const listed = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(listed).toMatchObject([{ status: 'FORWARDED', mediatorId: null }]);
+      // Once in mediation, the path is changed by the mediation, not here.
+      expect(
+        (await act(w.mediatorA.browser, w.ticketId, 'resolution-path', { path: 'OTHER' }))
+          .statusCode,
+      ).toBe(409);
+
+      expect(await events(w.consumer, w.ticketId)).toEqual([
+        'SUBMITTED',
+        'ROUTED',
+        'ASSIGNED',
+        'RESOLUTION_PATH_CHOSEN',
+        'RESOLUTION_PATH_CHOSEN',
+        'RESOLUTION_PATH_CHOSEN',
+      ]);
+      const notices = NotificationPage.parse((await w.consumer.get('/api/notifications')).json());
+      expect(notices.data.map((n) => n.content)).toEqual(
+        expect.arrayContaining([
+          'Seu chamado entrou em negociação.',
+          'Seu chamado foi encaminhado para mediação.',
+        ]),
+      );
+    });
+
+    it('is refused before service and to staff who do not work the case', async () => {
+      const w = await world();
+      const consumer = await signInConsumer(harness);
+      expect(
+        (await act(consumer, w.ticketId, 'resolution-path', { path: 'NEGOTIATION' })).statusCode,
+      ).toBe(403);
+      // Mediator B neither works nor sees it.
+      expect(
+        (await act(w.mediatorB.browser, w.ticketId, 'resolution-path', { path: 'NEGOTIATION' }))
+          .statusCode,
+      ).toBe(404);
+      const fresh = await w.consumer.post('/api/tickets', {
+        type: 'RECLAMACAO',
+        categoryId: (await insertCategory(harness.db, harness.company.id, 'Outra')).id,
+        problem: 'Outro',
+      });
+      const submitted = SubmitTicketResponse.parse(fresh.json()).ticket.id;
+      expect(
+        (await act(w.admin.browser, submitted, 'resolution-path', { path: 'NEGOTIATION' }))
+          .statusCode,
+      ).toBe(409);
+    });
+  });
+
+  describe('forwarding and taking a mediation', () => {
+    it('forwards once, lists it for whoever reads the chamado, and opens its conversation on accept', async () => {
+      const w = await world();
+      const forwarded = await act(w.mediatorA.browser, w.ticketId, 'mediations', {});
+      expect(forwarded.statusCode).toBe(201);
+      const created = MediationResponse.parse(forwarded.json());
+      expect(created).toMatchObject({ status: 'FORWARDED', ticketId: w.ticketId });
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_MEDIATION');
+
+      // One active mediation per chamado.
+      expect((await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).statusCode).toBe(409);
+      expect(
+        await violatedConstraint(
+          harness.db.insert(mediation).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: harness.company.id,
+            ticketId: w.ticketId,
+            status: 'IN_PROGRESS',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }),
+        ),
+      ).toBe('mediation_one_active_per_ticket');
+
+      const page = MediationPage.parse((await w.admin.browser.get('/api/mediations')).json());
+      expect(page.data.map((m) => m.id)).toEqual([created.id]);
+      expect(
+        MediationPage.parse((await w.admin.browser.get('/api/mediations?status=CLOSED')).json())
+          .pagination.total,
+      ).toBe(0);
+      // Out of mediator B's reach, and no list for consumers.
+      expect(
+        MediationPage.parse((await w.mediatorB.browser.get('/api/mediations')).json()).pagination
+          .total,
+      ).toBe(0);
+      expect((await w.consumer.get('/api/mediations')).statusCode).toBe(403);
+      expect(
+        (await w.mediatorB.browser.post(`/api/mediations/${created.id}/accept`)).statusCode,
+      ).toBe(404);
+
+      const accepted = await w.mediatorA.browser.post(`/api/mediations/${created.id}/accept`);
+      expect(accepted.statusCode).toBe(200);
+      const taken = MediationResponse.parse(accepted.json());
+      expect(taken).toMatchObject({ status: 'IN_PROGRESS', mediatorId: w.mediatorA.row.id });
+      expect(taken.startedAt).not.toBeNull();
+      expect(
+        (await w.mediatorA.browser.post(`/api/mediations/${created.id}/accept`)).statusCode,
+      ).toBe(409);
+
+      const threads = ConversationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/conversations`)).json(),
+      );
+      const thread = threads.find((c) => c.type === 'MEDIATION');
+      expect(thread).toMatchObject({ id: taken.conversationId, closedAt: null });
+      expect(
+        (
+          await w.mediatorA.browser.post(`/api/conversations/${thread!.id}/messages`, {
+            content: 'Vamos conversar',
+            attachmentIds: [],
+          })
+        ).statusCode,
+      ).toBe(201);
+      expect(
+        (
+          await w.consumer.post(`/api/conversations/${thread!.id}/messages`, {
+            content: 'Certo',
+            attachmentIds: [],
+          })
+        ).statusCode,
+      ).toBe(201);
+      const staffNotices = NotificationPage.parse(
+        (await w.mediatorA.browser.get('/api/notifications')).json(),
+      );
+      expect(staffNotices.data.some((n) => n.type === 'NEW_MESSAGE')).toBe(true);
+      const notices = NotificationPage.parse((await w.consumer.get('/api/notifications')).json());
+      expect(notices.data.some((n) => n.type === 'MEDIATION_STARTED')).toBe(true);
+    });
+
+    it('lets a mediator who is not the assignee speak in the mediation they took', async () => {
+      const w = await world();
+      const forwarded = MediationResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).json(),
+      );
+      // The manager reads the sector's chamados, takes the mediation, and keeps mediator A assigned.
+      const accepted = MediationResponse.parse(
+        (await w.managerA.browser.post(`/api/mediations/${forwarded.id}/accept`)).json(),
+      );
+      expect(accepted.mediatorId).toBe(w.managerA.row.id);
+      const ticket = TicketResponse.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}`)).json(),
+      );
+      expect(ticket.assignee?.id).toBe(w.mediatorA.row.id);
+      await w.consumer.post(`/api/conversations/${accepted.conversationId}/messages`, {
+        content: 'Olá',
+        attachmentIds: [],
+      });
+      const managerNotices = NotificationPage.parse(
+        (await w.managerA.browser.get('/api/notifications')).json(),
+      );
+      expect(managerNotices.data.filter((n) => n.type === 'NEW_MESSAGE')).toHaveLength(1);
+    });
+
+    it('returns a refused mediation to service and reopens the conversation for the next one', async () => {
+      const w = await world();
+      const first = await inMediation(w);
+      const closed = await w.mediatorA.browser.post(`/api/mediations/${first.id}/close`, {
+        outcome: 'NO_AGREEMENT',
+      });
+      expect(closed.statusCode).toBe(200);
+      expect(MediationResponse.parse(closed.json())).toMatchObject({ status: 'CLOSED' });
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
+      const [shut] = await harness.db
+        .select()
+        .from(conversation)
+        .where(eq(conversation.id, first.conversationId!));
+      expect(shut!.closedAt).not.toBeNull();
+      expect(
+        (
+          await w.consumer.post(`/api/conversations/${first.conversationId}/messages`, {
+            content: 'Ainda aqui?',
+            attachmentIds: [],
+          })
+        ).statusCode,
+      ).toBe(409);
+
+      const second = MediationResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).json(),
+      );
+      const refusedEmpty = await w.mediatorA.browser.post(`/api/mediations/${second.id}/refuse`, {
+        justification: '',
+      });
+      expect(refusedEmpty.statusCode).toBe(400);
+      const refused = await w.mediatorA.browser.post(`/api/mediations/${second.id}/refuse`, {
+        justification: 'Fora do escopo da mediação',
+      });
+      expect(MediationResponse.parse(refused.json())).toMatchObject({
+        status: 'REFUSED',
+        refusalJustification: 'Fora do escopo da mediação',
+      });
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
+
+      const third = await inMediation(w);
+      expect(third.conversationId).toBe(first.conversationId);
+      expect(
+        (
+          await w.consumer.post(`/api/conversations/${third.conversationId}/messages`, {
+            content: 'De volta',
+            attachmentIds: [],
+          })
+        ).statusCode,
+      ).toBe(201);
+      expect(await events(w.consumer, w.ticketId)).toEqual([
+        'SUBMITTED',
+        'ROUTED',
+        'ASSIGNED',
+        'RESOLUTION_PATH_CHOSEN',
+        'MEDIATION_ACCEPTED',
+        'NO_AGREEMENT_RECORDED',
+        'RESOLUTION_PATH_CHOSEN',
+        'MEDIATION_REFUSED',
+        'RESOLUTION_PATH_CHOSEN',
+        'MEDIATION_ACCEPTED',
+      ]);
+    });
+
+    it('keeps a chamado closed with agreement in mediation until staff resolve it', async () => {
+      const w = await world();
+      const running = await inMediation(w);
+      const resolve = () =>
+        act(w.mediatorA.browser, w.ticketId, 'resolve', {
+          resolutionPath: 'MEDIATION',
+          resolution: 'Acordo cumprido.',
+        });
+      expect((await resolve()).statusCode).toBe(409);
+      // Only the mediator, the assignee or a supervisor closes it.
+      const outsider = await insertEmployee(harness.db, {
+        companyId: harness.company.id,
+        cpf: '20000000009',
+        code: 'MEDIATOR',
+        sectorId: w.sectorA.id,
+      });
+      expect(
+        (
+          await (
+            await signInEmployee(harness, outsider.id)
+          ).post(`/api/mediations/${running.id}/close`, { outcome: 'AGREEMENT' })
+        ).statusCode,
+      ).toBe(404);
+
+      const closed = await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
+        outcome: 'AGREEMENT',
+      });
+      expect(closed.statusCode).toBe(200);
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_MEDIATION');
+      expect((await resolve()).statusCode).toBe(200);
+      expect(await status(w.consumer, w.ticketId)).toBe('RESOLVED');
+      expect(
+        (
+          await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
+            outcome: 'AGREEMENT',
+          })
+        ).statusCode,
+      ).toBe(409);
+    });
+  });
+
+  describe('agreements', () => {
+    it('takes effect once the consumer accepts the exact terms', async () => {
+      const w = await world();
+      const running = await inMediation(w);
+      const terms = 'A empresa estorna R$ 100 em 5 dias.';
+      expect(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms,
+            acceptanceDeadlineAt: new Date(Date.now() - 1000).toISOString(),
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(
+        (await act(w.consumer, w.ticketId, 'agreements', { terms, acceptanceDeadlineAt: inADay() }))
+          .statusCode,
+      ).toBe(403);
+      const created = await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+        terms,
+        acceptanceDeadlineAt: inADay(),
+      });
+      expect(created.statusCode).toBe(201);
+      const proposal = AgreementResponse.parse(created.json());
+      expect(proposal).toMatchObject({
+        status: 'PENDING',
+        mediationId: running.id,
+        termsHash: sha(terms),
+        acceptances: [
+          { party: 'COMPANY', accepted: true },
+          { party: 'CONSUMER', accepted: null, acceptedAt: null },
+        ],
+      });
+      const [waiting] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(waiting!.status).toBe('AGREEMENT_PENDING');
+      expect(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms: 'Outra',
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).statusCode,
+      ).toBe(409);
+
+      const answer = (browser: Browser, payload: object) =>
+        browser.post(`/api/agreements/${proposal.id}/accept`, payload);
+      expect(
+        (await answer(w.consumer, { accepted: true, termsHash: sha('outro') })).statusCode,
+      ).toBe(409);
+      expect(
+        (await answer(w.mediatorA.browser, { accepted: true, termsHash: sha(terms) })).statusCode,
+      ).toBe(409);
+      expect(
+        (await answer(w.mediatorB.browser, { accepted: true, termsHash: sha(terms) })).statusCode,
+      ).toBe(404);
+      const accepted = await answer(w.consumer, {
+        accepted: true,
+        termsHash: sha(terms).toUpperCase(),
+      });
+      expect(accepted.statusCode).toBe(200);
+      expect(AcceptAgreementResponse.parse(accepted.json())).toMatchObject({
+        agreementId: proposal.id,
+        party: 'CONSUMER',
+        accepted: true,
+        agreementStatus: 'EFFECTIVE',
+        pendingParties: [],
+      });
+      expect((await answer(w.consumer, { accepted: true, termsHash: sha(terms) })).statusCode).toBe(
+        409,
+      );
+      const [listed] = AgreementList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/agreements`)).json(),
+      );
+      expect(listed).toMatchObject({ status: 'EFFECTIVE', acceptances: [{}, { accepted: true }] });
+      expect(listed!.effectiveAt).not.toBeNull();
+      expect(await events(w.consumer, w.ticketId)).toEqual(
+        expect.arrayContaining(['AGREEMENT_RECORDED', 'RESULT_FORMALISED']),
+      );
+      const staffNotices = NotificationPage.parse(
+        (await w.mediatorA.browser.get('/api/notifications')).json(),
+      );
+      expect(staffNotices.data.map((n) => n.content)).toContain(
+        'O acordo do chamado foi aceito e está em vigor.',
+      );
+    });
+
+    it('expires a refused agreement and returns the mediation to progress', async () => {
+      const w = await world();
+      await inMediation(w);
+      const terms = 'Troca do produto.';
+      const proposal = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms,
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      const refused = await w.consumer.post(`/api/agreements/${proposal.id}/accept`, {
+        accepted: false,
+        termsHash: sha(terms),
+      });
+      expect(AcceptAgreementResponse.parse(refused.json())).toMatchObject({
+        accepted: false,
+        agreementStatus: 'EXPIRED',
+      });
+      const [running] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(running!.status).toBe('IN_PROGRESS');
+      expect(await events(w.consumer, w.ticketId)).toContain('NO_AGREEMENT_RECORDED');
+    });
+
+    it('records an expired deadline even though the late acceptance is refused', async () => {
+      const w = await world();
+      await inMediation(w);
+      const terms = 'Desconto na próxima fatura.';
+      const proposal = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms,
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      await harness.db
+        .update(agreement)
+        .set({ acceptanceDeadlineAt: new Date(Date.now() - 1000) })
+        .where(eq(agreement.id, proposal.id));
+      const late = await w.consumer.post(`/api/agreements/${proposal.id}/accept`, {
+        accepted: true,
+        termsHash: sha(terms),
+      });
+      expect(late.statusCode).toBe(409);
+      expect(late.json()).toMatchObject({ message: 'Agreement deadline has expired' });
+      const [row] = await harness.db.select().from(agreement).where(eq(agreement.id, proposal.id));
+      expect(row!.status).toBe('EXPIRED');
+      const [running] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(running!.status).toBe('IN_PROGRESS');
+    });
+
+    it('expires an overdue agreement when the list is read', async () => {
+      const w = await world();
+      // Direct negotiation: no mediation to link.
+      await act(w.mediatorA.browser, w.ticketId, 'resolution-path', { path: 'NEGOTIATION' });
+      const proposal = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms: 'Reembolso integral.',
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      expect(proposal.mediationId).toBeNull();
+      await harness.db
+        .update(agreement)
+        .set({ acceptanceDeadlineAt: new Date(Date.now() - 1000) })
+        .where(eq(agreement.id, proposal.id));
+      const [listed] = AgreementList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/agreements`)).json(),
+      );
+      expect(listed!.status).toBe('EXPIRED');
+    });
+  });
+
+  describe('no agreement', () => {
+    it('closes the open mediation, expires pending terms and returns the chamado to service', async () => {
+      const w = await world();
+      const running = await inMediation(w);
+      const proposal = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms: 'Crédito em conta.',
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      expect(
+        (await act(w.consumer, w.ticketId, 'no-agreement', { reason: 'NO_AGREEMENT' })).statusCode,
+      ).toBe(403);
+      const recorded = await act(w.mediatorA.browser, w.ticketId, 'no-agreement', {
+        reason: 'PARTY_REFUSAL',
+      });
+      expect(recorded.statusCode).toBe(201);
+      expect(NoAgreementResponse.parse(recorded.json())).toMatchObject({
+        ticketId: w.ticketId,
+        reason: 'PARTY_REFUSAL',
+        isAutomatic: false,
+      });
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
+      const [closed] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(closed).toMatchObject({ id: running.id, status: 'CLOSED' });
+      const [expired] = AgreementList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/agreements`)).json(),
+      );
+      expect(expired).toMatchObject({ id: proposal.id, status: 'EXPIRED' });
+      expect(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'resolve', {
+            resolutionPath: 'OTHER',
+            resolution: 'Encerrado sem acordo.',
+          })
+        ).statusCode,
+      ).toBe(200);
+      // Nothing to record on a resolved chamado.
+      expect(
+        (await act(w.mediatorA.browser, w.ticketId, 'no-agreement', { reason: 'NO_AGREEMENT' }))
+          .statusCode,
+      ).toBe(409);
+    });
+  });
+
+  it('keeps another company out of a mediation and its agreements', async () => {
+    const w = await world();
+    const running = await inMediation(w);
+    const proposal = AgreementResponse.parse(
+      (
+        await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+          terms: 'Termo.',
+          acceptanceDeadlineAt: inADay(),
+        })
+      ).json(),
+    );
+    const other = await insertCompany(harness.db, 'other-company');
+    const intruderRow = await insertEmployee(harness.db, {
+      companyId: other.id,
+      cpf: '30000000001',
+      code: 'ADMIN',
+    });
+    const intruder = new Browser(harness.app, other.slug);
+    expect((await intruder.get(`/__test/sign-in/employee/${intruderRow.id}`)).statusCode).toBe(204);
+    await intruder.csrf();
+    expect(
+      (await intruder.post(`/api/mediations/${running.id}/close`, { outcome: 'AGREEMENT' }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await intruder.post(`/api/agreements/${proposal.id}/accept`, {
+          accepted: true,
+          termsHash: proposal.termsHash,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await intruder.get(`/api/tickets/${w.ticketId}/mediations`)).statusCode).toBe(404);
+    expect(
+      MediationPage.parse((await intruder.get('/api/mediations')).json()).pagination.total,
+    ).toBe(0);
+  });
+});

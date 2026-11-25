@@ -1,11 +1,13 @@
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type {
   CreateTicketRequest,
   SubmitSatisfactionRequest,
   TicketListQuery,
 } from '@residencia/contracts';
+
+import { conversationKeys } from '@/features/conversations/queries';
 
 import {
   assignTicket,
@@ -93,11 +95,13 @@ export function useCreateTicket() {
 
 /**
  * A staff action on one chamado. Whatever it changes shows in the chamado, its andamento and
- * the lists, so all three refresh, as does the survey that resolving opens.
+ * the lists, so all three refresh, as does the survey that resolving opens. `alsoRefresh` names
+ * whatever else the action touches.
  */
 function useTicketAction<TBody>(
   ticketId: string,
   action: (ticketId: string, body: TBody) => Promise<unknown>,
+  alsoRefresh: readonly QueryKey[] = [],
 ) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -108,6 +112,7 @@ function useTicketAction<TBody>(
         queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
         queryClient.invalidateQueries({ queryKey: ['tickets', 'list'] }),
         queryClient.invalidateQueries({ queryKey: ticketKeys.satisfaction(ticketId) }),
+        ...alsoRefresh.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ]),
   });
 }
@@ -116,8 +121,13 @@ export const useRouteTicket = (ticketId: string) => useTicketAction(ticketId, ro
 export const useAssignTicket = (ticketId: string) => useTicketAction(ticketId, assignTicket);
 export const usePrioritizeTicket = (ticketId: string) =>
   useTicketAction(ticketId, prioritizeTicket);
+// Choosing mediation opens one, so the mediation lists and the chamado's conversations refresh too.
+// The literal matches `mediationKeys.all`, which importing would make a cycle.
 export const useChooseResolutionPath = (ticketId: string) =>
-  useTicketAction(ticketId, chooseResolutionPath);
+  useTicketAction(ticketId, chooseResolutionPath, [
+    ['mediation'],
+    conversationKeys.forTicket(ticketId),
+  ]);
 export const useResolveTicket = (ticketId: string) => useTicketAction(ticketId, resolveTicket);
 export const useCloseTicket = (ticketId: string) => useTicketAction(ticketId, closeTicket);
 

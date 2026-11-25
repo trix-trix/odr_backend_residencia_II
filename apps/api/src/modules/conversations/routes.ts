@@ -23,6 +23,7 @@ import {
   consumer,
   conversation,
   employee,
+  mediation,
   message,
   ticket,
   ticketEvent,
@@ -32,6 +33,7 @@ import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
 import { toResponse as attachmentResponse } from '../attachments/routes';
 import { type NotificationRecipient, enqueueNotification } from '../notifications/outbox';
+import { ACTIVE_MEDIATION } from '../mediation/mediations';
 import { canReadTicket } from '../tickets/access';
 
 // A chamado's conversations follow the chamado: whoever may read it reads them, and anyone else
@@ -223,11 +225,25 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
             if (row) return { replayed: true, row };
           }
         }
+        // The mediation running in this conversation, whose mediator speaks for the company here.
+        const [running] =
+          found.conversation.type === 'MEDIATION'
+            ? await tx
+                .select()
+                .from(mediation)
+                .where(
+                  and(
+                    eq(mediation.conversationId, found.conversation.id),
+                    inArray(mediation.status, ACTIVE_MEDIATION),
+                  ),
+                )
+            : [];
         const allowed =
           account.kind === 'CONSUMER'
             ? can(account, 'TICKET_REPLY')
-            : can(account, 'TICKET_RESPOND') &&
-              (found.ticket.assigneeId === account.id || can(account, 'TICKET_ASSIGN'));
+            : (can(account, 'TICKET_RESPOND') &&
+                (found.ticket.assigneeId === account.id || can(account, 'TICKET_ASSIGN'))) ||
+              (can(account, 'MEDIATION_CONDUCT') && running?.mediatorId === account.id);
         if (!allowed) throw httpErrors.forbidden('Only the consumer and the assigned staff reply');
         if (found.conversation.closedAt !== null) {
           throw httpErrors.conflict('This conversation is closed');
@@ -269,12 +285,14 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
             occurredAt: now,
           });
         }
-        // Tell the other side. The text carries nothing from the message itself.
+        // Tell the other side: in a mediation that is its mediator. The text carries nothing from
+        // the message itself.
+        const staff = running?.mediatorId ?? found.ticket.assigneeId;
         const recipient: NotificationRecipient | null =
           account.kind === 'EMPLOYEE'
             ? { kind: 'CONSUMER', id: found.ticket.consumerId }
-            : found.ticket.assigneeId
-              ? { kind: 'EMPLOYEE', id: found.ticket.assigneeId }
+            : staff
+              ? { kind: 'EMPLOYEE', id: staff }
               : null;
         if (recipient) {
           await enqueueNotification(tx, companyId, now, {

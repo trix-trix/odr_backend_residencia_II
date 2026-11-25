@@ -13,6 +13,7 @@ import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
 import { conversationRoutes } from './modules/conversations/routes';
+import { mediationRoutes } from './modules/mediation/routes';
 import { scheduleNotificationDispatch } from './modules/notifications/dispatch';
 import { ticketActionRoutes } from './modules/tickets/actions';
 import { ticketRoutes } from './modules/tickets/routes';
@@ -134,6 +135,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(ticketRoutes);
   await app.register(ticketActionRoutes);
   await app.register(conversationRoutes);
+  await app.register(mediationRoutes);
   await app.register(surveyRoutes);
   await app.register(notificationRoutes);
   await app.register(analyticsRoutes);

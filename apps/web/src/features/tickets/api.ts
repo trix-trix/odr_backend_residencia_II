@@ -67,9 +67,8 @@ export function listTicketEvents(ticketId: string): Promise<TicketEventList> {
   });
 }
 
-// Staff actions. The API serves route, assign, priority, resolve and close; resolution-path
-// belongs to mediation and does not exist yet (hidden unless VITE_MEDIATION=true).
-// Each answers with the updated chamado.
+// Staff actions: route, assign, priority, resolution-path, resolve and close. Each answers with the
+// updated chamado.
 
 function postAction(ticketId: string, action: string, body: unknown): Promise<TicketResponse> {
   return apiRequest({

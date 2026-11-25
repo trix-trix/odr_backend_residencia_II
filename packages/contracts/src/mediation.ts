@@ -1,5 +1,5 @@
-// Planned: mediation is event kinds on the ticket today; this shape also fits a mediation
-// table, which is still an open decision.
+// A chamado's mediation phase and the agreements put to its parties. The ticket stays the aggregate
+// (status IN_MEDIATION, each step in its andamento); the API keeps these in their own tables.
 import { z } from 'zod';
 
 import { PageQuery, pageOf } from './common';
