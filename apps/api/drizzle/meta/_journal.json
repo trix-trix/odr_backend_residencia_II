@@ -78,6 +78,20 @@
       "when": 1795494502717,
       "tag": "0010_outbox_survey_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795578743620,
+      "tag": "0011_company_branding",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795578744390,
+      "tag": "0012_company_branding_rls",
+      "breakpoints": true
     }
   ]
 }

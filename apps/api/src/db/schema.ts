@@ -633,5 +633,41 @@ export const satisfactionSurvey = pgTable(
   ],
 );
 
+// A company's visual identity, terms and support channels: at most one row per company, created by
+// the first administrator edit. Its legal identity stays on `company`. The public read serves it to
+// any visitor naming the company, so nothing here may be private.
+const hexColor = (column: AnyPgColumn): SQL =>
+  sql`${column} IS NULL OR ${column} ~ '^#[0-9a-fA-F]{6}$'`;
+
+export const companyBranding = pgTable(
+  'company_branding',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    logoUrl: varchar('logo_url', { length: 500 }),
+    primaryColor: varchar('primary_color', { length: 7 }),
+    secondaryColor: varchar('secondary_color', { length: 7 }),
+    backgroundColor: varchar('background_color', { length: 7 }),
+    termsOfUse: text('terms_of_use'),
+    supportChannels: text('support_channels'),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [
+    unique('company_branding_company_unique').on(t.companyId),
+    companyOwner('company_branding_company_fk', t.companyId),
+    check('company_branding_primary_color_hex', hexColor(t.primaryColor)),
+    check('company_branding_secondary_color_hex', hexColor(t.secondaryColor)),
+    check('company_branding_background_color_hex', hexColor(t.backgroundColor)),
+    // Rendered as an image source by every client, so no javascript: or data: URLs.
+    check(
+      'company_branding_logo_url_http',
+      sql`${t.logoUrl} IS NULL OR ${t.logoUrl} ~ '^https?://'`,
+    ),
+  ],
+);
+
 export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
 export type SatisfactionSurvey = typeof satisfactionSurvey.$inferSelect;
+export type CompanyBrandingRow = typeof companyBranding.$inferSelect;

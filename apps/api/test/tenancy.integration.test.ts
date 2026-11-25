@@ -42,6 +42,7 @@ const COMPANY_OWNED = [
   'notification',
   'notification_outbox',
   'satisfaction_survey',
+  'company_branding',
 ];
 
 /**
