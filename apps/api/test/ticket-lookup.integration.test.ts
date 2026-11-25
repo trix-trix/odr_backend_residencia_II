@@ -32,6 +32,31 @@ describe('authenticated tracking-code lookup', () => {
     return browser;
   }
 
+  async function identifiedConsumer() {
+    const browser = new Browser(harness.app, harness.company.slug);
+    await browser.csrf();
+    expect(
+      (
+        await browser.post('/api/auth/register', {
+          name: 'Ana Consumidora',
+          email: 'ana@example.com',
+          password: 'UmaSenhaSegura123!abc',
+        })
+      ).statusCode,
+    ).toBe(201);
+    await browser.csrf();
+    expect(
+      (
+        await browser.post('/api/auth/login', {
+          email: 'ana@example.com',
+          password: 'UmaSenhaSegura123!abc',
+        })
+      ).statusCode,
+    ).toBe(200);
+    await browser.csrf();
+    return browser;
+  }
+
   async function submit(browser: Browser) {
     const selected = await insertCategory(harness.db, harness.company.id, 'Atendimento');
     const response = await browser.post('/api/tickets', {
@@ -57,6 +82,14 @@ describe('authenticated tracking-code lookup', () => {
     expect((await other.get(`/api/tickets/by-code/${ticket.trackingCode}`)).statusCode).toBe(404);
     expect((await owner.get('/api/tickets/by-code/not-a-code')).statusCode).toBe(404);
     expect((await owner.get('/api/tickets/by-code/ZZZZ-XXXX-0000')).statusCode).toBe(404);
+  });
+
+  it('allows an identified consumer to look up their own ticket', async () => {
+    const owner = await identifiedConsumer();
+    const ticket = await submit(owner);
+    expect(
+      (await owner.get(`/api/tickets/by-code/${ticket.trackingCode.toLowerCase()}`)).statusCode,
+    ).toBe(200);
   });
 
   it('does not find a code in another company', async () => {
