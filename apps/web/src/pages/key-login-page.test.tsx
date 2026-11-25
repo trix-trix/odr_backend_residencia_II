@@ -55,6 +55,37 @@ function stubApi(keyResponse: () => Response) {
       if (response.ok) signedIn = true;
       return response;
     }
+    if (url.startsWith('/api/tickets/by-code/')) {
+      if (url.endsWith('K7QM-4TXP-92HD'))
+        return json(
+          {
+            id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+            trackingCode: 'K7QM-4TXP-92HD',
+            type: 'RECLAMACAO',
+            status: 'SUBMITTED',
+            priority: null,
+            problem: 'Teste',
+            categoryId: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+            categoryName: 'Geral',
+            sectorId: null,
+            assigneeId: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            details: null,
+            incidentDate: null,
+            involved: null,
+            proposedSolution: null,
+            resolutionPath: null,
+            resolution: null,
+            resolvedAt: null,
+            closedAt: null,
+            sectorName: null,
+            assignee: null,
+          },
+          200,
+        );
+      return json({ message: 'not found', fieldErrors: {} }, 404);
+    }
     return json({ message: 'unexpected request', fieldErrors: {} }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -121,5 +152,35 @@ describe('KeyLoginPage', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(NOT_FOUND);
     expect(router.state.location.pathname).toBe('/chave');
+  });
+
+  it('looks up the optional tracking code after validating the key', async () => {
+    const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
+    const router = renderAt('/chave');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(
+      screen.getByLabelText('Código de acompanhamento (opcional)'),
+      ' k7qm-4txp-92hd ',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        '/reclamacoes/3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+      ),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/tickets/by-code/K7QM-4TXP-92HD',
+      expect.anything(),
+    );
+  });
+
+  it('sends a signed-in consumer to their list when the optional code is unreadable', async () => {
+    stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
+    const router = renderAt('/chave');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(screen.getByLabelText('Código de acompanhamento (opcional)'), 'NOPE');
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
+    expect(router.state.location.search).toEqual({ codigoNaoEncontrado: 'NOPE' });
   });
 });

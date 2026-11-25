@@ -11,6 +11,7 @@ import {
   TicketPage,
   TicketListQuery,
   TicketEventList,
+  TrackingCodeParam,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -20,10 +21,11 @@ import { escapeLike } from '../../lib/like';
 import { category, consumer, employee, sector, ticket, ticketEvent } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
+import { rateLimit } from '../../plugins/rate-limit';
 import { type Account } from '../auth/account';
 import { enqueueNotification } from '../notifications/outbox';
 import { canReadTicket, readableTicketsCondition } from './access';
-import { generateTrackingCode } from './tracking-code';
+import { generateTrackingCode, isTrackingCode } from './tracking-code';
 
 const selection = {
   ticket,
@@ -189,6 +191,24 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             totalPages: Math.ceil(matching / q.pageSize),
           },
         };
+      });
+    },
+  );
+  app.get(
+    '/api/tickets/by-code/:trackingCode',
+    {
+      preHandler: rateLimit(app, { name: 'ticket-lookup', max: 30, windowSeconds: 60 }),
+      schema: { params: TrackingCodeParam, response: { 200: TicketResponse } },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const code = request.params.trackingCode.trim().toUpperCase();
+      return withCompany(app.db, companyOf(request).id, async (tx) => {
+        if (!isTrackingCode(code)) throw httpErrors.notFound('Ticket not found');
+        const [row] = await queryTickets(tx).where(eq(ticket.trackingCode, code));
+        if (!row || !canReadTicket(account, row.ticket))
+          throw httpErrors.notFound('Ticket not found');
+        return response(row);
       });
     },
   );

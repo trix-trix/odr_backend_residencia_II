@@ -75,7 +75,7 @@ describe('tickets api', () => {
   });
 
   it('getTicketByTrackingCode reads the by-code route', async () => {
-    await getTicketByTrackingCode('ABCD-1234-EFGH');
+    await getTicketByTrackingCode('  abcd-1234-efgh  ');
 
     expect(apiRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({ path: '/api/tickets/by-code/ABCD-1234-EFGH' }),

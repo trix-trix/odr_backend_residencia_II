@@ -129,13 +129,11 @@ WebSocket signaling later, using separate keys/channels.
   with a 401 JSON error rather than redirecting; confirm what the frontend wants.
 - [ ] Implement password recovery and email verification for identified
   consumers. Employees need neither, holding no password.
-- [ ] Specify anonymous tracking-code access and reply authorization, and whether
-  an anonymous case can later be linked to an account. The anonymous *account*
-  now exists and `ticket.tracking_code` is issued and unique, but per-case access
-  rules do not exist. The code is an identifier, not a credential: it is short
-  enough to transcribe and stored in the clear, so decide what the lookup
-  endpoint pairs it with — or replace it with a selector/verifier pair as
-  `AccessKey` uses — before that endpoint ships. There is deliberately no
+- [x] Settle authenticated tracking-code lookup: the code is an identifier,
+  never a credential. The caller must authenticate and already be allowed to
+  read the ticket; unreadable, malformed and unknown codes all return `404`.
+  Anonymous tracking and reply authorization, and whether an anonymous case can
+  later be linked to an account, remain undecided. There is deliberately no
   recovery of the access key: only its hash is stored.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
@@ -280,7 +278,9 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Persist a chamado and its initial state, linked to the consumer that filed
   it — anonymous or identified, since both hold an account — with a `TrackingCode`
   issued to every ticket and unique across them.
-- [ ] Provide anonymous code-based lookup with case details, progress, and replies.
+- [x] Provide authenticated tracking-code lookup with the same ownership and
+  staff-scope checks as ticket detail. Anonymous code-based lookup and replies
+  remain unresolved because the code alone cannot authorize access.
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
   with ownership checks. List, detail and andamento exist (`GET /api/tickets`,
   `/{id}`, `/{id}/events`); replies do not.

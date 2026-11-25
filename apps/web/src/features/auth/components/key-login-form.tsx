@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useKeyLogin } from '@/features/auth/queries';
+import { getTicketByTrackingCode } from '@/features/tickets/api';
+import { ApiRequestError } from '@/lib/api/client';
 import { toFormFailure } from '@/lib/form-errors';
 import { validate, type FieldErrors } from '@/lib/validate';
 
@@ -14,8 +16,13 @@ const HELP_ID = 'key-login-help';
 const KEY_ERROR_ID = 'key-login-key-error';
 
 /** Lets a visitor who registered a case without signing in return to it with their key. */
-export function KeyLoginForm({ onSuccess }: { onSuccess: (account: AccountResponse) => void }) {
+export function KeyLoginForm({
+  onSuccess,
+}: {
+  onSuccess: (account: AccountResponse, ticketId?: string, notFoundCode?: string) => void;
+}) {
   const [key, setKey] = useState('');
+  const [trackingCode, setTrackingCode] = useState('');
   const [errors, setErrors] = useState<FieldErrors | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const keyLogin = useKeyLogin();
@@ -38,7 +45,23 @@ export function KeyLoginForm({ onSuccess }: { onSuccess: (account: AccountRespon
       );
       return;
     }
-    onSuccess(account);
+    const code = trackingCode.trim();
+    if (!code) {
+      onSuccess(account);
+      return;
+    }
+    const normalized = code.toUpperCase();
+    try {
+      const ticket = await getTicketByTrackingCode(normalized);
+      onSuccess(account, ticket.id);
+    } catch (error) {
+      if (!(error instanceof ApiRequestError && error.status === 404)) {
+        setFormError(
+          toFormFailure(error, 'Não foi possível consultar o código. Tente novamente.').message,
+        );
+      }
+      onSuccess(account, undefined, normalized);
+    }
   }
 
   const keyError = errors?.key;
@@ -67,6 +90,22 @@ export function KeyLoginForm({ onSuccess }: { onSuccess: (account: AccountRespon
             {keyError}
           </p>
         ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="key-login-tracking-code">Código de acompanhamento (opcional)</Label>
+        <Input
+          id="key-login-tracking-code"
+          name="trackingCode"
+          placeholder="Ex.: K7QM-4TXP-92HD"
+          autoComplete="off"
+          spellCheck={false}
+          value={trackingCode}
+          onChange={(event) => setTrackingCode(event.target.value)}
+        />
+        <p className="text-sm text-muted-foreground">
+          Para ir direto a um caso específico após validar a chave.
+        </p>
       </div>
 
       {formError !== null ? (

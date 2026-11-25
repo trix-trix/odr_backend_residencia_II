@@ -80,11 +80,14 @@ const keyLoginRoute = createRoute({
   component: KeyLoginPage,
 });
 
+const myTicketsSearch = z.object({ codigoNaoEncontrado: z.string().optional() });
+
 /** Any signed-in account, anonymous consumers included, can file and follow a chamado. */
 const myTicketsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reclamacoes',
   beforeLoad: requireAuth,
+  validateSearch: (search: Record<string, unknown>) => myTicketsSearch.parse(search),
   head: () => ({ meta: [{ title: formatTitle('Minhas reclamações') }] }),
   component: MyTicketsPage,
 });

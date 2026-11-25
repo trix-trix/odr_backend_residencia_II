@@ -13,7 +13,20 @@ export function KeyLoginPage() {
       <PageHeading title="Informar chave de acesso" />
       <Card>
         <CardContent className="flex flex-col gap-4">
-          <KeyLoginForm onSuccess={() => void navigate({ to: '/' })} />
+          <KeyLoginForm
+            onSuccess={(_account, ticketId, notFoundCode) => {
+              if (ticketId) {
+                void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId } });
+              } else if (notFoundCode) {
+                void navigate({
+                  to: '/reclamacoes',
+                  search: { codigoNaoEncontrado: notFoundCode },
+                });
+              } else {
+                void navigate({ to: '/' });
+              }
+            }}
+          />
           <div className="flex flex-col items-start gap-1">
             <Link to="/anonimo" className={buttonVariants({ variant: 'link' })}>
               Continuar sem login
