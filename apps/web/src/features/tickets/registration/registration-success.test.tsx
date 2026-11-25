@@ -48,15 +48,18 @@ describe('RegistrationSuccess', () => {
     expect(screen.getByText('Guarde este código.')).toBeTruthy();
   });
 
-  it('explains that an anonymous code does not open the case', () => {
+  it('highlights the single code, hides Register Another, and warns anonymous consumers to keep it', () => {
     renderSuccess({ anonymous: true });
 
+    expect(screen.getByText('Código único de acesso e acompanhamento')).toBeTruthy();
+    expect(screen.getByText('Guarde este código em local seguro')).toBeTruthy();
     expect(
       screen.getByText(
-        'Este código identifica o protocolo da sua reclamação, mas não substitui sua chave de acesso. Para consultar ou responder no futuro, utilize a Chave Secreta de Acesso que você salvou no início.',
+        'Cada acesso anônimo permite apenas uma reclamação. Use este código em "Informar código de acesso" para retornar.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Minhas reclamações/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registrar outra reclamação' })).toBeNull();
   });
 
   it('points an identified person to Minhas reclamações', () => {
@@ -67,7 +70,8 @@ describe('RegistrationSuccess', () => {
         'Este código identifica o protocolo da sua reclamação. Você também encontra o caso em Minhas reclamações.',
       ),
     ).toBeTruthy();
-    expect(screen.queryByText(/chave de acesso/)).toBeNull();
+    expect(screen.queryByText(/Informar código de acesso/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Registrar outra reclamação' })).toBeTruthy();
   });
 
   it('moves focus to the heading when it mounts', () => {

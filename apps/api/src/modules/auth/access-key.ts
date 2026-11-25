@@ -1,15 +1,12 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-// An anonymous consumer's credential, shown once as an 8-digit numeric OTP.
-// Neither the indexed selector nor the verifier hash stores the digits in the
-// clear: both are SHA-256 digests under distinct domain prefixes, and the table
-// lookup remains O(1). Because an 8-digit code has 10^8 possibilities,
-// POST /api/auth/key is protected by per-IP rate limiting. A lost key cannot be
-// recovered.
+import { generateTrackingCode, normalizeTrackingCode } from '../tickets/tracking-code';
 
-const ACCESS_KEY_LENGTH = 8;
-const ACCESS_KEY_MAX = 10 ** ACCESS_KEY_LENGTH;
-const ACCESS_KEY_PATTERN = /^\d{8}$/;
+// An anonymous consumer's single-code credential (`XXXX-XXXX-XXXX`, matching their ticket's
+// tracking code once submitted). Neither the indexed selector nor the verifier hash stores the
+// code in the clear: both are SHA-256 digests under distinct domain prefixes, keeping lookup O(1)
+// (~59 bits from the 30-character alphabet, paired with per-IP rate limiting on POST /api/auth/key).
+// A lost code cannot be recovered.
 
 const selectorForCode = (code: string) =>
   createHash('sha256')
@@ -22,27 +19,28 @@ export interface AccessKey {
   readonly verifier: string;
 }
 
-export const generateAccessKey = (): AccessKey => {
-  const code = randomInt(0, ACCESS_KEY_MAX).toString().padStart(ACCESS_KEY_LENGTH, '0');
+export function accessKeyForCode(code: string): AccessKey {
+  const normalized = normalizeTrackingCode(code);
+  if (!normalized) {
+    throw new Error('Invalid tracking code format for access key');
+  }
   return {
-    selector: selectorForCode(code),
-    verifier: code,
+    selector: selectorForCode(normalized),
+    verifier: normalized,
   };
-};
+}
+
+export const generateAccessKey = (): AccessKey => accessKeyForCode(generateTrackingCode());
 
 export const presentAccessKey = (key: AccessKey) => key.verifier;
 
 /** Null for anything malformed, so invalid input is never treated as a selector. */
 export function parseAccessKey(presented: string | null | undefined): AccessKey | null {
-  const trimmed = presented?.trim();
-  if (!trimmed) {
+  const normalized = normalizeTrackingCode(presented);
+  if (!normalized) {
     return null;
   }
-  const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, '');
-  if (!ACCESS_KEY_PATTERN.test(digits)) {
-    return null;
-  }
-  return { selector: selectorForCode(digits), verifier: digits };
+  return { selector: selectorForCode(normalized), verifier: normalized };
 }
 
 export const hashVerifier = (verifier: string) =>

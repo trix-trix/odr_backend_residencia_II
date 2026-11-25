@@ -107,11 +107,13 @@ this repository should implement their backend contracts.
 When implementing a flow, account for its actor, access scope, state transitions,
 persistence, and failure paths. Anonymous tracking does not imply public access
 to all cases. Only explicitly allowlisted auth/health endpoints are public;
-future anonymous ticket endpoints must enforce tracking-code access. The
-`trackingCode` is an identifier, not a credential: it is short enough to
-transcribe by hand and is stored in the clear, so holding one must not by itself
-authorise reading a chamado. Settle what the lookup endpoint pairs it with
-before that endpoint exists.
+future anonymous ticket endpoints must enforce tracking-code access. For
+identified consumers, `trackingCode` is an identifier, not a credential: holding
+it must not authorise signing into an email+password account. Anonymous
+consumers, by contrast, may submit at most one chamado (`409` on a second
+submission), and filing that chamado binds their return credential
+(`consumer.key_selector` / `key_verifier_hash`) to the same `XXXX-XXXX-XXXX`
+tracking code so the flow centers on a single code shown at completion.
 Mark TODO items complete only after their
 behavior is implemented and verified; record unresolved product decisions rather
 than silently inventing rules. Backlog order is proposed, not an agreed release scope.
@@ -261,16 +263,20 @@ There are three ways in, and none of them can produce staff access:
   development or demos. `pnpm --filter @residencia/api seed:demo` creates the
   `demo-residencia` company with fake staff for it.
 
-The access key is issued as an 8-digit numeric OTP and stored using a derived
-selector and hashed verifier (`consumer.key_selector` is a domain-separated,
-truncated SHA-256 digest for indexed O(1) lookup, and `key_verifier_hash` is
-the SHA-256 of the verifier), so neither database column stores the 8 digits
-in the clear. Do not reach for Argon2 there — the lookup needs to stay fast,
-and online brute-force against the 10^8 key space is mitigated by per-IP rate
-limiting on `POST /api/auth/key` (with collision retries in
-`registerAnonymous`). Only the hash is persisted, so a lost key cannot be
-recovered or reissued; say so wherever one is shown. A malformed key, an unknown
-selector and a wrong verifier must stay indistinguishable in the response.
+The anonymous access code uses the `XXXX-XXXX-XXXX` unambiguous tracking-code
+alphabet and is stored via a derived selector (`consumer.key_selector` is a
+domain-separated, truncated SHA-256 digest for indexed O(1) lookup) and a
+hashed verifier (`key_verifier_hash` is the SHA-256 of the canonical code), so
+neither database column stores the credential in the clear. An anonymous
+consumer may file only one chamado (`POST /api/tickets`), which atomically binds
+their `key_selector` and `key_verifier_hash` to that ticket's `trackingCode`
+while preserving the rule that `POST /api/auth/key` never signs into identified
+accounts. Do not reach for Argon2 there — the lookup needs to stay fast, and
+online guessing is mitigated by per-IP rate limiting on `POST /api/auth/key`
+(with collision retries in `registerAnonymous`). Only hashes are persisted, so a
+lost code cannot be recovered or reissued; say so wherever one is shown. A
+malformed code, an unknown selector and a wrong verifier must stay
+indistinguishable in the response.
 
 Gov.br authenticates but authorizes nothing: any citizen can hold an account
 there. The callback therefore fails the login unless an `employee` row

@@ -14,9 +14,8 @@ import { validate, type FieldErrors } from '@/lib/validate';
 
 const HELP_ID = 'key-login-help';
 const KEY_ERROR_ID = 'key-login-key-error';
-const TRACKING_HELP_ID = 'key-login-tracking-code-help';
 
-/** Lets a visitor who registered a case without signing in return to it with their key. */
+/** Lets an anonymous consumer return to their single case using its tracking code. */
 export function KeyLoginForm({
   onSuccess,
 }: {
@@ -28,7 +27,6 @@ export function KeyLoginForm({
   ) => void;
 }) {
   const [key, setKey] = useState('');
-  const [trackingCode, setTrackingCode] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
   const [errors, setErrors] = useState<FieldErrors | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -46,19 +44,14 @@ export function KeyLoginForm({
     try {
       account = await keyLogin.mutateAsync(result.data);
     } catch (error) {
-      // The server gives the same answer for a missing, malformed or wrong key,
+      // The server gives the same answer for a missing, malformed or wrong code,
       // so the field is not marked invalid here.
       setFormError(
-        toFormFailure(error, 'Não foi possível entrar com a chave. Tente de novo.').message,
+        toFormFailure(error, 'Não foi possível acessar com este código. Tente de novo.').message,
       );
       return;
     }
-    const code = trackingCode.trim();
-    if (!code) {
-      onSuccess(account);
-      return;
-    }
-    const normalized = code.toUpperCase();
+    const normalized = result.data.key.toUpperCase();
     setLookingUp(true);
     try {
       const ticket = await getTicketByTrackingCode(normalized);
@@ -80,46 +73,29 @@ export function KeyLoginForm({
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Label htmlFor="key-login-key">Chave de acesso</Label>
+        <Label htmlFor="key-login-key">Código de acompanhamento</Label>
         <Input
           id="key-login-key"
           name="key"
-          inputMode="numeric"
-          placeholder="Ex.: 48291037"
-          className="font-mono tracking-widest tabular-nums"
+          placeholder="Ex.: K7QM-4TXP-92HD"
+          className="font-mono uppercase tracking-widest"
           autoComplete="off"
           spellCheck={false}
-          autoCapitalize="off"
+          autoCapitalize="characters"
           value={key}
           onChange={(event) => setKey(event.target.value)}
           aria-invalid={keyError !== undefined || undefined}
           aria-describedby={describedBy}
         />
         <p id={HELP_ID} className="text-sm text-muted-foreground">
-          Por segurança, não é possível recuperar uma chave perdida.
+          Informe o código recebido ao registrar sua reclamação. Por segurança, não é possível
+          recuperar um código perdido.
         </p>
         {keyError !== undefined ? (
           <p id={KEY_ERROR_ID} className="text-sm text-destructive">
             {keyError}
           </p>
         ) : null}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="key-login-tracking-code">Código de acompanhamento (opcional)</Label>
-        <Input
-          id="key-login-tracking-code"
-          name="trackingCode"
-          placeholder="Ex.: K7QM-4TXP-92HD"
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby={TRACKING_HELP_ID}
-          value={trackingCode}
-          onChange={(event) => setTrackingCode(event.target.value)}
-        />
-        <p id={TRACKING_HELP_ID} className="text-sm text-muted-foreground">
-          Para ir direto a um caso específico após validar a chave.
-        </p>
       </div>
 
       {formError !== null ? (

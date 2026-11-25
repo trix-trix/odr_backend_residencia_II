@@ -302,7 +302,9 @@ describe('authentication', () => {
     const body = created.json<{ account: Record<string, unknown>; accessKey: string }>();
     expect(body.account).toMatchObject({ anonymous: true, name: null, email: null });
     expect(body.account['permissions']).toContain('TICKET_SUBMIT');
-    expect(body.accessKey).toMatch(/^\d{8}$/);
+    expect(body.accessKey).toMatch(
+      /^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}(-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}){2}$/,
+    );
 
     // Usable at once, without a second round trip.
     const me = await visitor.get('/api/auth/me');
@@ -311,7 +313,7 @@ describe('authentication', () => {
 
     const [persisted] = await harness.db.select().from(consumer);
     expect(persisted!.passwordHash).toBeNull();
-    // Neither stored column exposes the 8-digit code in the clear.
+    // Neither stored column exposes the access code in the clear.
     expect(persisted!.keySelector).not.toBe(body.accessKey);
     expect(persisted!.keyVerifierHash).not.toBe(body.accessKey);
     expect(body.accessKey).not.toContain(persisted!.keySelector);
@@ -334,21 +336,21 @@ describe('authentication', () => {
     expect((await returning.get('/api/auth/me')).statusCode).toBe(200);
     expect((await returning.get('/api/admin/probe')).statusCode).toBe(403);
 
-    // Hyphenated formatting between digits is accepted as the same code.
+    // Lowercase and missing hyphens are accepted as the same code.
     const formatted = browser();
     await formatted.csrf();
     const formattedSignIn = await formatted.post('/api/auth/key', {
-      key: `${created.accessKey.slice(0, 4)}-${created.accessKey.slice(4)}`,
+      key: created.accessKey.replaceAll('-', '').toLowerCase(),
     });
     expect(formattedSignIn.statusCode).toBe(200);
     expect(formattedSignIn.json()).toMatchObject({ id: created.account.id, anonymous: true });
 
-    // A wrong 8-digit code, wrong length and non-numeric input are alike.
-    const flippedDigit = created.accessKey[0] === '0' ? '1' : '0';
+    // A wrong code, wrong length and malformed input are alike.
+    const flippedChar = created.accessKey[0] === 'K' ? 'M' : 'K';
     for (const rejected of [
-      `${flippedDigit}${created.accessKey.slice(1)}`,
-      created.accessKey.slice(0, -1),
-      `${created.accessKey}0`,
+      `${flippedChar}${created.accessKey.slice(1)}`,
+      created.accessKey.slice(0, 9),
+      '0000-0000-0000',
       'not-a-code',
     ]) {
       const attacker = browser();
@@ -360,8 +362,8 @@ describe('authentication', () => {
   });
 
   it('retries anonymous registration when the first generated key selector collides', async () => {
-    const firstKey = parseAccessKey('12345678')!;
-    const fallbackKey = parseAccessKey('87654321')!;
+    const firstKey = parseAccessKey('K7QM-4TXP-92HD')!;
+    const fallbackKey = parseAccessKey('M3WJ-8RTC-45AB')!;
 
     await withCompany(harness.db, harness.company.id, (tx) =>
       registerAnonymous(tx, harness.company.id, () => firstKey),

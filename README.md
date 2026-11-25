@@ -248,23 +248,25 @@ email costs the same work as a wrong password. No password or hash is returned
 in responses or kept in the Redis session. Email uniqueness is enforced by
 PostgreSQL, including concurrent registrations.
 
-### Anonymous consumers and the access key
+### Anonymous consumers and the access code
 
 An anonymous consumer is a real, persisted account whose every identity column
-is null; it holds only an access key. The key is issued and presented as an
-8-digit numeric OTP (spaces and hyphens between digits are ignored on login).
-Neither `key_selector` nor `key_verifier_hash` stores the 8 digits in the
-clear: both are SHA-256 digests under distinct domain prefixes, keeping indexed
-lookup O(1) without persisting the code itself. Because an 8-digit code has
-10^8 possibilities, `POST /api/auth/key` is protected by per-IP rate limiting,
-and `registerAnonymous` retries on the rare collision.
+is null. An anonymous consumer may file **at most one chamado** (`409` on a
+second submission, enforced per consumer with a transaction advisory lock;
+`Idempotency-Key` retries still replay `201`). At the end of filing that
+chamado, the consumer's login credential (`key_selector` and
+`key_verifier_hash`) is bound in the same transaction to that ticket's
+`XXXX-XXXX-XXXX` tracking code (shown once; lowercase, spaces and missing
+hyphens are normalized on login and lookup).
 
-Only that hash is persisted, so **a lost key cannot be recovered or reissued**,
-and no contact detail exists to reset it through. Say so wherever the key is
-displayed. A malformed key, an unknown selector and a wrong verifier are all
-reported identically, so nothing reveals which keys exist. Key rotation and
-revocation, and attaching contact details to stop being anonymous, are not
-implemented yet.
+Neither `key_selector` nor `key_verifier_hash` stores the code in the clear:
+both are SHA-256 digests under distinct domain prefixes, keeping indexed lookup
+O(1) without persisting the code as an account secret. `POST /api/auth/key` is
+protected by per-IP rate limiting, and **a lost code cannot be recovered or
+reissued** because no contact detail exists to reset it through. A malformed
+code, an unknown selector and a wrong verifier are all reported identically,
+so nothing reveals which accounts exist. Key rotation and revocation, and
+attaching contact details to stop being anonymous, are not implemented yet.
 
 ### Staff login through Gov.br
 

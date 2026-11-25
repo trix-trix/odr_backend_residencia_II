@@ -66,7 +66,7 @@ export function RegistrationSuccess({
   uploads: readonly UploadItem[];
   onRetryUpload: (index: number) => void;
   onViewTicket: () => void;
-  onRegisterAnother: () => void;
+  onRegisterAnother?: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [copyState, setCopyState] = useState<CopyState>('idle');
@@ -103,19 +103,34 @@ export function RegistrationSuccess({
         />
 
         <div className="flex flex-col gap-1">
-          <span className="text-sm text-muted-foreground">Código de acompanhamento (Protocolo do Chamado)</span>
+          <span className="text-sm text-muted-foreground">
+            {anonymous
+              ? 'Código único de acesso e acompanhamento'
+              : 'Código de acompanhamento (Protocolo do Chamado)'}
+          </span>
           <p
             data-testid="tracking-code"
-            className="font-mono text-2xl font-semibold tracking-widest break-all"
+            className={
+              anonymous
+                ? 'rounded-lg border bg-muted px-4 py-3 text-center font-mono text-2xl font-semibold tracking-widest tabular-nums select-all'
+                : 'font-mono text-2xl font-semibold tracking-widest break-all'
+            }
           >
             {trackingCode}
           </p>
         </div>
 
-        <p className="text-sm">{notice}</p>
+        {anonymous ? (
+          <Alert variant="destructive">
+            <AlertTitle>Guarde este código em local seguro</AlertTitle>
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        ) : (
+          <p className="text-sm">{notice}</p>
+        )}
         <p className="text-sm text-muted-foreground">
           {anonymous
-            ? 'Este código identifica o protocolo da sua reclamação, mas não substitui sua chave de acesso. Para consultar ou responder no futuro, utilize a Chave Secreta de Acesso que você salvou no início.'
+            ? 'Cada acesso anônimo permite apenas uma reclamação. Use este código em "Informar código de acesso" para retornar.'
             : 'Este código identifica o protocolo da sua reclamação. Você também encontra o caso em Minhas reclamações.'}
         </p>
 
@@ -158,9 +173,11 @@ export function RegistrationSuccess({
         <Button type="button" onClick={onViewTicket}>
           Ver minha reclamação
         </Button>
-        <Button type="button" variant="outline" onClick={onRegisterAnother}>
-          Registrar outra reclamação
-        </Button>
+        {!anonymous && onRegisterAnother ? (
+          <Button type="button" variant="outline" onClick={onRegisterAnother}>
+            Registrar outra reclamação
+          </Button>
+        ) : null}
       </div>
     </div>
   );

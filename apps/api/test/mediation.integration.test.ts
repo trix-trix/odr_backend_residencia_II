@@ -188,7 +188,7 @@ describe('mediation', () => {
         (await act(w.mediatorB.browser, w.ticketId, 'resolution-path', { path: 'NEGOTIATION' }))
           .statusCode,
       ).toBe(404);
-      const fresh = await w.consumer.post('/api/tickets', {
+      const fresh = await consumer.post('/api/tickets', {
         type: 'RECLAMACAO',
         categoryId: (await insertCategory(harness.db, harness.company.id, 'Outra')).id,
         problem: 'Outro',

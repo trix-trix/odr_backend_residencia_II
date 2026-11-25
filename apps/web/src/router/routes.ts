@@ -77,7 +77,7 @@ const keyLoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chave',
   beforeLoad: requireGuest,
-  head: () => ({ meta: [{ title: formatTitle('Chave de acesso') }] }),
+  head: () => ({ meta: [{ title: formatTitle('Código de acesso') }] }),
   component: KeyLoginPage,
 });
 

@@ -207,4 +207,19 @@ describe('MyTicketsPage', () => {
     expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('hides the lookup form and + Nova reclamação when an anonymous consumer already has a ticket', async () => {
+    const sessaoAnonima: AuthSessionResponse = {
+      authenticated: true,
+      account: { ...conta, name: null, email: null, anonymous: true },
+      company: { slug: 'acme', name: 'Acme' },
+      staffSignIn: 'NONE',
+    };
+    renderApp(sessaoAnonima, () => json(pagina([chamado])));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Minha reclamação' })).toBeTruthy();
+    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
+    expect(screen.queryByLabelText('Código de acompanhamento')).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ Nova reclamação' })).toBeNull();
+  });
 });

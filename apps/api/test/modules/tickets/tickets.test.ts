@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
 import type { Account } from '../../../src/modules/auth/account';
 import { SEEDED_ROLES } from '../../../src/modules/permissions/permissions';
 import { canReadTicket } from '../../../src/modules/tickets/access';
-import { generateTrackingCode, isTrackingCode } from '../../../src/modules/tickets/tracking-code';
+import {
+  generateTrackingCode,
+  isTrackingCode,
+  normalizeTrackingCode,
+} from '../../../src/modules/tickets/tracking-code';
 
 const companyId = randomUUID();
 const sector = randomUUID();
@@ -97,6 +101,33 @@ describe('tracking codes', () => {
       'ABC0-EFGH-JKMN',
     ]) {
       expect(isTrackingCode(value)).toBe(false);
+    }
+  });
+
+  it('normalizes trimmed, lowercase, spaced, or compact codes and rejects invalid characters', () => {
+    const code = generateTrackingCode();
+    const compact = code.replaceAll('-', '');
+    expect(normalizeTrackingCode(code)).toBe(code);
+    expect(normalizeTrackingCode(`  ${code.toLowerCase()}  `)).toBe(code);
+    expect(normalizeTrackingCode(compact.toLowerCase())).toBe(code);
+    expect(
+      normalizeTrackingCode(`${compact.slice(0, 4)} ${compact.slice(4, 8)} ${compact.slice(8)}`),
+    ).toBe(code);
+
+    for (const invalid of [
+      null,
+      undefined,
+      '',
+      '   ',
+      `-${compact}`,
+      `${compact}-`,
+      compact.slice(0, 11),
+      `${compact}2`,
+      `${compact.slice(0, 11)}0`,
+      `${compact.slice(0, 11)}I`,
+      `${compact.slice(0, 4)}.${compact.slice(4, 8)}.${compact.slice(8)}`,
+    ]) {
+      expect(normalizeTrackingCode(invalid)).toBeNull();
     }
   });
 });
