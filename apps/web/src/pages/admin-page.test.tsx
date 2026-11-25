@@ -84,7 +84,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(5);
     expect(main.getByRole('link', { name: 'Abrir Categorias' }).getAttribute('href')).toBe(
       '/administracao/categorias',
     );
@@ -96,6 +96,9 @@ describe('AdminPage', () => {
     );
     expect(main.getByRole('link', { name: 'Abrir Cargos e permissões' }).getAttribute('href')).toBe(
       '/administracao/cargos',
+    );
+    expect(main.getByRole('link', { name: 'Abrir Identidade visual' }).getAttribute('href')).toBe(
+      '/administracao/identidade',
     );
   });
 
@@ -109,6 +112,7 @@ describe('AdminPage', () => {
     expect(main.queryByRole('link', { name: 'Abrir Categorias' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Funcionários' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Cargos e permissões' })).toBeNull();
+    expect(main.queryByRole('link', { name: 'Abrir Identidade visual' })).toBeNull();
   });
 
   it('shows only the screens that call /api/admin/ to INSTALLATION_CONFIGURE', async () => {
@@ -116,7 +120,7 @@ describe('AdminPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Administração' });
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('link')).toHaveLength(3);
+    expect(main.getAllByRole('link')).toHaveLength(4);
     expect(main.queryByRole('link', { name: 'Abrir Setores' })).toBeNull();
   });
 

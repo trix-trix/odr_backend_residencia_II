@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts';
+import type {
+  AccountResponse,
+  AuthSessionResponse,
+  PublicCompanyBrandingResponse,
+} from '@residencia/contracts';
 
+import { clearBrandingTheme } from '@/features/branding/apply-branding';
 import { createAppRouter } from '@/router';
 import { resetCsrfToken } from '@/lib/api/client';
 
@@ -76,13 +81,18 @@ function json(body: unknown): Response {
 /** Stands in for the API, answering by URL. */
 function stubServer(
   session: AuthSessionResponse | 'fails',
-  options: { logoutFails?: boolean } = {},
+  options: { logoutFails?: boolean; branding?: PublicCompanyBrandingResponse | 'fails' } = {},
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input.toString();
     const method = init?.method ?? 'GET';
     if (url === '/api/auth/session') {
       return session === 'fails' ? new Response(null, { status: 500 }) : json(session);
+    }
+    if (url === '/api/company/branding') {
+      if (options.branding === 'fails') return new Response(null, { status: 500 });
+      if (options.branding) return json(options.branding);
+      return new Response(null, { status: 404 });
     }
     if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
     if (url === '/api/notifications/unread-count') return json({ count: 2 });
@@ -112,6 +122,7 @@ async function openAccountMenu(name = 'Ana Souza') {
 
 afterEach(() => {
   cleanup();
+  clearBrandingTheme();
   window.history.pushState({}, '', '/');
   document.title = '';
   vi.unstubAllGlobals();
@@ -490,5 +501,113 @@ describe('RootLayout', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Tentar de novo');
     expect(within(alert).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
+  });
+
+  it('applies public branding colors to the root element and cleans up on unmount', async () => {
+    stubServer(visitante, {
+      branding: {
+        slug: 'minha-empresa',
+        tradeName: 'Minha Empresa Ltda',
+        logoUrl: null,
+        primaryColor: '#0f766e',
+        secondaryColor: '#fef08a',
+        backgroundColor: '#f8fafc',
+        termsOfUse: null,
+        supportChannels: null,
+      },
+    });
+    renderApp();
+
+    await waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#0f766e'),
+    );
+    expect(document.documentElement.style.getPropertyValue('--primary-foreground')).toBe('#ffffff');
+    expect(document.documentElement.style.getPropertyValue('--secondary')).toBe('#fef08a');
+    expect(document.documentElement.style.getPropertyValue('--secondary-foreground')).toBe(
+      '#111827',
+    );
+    expect(document.documentElement.style.getPropertyValue('--background')).toBe('#f8fafc');
+    expect(document.documentElement.style.getPropertyValue('--foreground')).toBe('#111827');
+
+    cleanup();
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--background')).toBe('');
+  });
+
+  it('renders the company logo in the sidebar and falls back to ODR if the image errors', async () => {
+    stubServer(autenticada, {
+      branding: {
+        slug: 'minha-empresa',
+        tradeName: 'Minha Empresa Ltda',
+        logoUrl: 'https://cdn.exemplo.com.br/logo.png',
+        primaryColor: null,
+        secondaryColor: null,
+        backgroundColor: null,
+        termsOfUse: null,
+        supportChannels: null,
+      },
+    });
+    renderApp();
+
+    const sidebar = await screen.findByRole('complementary');
+    const logo = await within(sidebar).findByAltText('Logo de Minha Empresa Ltda');
+    expect(logo.getAttribute('src')).toBe('https://cdn.exemplo.com.br/logo.png');
+    expect(within(sidebar).queryByText('ODR')).toBeNull();
+
+    fireEvent.error(logo);
+    expect(await within(sidebar).findByText('ODR')).toBeTruthy();
+  });
+
+  it('ignores unsafe non-http logo URLs and keeps the default ODR mark', async () => {
+    stubServer(autenticada, {
+      branding: {
+        slug: 'minha-empresa',
+        tradeName: 'Minha Empresa Ltda',
+        logoUrl: 'javascript:alert(1)',
+        primaryColor: null,
+        secondaryColor: null,
+        backgroundColor: null,
+        termsOfUse: null,
+        supportChannels: null,
+      },
+    });
+    renderApp();
+
+    const sidebar = await screen.findByRole('complementary');
+    await waitFor(() => expect(within(sidebar).getByText('ODR')).toBeTruthy());
+    expect(within(sidebar).queryByRole('img')).toBeNull();
+  });
+
+  it('opens footer dialogs for terms of use and support channels as plain text', async () => {
+    stubServer(visitante, {
+      branding: {
+        slug: 'minha-empresa',
+        tradeName: 'Minha Empresa Ltda',
+        logoUrl: null,
+        primaryColor: null,
+        secondaryColor: null,
+        backgroundColor: null,
+        termsOfUse: 'Linha 1\n<script>alert(1)</script>',
+        supportChannels: 'Telefone: 0800 555 0101',
+      },
+    });
+    renderApp();
+
+    const footer = within(await screen.findByRole('contentinfo'));
+    expect(await footer.findByText('Minha Empresa Ltda')).toBeTruthy();
+
+    await userEvent.click(await footer.findByRole('button', { name: 'Termos de uso' }));
+    const termsDialog = within(await screen.findByRole('dialog'));
+    expect(termsDialog.getByRole('heading', { name: 'Termos de uso' })).toBeTruthy();
+    expect(termsDialog.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
+    expect(screen.getByRole('dialog').querySelector('script')).toBeNull();
+
+    await userEvent.click(termsDialog.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(footer.getByRole('button', { name: 'Canais de atendimento' }));
+    const supportDialog = within(await screen.findByRole('dialog'));
+    expect(supportDialog.getByRole('heading', { name: 'Canais de atendimento' })).toBeTruthy();
+    expect(supportDialog.getByText('Telefone: 0800 555 0101')).toBeTruthy();
   });
 });
