@@ -773,9 +773,16 @@ is `SKIPPED`. A send failure is retried through the queue and, on the final atte
 the row is marked `FAILED` and dead-lettered. The poller and worker run as the table
 owner, across companies, outside row-level security — like attachment maintenance.
 
-`app.mailer` (`mail/`) is injected like storage and the Gov.br client. The only
-transport today is `MAIL_TRANSPORT=log`, which records that an e-mail would have
-been sent without a body; wire a real SMTP/SES transport before relying on delivery.
+`app.mailer` (`mail/`) is injected like storage and the Gov.br client. The default
+`MAIL_TRANSPORT=log` records an e-mail attempt without its body. Set
+`MAIL_TRANSPORT=smtp` and configure `MAIL_SMTP_HOST` to deliver through a standard
+SMTP relay such as AWS SES SMTP or local Mailpit. Port 587 with
+`MAIL_SMTP_SECURE=false` uses STARTTLS when offered; set `MAIL_SMTP_REQUIRE_TLS=true`
+to require it. Use `MAIL_SMTP_SECURE=true` for implicit TLS, usually on port 465.
+SMTP credentials are optional, but both `MAIL_SMTP_USER` and `MAIL_SMTP_PASS` must
+be set together. Connection, greeting, and socket timeouts use
+`MAIL_SMTP_TIMEOUT_SECONDS` (15 by default). Keep credentials out of source control.
+SMTP failures are reduced to safe error metadata before the dispatch worker retries.
 
 ## Tests
 
