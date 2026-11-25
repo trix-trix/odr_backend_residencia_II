@@ -2,7 +2,7 @@ import { SatisfactionResponse, SubmitTicketResponse } from '@residencia/contract
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { signInConsumer, signInEmployee } from '../../support/admin';
-import { insertCategory, insertEmployee } from '../../support/fixtures';
+import { insertCategory, insertEmployee, insertSector } from '../../support/fixtures';
 import { type Browser, type Harness, startHarness } from '../../support/harness';
 
 describe('satisfaction survey', () => {
@@ -110,6 +110,19 @@ describe('satisfaction survey', () => {
     const { ticketId, adminBrowser } = await resolved();
     expect((await getSurvey(adminBrowser, ticketId)).statusCode).toBe(200);
     expect((await submit(adminBrowser, ticketId, { score: 5 })).statusCode).toBe(403);
+  });
+
+  it('denies a mediator without SURVEY_RESPOND at the access hook', async () => {
+    const { ticketId } = await resolved();
+    const sector = await insertSector(harness.db, harness.company.id, 'Atendimento');
+    const mediator = await insertEmployee(harness.db, {
+      companyId: harness.company.id,
+      cpf: '40000000002',
+      code: 'MEDIATOR',
+      sectorId: sector.id,
+    });
+    const browser = await signInEmployee(harness, mediator.id);
+    expect((await submit(browser, ticketId, { score: 5 })).statusCode).toBe(403);
   });
 
   it('does not block closing the chamado when the survey is unanswered', async () => {

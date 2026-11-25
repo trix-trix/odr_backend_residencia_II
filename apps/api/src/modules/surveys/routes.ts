@@ -43,6 +43,7 @@ export const surveyRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/api/tickets/:id/satisfaction',
     {
+      config: { access: { permission: 'SURVEY_RESPOND' } },
       schema: {
         params: IdParam,
         body: SubmitSatisfactionRequest,
