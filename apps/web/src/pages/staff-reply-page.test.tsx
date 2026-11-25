@@ -299,6 +299,19 @@ describe('StaffReplyPage', () => {
     );
     expect(sendMessage).not.toHaveBeenCalled();
 
+    // Editing and re-clicking must re-apply the draft without sending.
+    await user.type(screen.getByLabelText('Escreva sua resposta'), ' Texto editado.');
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
+      'value',
+      'Prezado(a) consumidor(a), seu caso está em análise. Texto editado.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Usar no campo de resposta' }));
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
+      'value',
+      'Prezado(a) consumidor(a), seu caso está em análise.',
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
+
     await user.type(screen.getByLabelText('Escreva sua resposta'), ' Obrigada.');
     await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
     await waitFor(() =>

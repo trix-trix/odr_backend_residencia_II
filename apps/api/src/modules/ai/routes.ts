@@ -8,7 +8,7 @@ import {
   TicketAiReplyDraftResponse,
   TicketAiSummaryResponse,
 } from '@residencia/contracts';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
@@ -18,7 +18,9 @@ import {
   type Mediation,
   type Ticket,
   category,
+  consumer,
   conversation,
+  employee,
   mediation,
   message,
   ticket,
@@ -62,7 +64,12 @@ async function readableContext(
     .where(eq(ticketEvent.ticketId, id))
     .orderBy(asc(ticketEvent.occurredAt), asc(ticketEvent.id));
   const latestMessages = await tx
-    .select({ authorKind: message.authorKind, content: message.content, sentAt: message.sentAt })
+    .select({
+      authorKind: message.authorKind,
+      authorId: message.authorId,
+      content: message.content,
+      sentAt: message.sentAt,
+    })
     .from(message)
     .innerJoin(conversation, eq(conversation.id, message.conversationId))
     .where(eq(conversation.ticketId, id))
@@ -75,6 +82,33 @@ async function readableContext(
     .orderBy(desc(mediation.createdAt), desc(mediation.id))
     .limit(1);
   const t = found.ticket;
+  const [consumerRow] = await tx
+    .select({ name: consumer.name })
+    .from(consumer)
+    .where(eq(consumer.id, t.consumerId));
+  const employeeIds = [
+    ...new Set(
+      [
+        t.assigneeId,
+        latestMediation?.mediatorId ?? null,
+        ...latestMessages.map((m) => (m.authorKind === 'EMPLOYEE' ? m.authorId : null)),
+      ].filter((value): value is string => value !== null),
+    ),
+  ];
+  const employeeRows =
+    employeeIds.length > 0
+      ? await tx
+          .select({ name: employee.name })
+          .from(employee)
+          .where(inArray(employee.id, employeeIds))
+      : [];
+  const knownNames = [
+    ...new Set(
+      [consumerRow?.name, ...employeeRows.map((row) => row.name)]
+        .map((value) => value?.trim())
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ];
   return {
     ticket: t,
     mediation: latestMediation,
@@ -89,8 +123,11 @@ async function readableContext(
       resolutionPath: t.resolutionPath,
       createdAt: t.createdAt,
       events,
-      messages: latestMessages.reverse(),
+      messages: latestMessages
+        .reverse()
+        .map(({ authorKind, content, sentAt }) => ({ authorKind, content, sentAt })),
       mediationStatus: latestMediation?.status ?? null,
+      knownNames,
     },
   };
 }
@@ -137,10 +174,12 @@ export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { a
           .where(eq(category.enabled, true))
           .orderBy(asc(category.name), asc(category.id)),
       );
+      const account = accountOf(request);
       return ai.complaintAssist({
         problem: request.body.problem,
         request: request.body.request || undefined,
         categories,
+        knownNames: account.name ? [account.name] : [],
       });
     },
   );

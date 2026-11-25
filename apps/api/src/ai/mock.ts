@@ -156,9 +156,9 @@ const formatDate = (date: Date) =>
   date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
 // What the mock quotes back is redacted too, so a summary or draft never repeats personal data.
-function firstSentence(text: string, max = 160): string {
+function firstSentence(text: string, max = 160, knownNames?: readonly string[]): string {
   const sentence =
-    redactText(text)
+    redactText(text, knownNames)
       .replace(/\s+/g, ' ')
       .trim()
       .split(/(?<=[.!?])\s/)[0] ?? '';
@@ -220,33 +220,36 @@ export function nextStep(context: TicketContext): string {
 }
 
 function summarize(context: TicketContext): TicketAiSummaryResponse {
+  const names = context.knownNames;
   const staffReplies = context.messages.filter((m) => m.authorKind === 'EMPLOYEE').length;
   const consumerMessages = context.messages.filter((m) => m.authorKind === 'CONSUMER').length;
-  const keyPoints = [`Problema relatado: ${firstSentence(context.problem)}`];
-  if (context.details) keyPoints.push(`Detalhes: ${firstSentence(context.details)}`);
+  const keyPoints = [`Problema relatado: ${firstSentence(context.problem, 160, names)}`];
+  if (context.details) keyPoints.push(`Detalhes: ${firstSentence(context.details, 160, names)}`);
   if (context.proposedSolution) {
-    keyPoints.push(`O consumidor pede: ${firstSentence(context.proposedSolution)}`);
+    keyPoints.push(`O consumidor pede: ${firstSentence(context.proposedSolution, 160, names)}`);
   }
   keyPoints.push(
     `Conversa: ${consumerMessages} mensagem(ns) do consumidor e ${staffReplies} resposta(s) da empresa.`,
   );
   if (context.mediationStatus) keyPoints.push('Há uma mediação registrada para este caso.');
   const latest = context.events.at(-1);
-  if (latest?.note) keyPoints.push(`Última observação no andamento: ${firstSentence(latest.note)}`);
+  if (latest?.note) {
+    keyPoints.push(`Última observação no andamento: ${firstSentence(latest.note, 160, names)}`);
+  }
 
   return {
     summary:
-      `${TYPE_TEXT[context.type]} na categoria “${context.categoryName}”, ` +
+      `${TYPE_TEXT[context.type]} na categoria “${redactText(context.categoryName, names)}”, ` +
       `aberta em ${formatDate(context.createdAt)} e atualmente ${STATUS_TEXT[context.status]}. ` +
-      `O consumidor relata: ${firstSentence(context.problem, 200)}`,
+      `O consumidor relata: ${firstSentence(context.problem, 200, names)}`,
     keyPoints,
     suggestedNextStep: nextStep(context),
     sentiment: sentimentOf(context),
   };
 }
 
-function quoted(text: string, max = 120): string {
-  const clean = redactText(text)
+function quoted(text: string, max = 120, knownNames?: readonly string[]): string {
+  const clean = redactText(text, knownNames)
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.!?]+$/, '');
@@ -254,9 +257,10 @@ function quoted(text: string, max = 120): string {
 }
 
 function replyDraft(context: TicketContext, tone: AiReplyTone): TicketAiReplyDraftResponse {
-  const subject = quoted(context.problem);
+  const names = context.knownNames;
+  const subject = quoted(context.problem, 120, names);
   const request = context.proposedSolution
-    ? ` Registramos o seu pedido: ${quoted(context.proposedSolution)}.`
+    ? ` Registramos o seu pedido: ${quoted(context.proposedSolution, 120, names)}.`
     : '';
   const question = context.messages
     .filter((m) => m.authorKind === 'CONSUMER')

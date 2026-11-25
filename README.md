@@ -568,13 +568,16 @@ against a schema, parsed strictly with Zod. An upstream error status, a timeout,
 network failure or output outside the schema becomes `503 AI assistance is
 unavailable`; the log records the provider and a reason code only.
 
-**LGPD.** Before any text reaches a remote provider, `src/ai/redact.ts` replaces CPFs,
-CNPJs, e-mails, Brazilian phone numbers, 13–19 digit card and account numbers and
-tracking codes with markers such as `[CPF]`. Prompts never include a consumer's or
-employee's name, e-mail, CPF, the tracking code or any key: a chamado is described by
-its type, status, category, texts, andamento and recent messages, with authors as
-"consumidor" or "empresa". Prompts, responses and keys are never logged. Choosing a
-remote provider for real consumers still needs a legal decision; see TODO.md.
+**LGPD.** Prompts never attach structured identity columns (names, e-mails, CPFs,
+tracking codes or keys) — authors appear only as "consumidor", "empresa" or "sistema".
+Before any text reaches a remote provider, `src/ai/redact.ts` scrubs structured PII
+patterns (CPFs, CNPJs, e-mails, Brazilian phone numbers, 13–19 digit space-, hyphen- or
+period-grouped numbers and tracking codes) as well as known account/participant names on
+the chamado from free text and category labels, replacing them with markers such as
+`[CPF]` or `[NOME]`. Arbitrary third-party names typed spontaneously into free text are not
+guaranteed to be caught by pattern matching alone, which is why remote providers are opt-in
+and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
+responses and keys are never logged.
 
 Every result is a suggestion: the API never edits a chamado, files one or sends a
 message from it, and stores nothing about the request. A local moderation pass

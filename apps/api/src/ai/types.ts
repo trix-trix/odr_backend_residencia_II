@@ -24,11 +24,14 @@ export interface ComplaintAssistInput {
   problem: string;
   request: string | undefined;
   categories: readonly AiCategory[];
+  /** Known participant names (such as the signed-in account) scrubbed from free text before remote calls. */
+  knownNames?: readonly string[];
 }
 
 /**
- * What a model may learn about a chamado: no names, e-mails, CPFs, tracking codes or keys, and
- * free text is redacted before it leaves for a remote provider.
+ * What a model may learn about a chamado: structured identity columns (names, e-mails, CPFs,
+ * tracking codes, keys) are never attached, and free text plus category labels are scrubbed for
+ * structured PII and known participant names before leaving for a remote provider.
  */
 export interface TicketContext {
   type: TicketType;
@@ -45,6 +48,8 @@ export interface TicketContext {
   /** The latest messages of every conversation, oldest first. */
   messages: { authorKind: ActorKind; content: string; sentAt: Date }[];
   mediationStatus: MediationStatus | null;
+  /** Known participant names on this chamado (consumer, assignee, mediator, staff authors). */
+  knownNames?: readonly string[];
 }
 
 /** One per provider; the routes and tests depend only on this. */

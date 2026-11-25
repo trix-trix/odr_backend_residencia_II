@@ -20,9 +20,42 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
     ),
     '[TELEFONE]',
   ],
-  // Cards and bank accounts: 13 to 19 digits, possibly grouped.
-  [new RegExp(`${START}\\d(?:[ \\-]?\\d){12,18}${END}`, 'g'), '[NUMERO]'],
+  // Cards and bank accounts: 13 to 19 digits, possibly grouped with spaces, hyphens or periods.
+  [new RegExp(`${START}\\d(?:[ .\\-]?\\d){12,18}${END}`, 'g'), '[NUMERO]'],
 ];
+
+const NAME_CONNECTORS = new Set(['das', 'dos', 'del', 'van', 'von']);
+const PLACEHOLDER_TOKENS = new Set([
+  'email',
+  'codigo',
+  'cnpj',
+  'cpf',
+  'telefone',
+  'numero',
+  'nome',
+]);
+
+function nameCandidates(knownNames: readonly string[]): string[] {
+  const candidates = new Set<string>();
+  for (const raw of knownNames) {
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    if (!trimmed) continue;
+    candidates.add(trimmed);
+    for (const part of trimmed.split(' ')) {
+      const normalized = part.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      if (
+        part.length >= 3 &&
+        !NAME_CONNECTORS.has(normalized) &&
+        !PLACEHOLDER_TOKENS.has(normalized)
+      ) {
+        candidates.add(part);
+      }
+    }
+  }
+  return [...candidates].sort((a, b) => b.length - a.length);
+}
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export interface Redaction {
   text: string;
@@ -30,15 +63,24 @@ export interface Redaction {
   redacted: boolean;
 }
 
-export function redact(text: string): Redaction {
+export function redact(text: string, knownNames: readonly string[] = []): Redaction {
   let result = text;
   for (const [pattern, replacement] of PATTERNS) {
     result = result.replace(pattern, replacement);
   }
+  const names = nameCandidates(knownNames);
+  if (names.length > 0) {
+    const pattern = new RegExp(
+      `(?<!\\p{L})(?:${names.map(escapeRegExp).join('|')})(?!\\p{L})`,
+      'giu',
+    );
+    result = result.replace(pattern, '[NOME]');
+  }
   return { text: result, redacted: result !== text };
 }
 
-export const redactText = (text: string) => redact(text).text;
+export const redactText = (text: string, knownNames?: readonly string[]) =>
+  redact(text, knownNames).text;
 
 /** Whether free text carries anything `redact` would remove. */
 export const containsPersonalData = (text: string) => redact(text).redacted;

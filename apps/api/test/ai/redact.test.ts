@@ -14,6 +14,7 @@ describe('redact', () => {
     ['Celular 11 987654321', 'Celular [TELEFONE]'],
     ['Recado 98765-4321', 'Recado [TELEFONE]'],
     ['Cartão 4111 1111 1111 1111', 'Cartão [NUMERO]'],
+    ['Cartão 4111.1111.1111.1111', 'Cartão [NUMERO]'],
     ['Conta 1234567890123', 'Conta [NUMERO]'],
     ['Cartão 4111-1111-1111-1111-123', 'Cartão [NUMERO]'],
     ['Código K7QM-4TXP-92HD', 'Código [CODIGO]'],
@@ -32,5 +33,17 @@ describe('redact', () => {
       text: '[EMAIL] e [EMAIL], CPF [CPF] e [CPF]',
       redacted: true,
     });
+  });
+
+  it('redacts known participant full names and tokens without touching connectors', () => {
+    const input =
+      'A atendente Maria das Dores e Souza ligou para Maria; João dos Santos respondeu.';
+    expect(redact(input, ['Maria das Dores', 'João dos Santos'])).toStrictEqual({
+      text: 'A atendente [NOME] e Souza ligou para [NOME]; [NOME] respondeu.',
+      redacted: true,
+    });
+    expect(redactText('Contato com ana@example.com para Ana', ['Ana'])).toBe(
+      'Contato com [EMAIL] para [NOME]',
+    );
   });
 });
