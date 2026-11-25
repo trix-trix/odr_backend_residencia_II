@@ -192,7 +192,7 @@ describe('RegistrationWizard', () => {
 
     expect(await screen.findByText('Preencha este campo.')).toBeTruthy();
     expect(screen.getByLabelText('Descreva o problema')).toBeTruthy();
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Cobrança indevida/ })).toBeNull();
     expect(currentStepText()).toBe('1. Informar problema');
   });
 
@@ -231,6 +231,24 @@ describe('RegistrationWizard', () => {
     );
     expect(screen.getByTestId('tracking-code').textContent).toBe(TRACKING_CODE);
     expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+
+  it('lets the consumer choose Denúncia, displays it in review, and submits type DENUNCIA', async () => {
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(screen.getByRole('radio', { name: /Denúncia/ }));
+    await fillUntilReview(user);
+
+    expect(screen.getByText('Denúncia')).toBeTruthy();
+
+    await user.click(submitButton());
+
+    await screen.findByRole('heading', { name: 'Reclamação registrada' });
+    expect(createTicketMock).toHaveBeenCalledTimes(1);
+    expect(createTicketMock.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ type: 'DENUNCIA', categoryId: CATEGORY_ID, problem: PROBLEM }),
+    );
   });
 
   it('shows a service error in an alert and stays on the review step', async () => {

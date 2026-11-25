@@ -58,8 +58,10 @@ whatever host ports are free, so `pnpm compose:env` asks Compose where they
 landed, creates the `residencia` and `residencia_test` databases if they are
 missing, and writes the URLs plus a generated `SESSION_SECRET` to
 `apps/api/.env`. Rerun it if the containers are recreated. It keeps an existing
-secret, so rerunning does not sign anyone out. The file also sets
-`SESSION_COOKIE_SECURE=false`, which is only for local HTTP.
+secret and preserves user-configured optional variables (`STAFF_LOGIN_SIMULATION`,
+`AI_*`, `MAIL_*`, `GOVBR_*`, etc.), so rerunning does not sign anyone out or
+wipe local settings. The file also sets `SESSION_COOKIE_SECURE=false`, which is
+only for local HTTP.
 
 The API applies pending migrations at startup (`DATABASE_MIGRATE_ON_START`,
 default `true`). `pnpm --filter @residencia/api db:migrate` applies them
@@ -79,12 +81,19 @@ pnpm --filter @residencia/api seed:demo
 The seed is idempotent. It makes sure the company `demo-residencia` exists
 (created through the same function as signup), with two sectors (Atendimento,
 Financeiro), five categories and four employees: an administrator, a manager
-and two mediators, with fixed, obviously fake CPFs. Running it again, or against
-a `demo-residencia` created by hand, only adds what is missing and never changes
-an existing row. It prints the staff table at the end. Open
-`/e/demo-residencia/entrar` in the frontend and, under "Entrar como funcionário
-(simulação do gov.br)", type one of the printed CPFs. It refuses to run when
-`NODE_ENV` is `production`.
+and two mediators, with fixed, obviously fake CPFs. Right after the base seed,
+it also populates a presentation showcase (`seedDemoShowcase`): company
+branding, an identified demo consumer (`consumidor@demo.residencia.test` /
+`SenhaDemo123!`), an anonymous demo consumer, and eight deterministic chamados
+(`DEMO-0001`–`DEMO-0008`) spanning every lifecycle status, both `RECLAMACAO` and
+`DENUNCIA`, conversations, active and formalised mediations/agreements,
+notifications, and answered/pending satisfaction surveys. Running it again, or
+against a `demo-residencia` created by hand, only adds what is missing and never
+changes or duplicates an existing row. It prints the staff table and demo
+consumer credentials at the end. Open `/e/demo-residencia/entrar` in the
+frontend and either sign in as the demo consumer or, under "Entrar como
+funcionário (simulação do gov.br)", type one of the printed CPFs. It refuses to
+run when `NODE_ENV` is `production`.
 
 **The simulation signs in anyone who knows a staff CPF, with no password.** The
 API refuses to start with `STAFF_LOGIN_SIMULATION=true` and `NODE_ENV=production`,
@@ -368,8 +377,8 @@ must be served over HTTPS; behind a TLS-terminating proxy set
 Secure cookie. Sessions expire after 30 minutes of inactivity
 (`SESSION_TIMEOUT_SECONDS`): every request pushes the Redis key's expiry out
 again. Keys live under `residencia:session:sessions:<id>`
-(`SESSION_NAMESPACE`); future WebSocket signaling should use separate keys and
-channels. Companies share the database and the Redis namespace; a session
+(`SESSION_NAMESPACE`); live WebSocket streams use separate pub/sub channels under
+`<REDIS_NAMESPACE>:topic:`. Companies share the database and the Redis namespace; a session
 carries its `companyId`.
 
 An unauthenticated visitor has no account at all and is never assigned a shared
@@ -521,7 +530,27 @@ conversations, and anyone else gets `404`.
 | `GET /api/conversations/{id}/messages` | `MessagePage`, newest first; `nextCursor` reaches older messages (`?cursor=`, `?pageSize=`). A malformed cursor is `400`. Each message carries its author's name and its confirmed files. |
 | `POST /api/conversations/{id}/messages` | `SendMessageRequest`; `201` with the `MessageResponse`. The consumer posts with `TICKET_REPLY`; staff post with `TICKET_RESPOND` when they are the assignee or hold `TICKET_ASSIGN` (`403` otherwise). A closed chamado or conversation is `409`. `attachmentIds` must be empty: files go up afterwards through `/api/messages/{id}/attachments`. A staff reply appends a `REPLIED` event. The other side is notified (`NEW_MESSAGE`): the consumer, or the assignee if there is one. An `Idempotency-Key` replays the first message for 24 hours (`200`), remembered in Redis per account. |
 
-Messages are immutable. Delivery is polling; there is no WebSocket channel.
+Messages are immutable. The web client uses an authenticated WebSocket for live
+updates and falls back to polling whenever the stream is unavailable.
+
+## Real-time API
+
+WebSocket routes use the signed-in session cookie and the `?company=<slug>`
+query parameter because browser WebSocket clients cannot set `X-Company`:
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/ws/conversations/{id}?company={slug}` | Subscribes to live messages after checking `canReadTicket` before upgrade. An unreadable or missing conversation is `404`; missing/unknown companies are `404`, and an absent or wrong-company session is `401`. |
+| `GET /api/ws/notifications?company={slug}` | Subscribes to notifications for the signed-in account in that company. |
+
+Each connection first receives `{ type: "ready", companySlug }`. Conversation
+messages arrive as `message.created` with the serialized `MessageResponse`;
+account notices arrive as `notification.created` with notification and ticket
+ids. Redis channels include the company id, and notification channels also
+include account kind and id. Publishing is best effort and happens after the
+database transaction commits. Connections send heartbeat pings, revalidate session and
+ticket access on each heartbeat (closing immediately on logout or replacement, and terminating on
+missed pongs), and the web client reconnects with capped backoff while retaining polling.
 
 In the `MEDIATION` conversation the mediator of the active mediation may also
 post (with `MEDIATION_CONDUCT`) even when not the assignee, and a consumer's
@@ -886,6 +915,19 @@ SMTP credentials are optional, but both `MAIL_SMTP_USER` and `MAIL_SMTP_PASS` mu
 be set together. Connection, greeting, and socket timeouts use
 `MAIL_SMTP_TIMEOUT_SECONDS` (15 by default). Keep credentials out of source control.
 SMTP failures are reduced to safe error metadata before the dispatch worker retries.
+
+**Mailpit locally (optional):**
+
+```sh
+docker compose --profile mail up -d
+pnpm compose:env
+```
+
+When `mailpit` is running, `pnpm compose:env` configures `MAIL_TRANSPORT=smtp`,
+`MAIL_SMTP_HOST=localhost`, `MAIL_SMTP_PORT=<mapped 1025 port>`, and
+`MAIL_SMTP_SECURE=false` automatically (unless a non-local custom `MAIL_SMTP_HOST`
+is already configured in `apps/api/.env`) and prints the Mailpit Web UI address
+(`http://localhost:<mapped 8025 port>`).
 
 ## Tests
 

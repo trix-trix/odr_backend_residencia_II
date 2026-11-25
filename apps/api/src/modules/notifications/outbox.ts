@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { NotificationType } from '@residencia/contracts';
 
@@ -7,6 +8,22 @@ import { notification, notificationOutbox } from '../../db/schema';
 
 export type NotificationRecipient =
   { kind: 'CONSUMER'; id: string } | { kind: 'EMPLOYEE'; id: string };
+
+export interface EnqueuedNotification {
+  id: string;
+  recipient: NotificationRecipient;
+  ticketId: string | null;
+}
+
+const notificationCollection = new AsyncLocalStorage<EnqueuedNotification[]>();
+
+export function collectEnqueuedNotifications<T>(operation: () => Promise<T>) {
+  const notifications: EnqueuedNotification[] = [];
+  return notificationCollection.run(notifications, async () => ({
+    result: await operation(),
+    notifications,
+  }));
+}
 
 export interface NotifyInput {
   recipient: NotificationRecipient;
@@ -38,10 +55,11 @@ export async function enqueueNotification(
   companyId: string,
   now: Date,
   input: NotifyInput,
-): Promise<void> {
+): Promise<EnqueuedNotification> {
   const { recipient, ticketId, type, content } = input;
+  const id = randomUUID();
   await tx.insert(notification).values({
-    id: randomUUID(),
+    id,
     version: 0,
     companyId,
     consumerId: recipient.kind === 'CONSUMER' ? recipient.id : null,
@@ -66,4 +84,7 @@ export async function enqueueNotification(
     attempts: 0,
     createdAt: now,
   });
+  const enqueued = { id, recipient, ticketId };
+  notificationCollection.getStore()?.push(enqueued);
+  return enqueued;
 }

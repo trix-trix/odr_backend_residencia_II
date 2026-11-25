@@ -13,6 +13,7 @@ export * from './errors';
 export * from './mediation';
 export * from './notifications';
 export * from './reports';
+export * from './realtime';
 export * from './satisfaction';
 export * from './surveys';
 export * from './tickets';

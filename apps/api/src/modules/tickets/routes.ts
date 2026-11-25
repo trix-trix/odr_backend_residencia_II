@@ -23,7 +23,8 @@ import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { rateLimit } from '../../plugins/rate-limit';
 import { type Account } from '../auth/account';
-import { enqueueNotification } from '../notifications/outbox';
+import { type EnqueuedNotification, enqueueNotification } from '../notifications/outbox';
+import { publishNotification } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from './access';
 import { generateTrackingCode, isTrackingCode } from './tracking-code';
 
@@ -91,15 +92,16 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
         return response(existing);
       };
       let result: TicketResponse;
+      let notice: EnqueuedNotification | null = null;
       try {
-        result = await withCompany(app.db, companyId, async (tx) => {
+        const created = await withCompany(app.db, companyId, async (tx) => {
           // Serialize retries for this account/key until the transaction commits.
           if (key) {
             await tx.execute(
               sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${companyId}:${account.id}:${key}`}, 0))`,
             );
             const replayed = await replay(tx, key);
-            if (replayed) return replayed;
+            if (replayed) return { ticket: replayed, notice: null };
           }
           const [selected] = await tx
             .select()
@@ -132,14 +134,16 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             actorId: account.id,
             occurredAt: now,
           });
-          await enqueueNotification(tx, companyId, now, {
+          const enqueued = await enqueueNotification(tx, companyId, now, {
             recipient: { kind: 'CONSUMER', id: account.id },
             ticketId: id,
             type: 'STATUS_CHANGED',
             content: 'Seu chamado foi recebido e aguarda atendimento.',
           });
-          return response(await readable(tx, id, account));
+          return { ticket: response(await readable(tx, id, account)), notice: enqueued };
         });
+        result = created.ticket;
+        notice = created.notice;
       } catch (error) {
         if (!key || !isUniqueViolation(error, 'ticket_submission_unique')) throw error;
         // The failed insert aborted that transaction, so the winner is read in a new one.
@@ -147,6 +151,7 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
         if (!replayed) throw httpErrors.conflict('Submission key already used');
         result = replayed;
       }
+      if (notice) await publishNotification(app, companyId, notice);
       return reply.code(201).send({
         ticket: result,
         trackingCode: result.trackingCode,

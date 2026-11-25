@@ -88,7 +88,9 @@ export function ReviewStep({
       ) : null}
 
       <dl className="divide-y">
-        <ReviewRow label="Tipo">{ticketTypeLabels[values.type]}</ReviewRow>
+        <ReviewRow label="Tipo" onEdit={() => onEdit('problem')}>
+          {ticketTypeLabels[values.type]}
+        </ReviewRow>
         <ReviewRow label="Categoria" onEdit={() => onEdit('category')}>
           {categoryName ?? 'Não escolhida'}
         </ReviewRow>

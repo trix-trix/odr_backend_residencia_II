@@ -65,6 +65,7 @@ describe('ReviewStep', () => {
   });
 
   it.each([
+    ['Tipo', 'problem'],
     ['Problema', 'problem'],
     ['Categoria', 'category'],
     ['Data do ocorrido', 'details'],
@@ -75,6 +76,12 @@ describe('ReviewStep', () => {
     await userEvent.click(screen.getByRole('button', { name: `Editar ${label}` }));
 
     expect(onEdit).toHaveBeenCalledWith(step);
+  });
+
+  it('displays Denúncia when that ticket type was selected', () => {
+    renderStep({ values: { ...filled, type: 'DENUNCIA' }, categoryName: 'Atendimento' });
+
+    expect(screen.getByText('Denúncia')).toBeTruthy();
   });
 
   it('lists the errors in an alert', () => {

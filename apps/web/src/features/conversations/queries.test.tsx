@@ -10,6 +10,8 @@ import { listConversations, listMessages, sendMessage } from './api';
 import {
   conversationKeys,
   flattenMessages,
+  MESSAGES_POLL_MS,
+  MESSAGES_SAFETY_POLL_MS,
   useConversations,
   useMessages,
   useSendMessage,
@@ -110,6 +112,11 @@ describe('useMessages', () => {
 
     expect(listMessages).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');
+  });
+
+  it('uses a 60s safety poll when live and 15s polling when not live', () => {
+    expect(MESSAGES_POLL_MS).toBe(15_000);
+    expect(MESSAGES_SAFETY_POLL_MS).toBe(60_000);
   });
 });
 
