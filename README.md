@@ -375,8 +375,8 @@ carries its `companyId`.
 An unauthenticated visitor has no account at all and is never assigned a shared
 guest identity; holding a session or CSRF cookie grants no access to private
 data. That is distinct from an *anonymous consumer*, who does have a persisted
-account. Tracking-code lookup and its authorization are future work; an
-anonymous consumer files and follows their own chamados through their session.
+account. A tracking code can be looked up only after authentication and only
+when the account already has permission to read that chamado.
 
 Sessions name the account that signed in, checked against a schema whenever
 they are read back: a session whose shape no longer matches (after a deploy that
@@ -441,8 +441,9 @@ state machine below.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
-holding one must not by itself authorise reading a chamado; what the anonymous
-lookup endpoint pairs it with is still to be decided.
+holding one must not by itself authorise reading a chamado. Lookup requires an
+authenticated account already allowed to read the ticket; unreadable and
+unknown codes both return `404`.
 
 A **satisfaction survey** opens when a chamado is resolved: resolving creates a
 `satisfaction_survey` row (one per chamado), the consumer answers it once with a
@@ -459,6 +460,7 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 | --- | --- |
 | `POST /api/tickets` | Files a chamado (`CreateTicketRequest`, `categoryId` required, the category must be enabled in the company). Consumers only (`403` for staff). Appends a `SUBMITTED` event and a notification (in-app plus an outbox e-mail) in the same transaction; priority starts as the category's default. Returns `201` with the ticket and its tracking code. |
 | `GET /api/tickets` | The caller's readable chamados, paged (`TicketListQuery`: `status`, `type`, `categoryId`, `sectorId`, `assigneeId`, `q`, `from`, `to`, `sort`, `page`, `pageSize`). `q` matches the problem text literally and case-insensitively; `from` and `to` bound `createdAt`. Scope, count, order and paging run in SQL. |
+| `GET /api/tickets/by-code/{trackingCode}` | Finds a ticket by its tracking code only after authentication, and only when the account may already read that ticket. Returns `404` for malformed, unknown or unreadable codes. Limited to 30 lookups per account per minute. |
 | `GET /api/tickets/{id}` | One chamado; `404` when it does not exist or the caller may not read it. |
 | `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. |
 | `POST /api/tickets/{id}/route` | `RouteTicketRequest`. `TICKET_ASSIGN`. Moves the chamado to an enabled sector of the company (`400` otherwise); `SUBMITTED` becomes `ROUTED`. |

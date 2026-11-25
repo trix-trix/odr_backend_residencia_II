@@ -14,16 +14,18 @@ import {
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { escapeLike } from '../../lib/like';
 import { category, consumer, employee, sector, ticket, ticketEvent } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
+import { rateLimit } from '../../plugins/rate-limit';
 import { type Account } from '../auth/account';
 import { enqueueNotification } from '../notifications/outbox';
 import { canReadTicket, readableTicketsCondition } from './access';
-import { generateTrackingCode } from './tracking-code';
+import { generateTrackingCode, isTrackingCode } from './tracking-code';
 
 const selection = {
   ticket,
@@ -189,6 +191,26 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             totalPages: Math.ceil(matching / q.pageSize),
           },
         };
+      });
+    },
+  );
+  app.get(
+    '/api/tickets/by-code/:trackingCode',
+    {
+      preHandler: rateLimit(app, { name: 'ticket-lookup', max: 30, windowSeconds: 60 }),
+      // Accept any non-slash string here so whitespace-only or oversized params still hit the
+      // rate limit and receive the uniform 404 below instead of disclosing 400 validation errors.
+      schema: { params: z.object({ trackingCode: z.string() }), response: { 200: TicketResponse } },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const code = request.params.trackingCode.trim().toUpperCase();
+      if (!isTrackingCode(code)) throw httpErrors.notFound('Ticket not found');
+      return withCompany(app.db, companyOf(request).id, async (tx) => {
+        const [row] = await queryTickets(tx).where(eq(ticket.trackingCode, code));
+        if (!row || !canReadTicket(account, row.ticket))
+          throw httpErrors.notFound('Ticket not found');
+        return response(row);
       });
     },
   );

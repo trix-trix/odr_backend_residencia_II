@@ -54,8 +54,9 @@ export function getTicket(ticketId: string): Promise<TicketResponse> {
 }
 
 export function getTicketByTrackingCode(trackingCode: string): Promise<TicketResponse> {
+  const normalized = trackingCode.trim().toUpperCase();
   return apiRequest({
-    path: `${TICKETS_PATH}/by-code/${encodeURIComponent(trackingCode)}`,
+    path: `${TICKETS_PATH}/by-code/${encodeURIComponent(normalized)}`,
     schema: TicketResponse,
   });
 }

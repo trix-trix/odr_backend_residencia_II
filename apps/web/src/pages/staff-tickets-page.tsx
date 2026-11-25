@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useSession } from '@/features/auth/queries';
 import { StaffTicketList } from '@/features/tickets/components/staff-ticket-list';
+import { TrackingCodeLookupForm } from '@/features/tickets/components/tracking-code-lookup';
 import { useMyTickets } from '@/features/tickets/queries';
 import { messageForError } from '@/lib/error-messages';
 import { hasPermission } from '@/lib/permissions';
@@ -32,6 +33,7 @@ export function StaffTicketsPage() {
         title="Meus atendimentos"
         description="Acompanhe os chamados disponíveis para o seu perfil."
       />
+      <TrackingCodeLookupForm />
 
       {/* The route guard loads the session first; the list waits here for an account so no query goes out without one. */}
       {account ? (
@@ -184,12 +186,7 @@ function StaffQueue({
             <Button type="submit" className="h-10">
               Buscar
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={clearFilters}
-              className="h-10"
-            >
+            <Button type="button" variant="outline" onClick={clearFilters} className="h-10">
               Limpar filtros
             </Button>
           </div>

@@ -44,7 +44,10 @@ function json(body: unknown, status = 200) {
 }
 
 /** Answers the API by URL. A successful key login makes the session report the account. */
-function stubApi(keyResponse: () => Response) {
+function stubApi(
+  keyResponse: () => Response,
+  lookupResponse?: (url: string) => Response | Promise<Response>,
+) {
   let signedIn = false;
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -54,6 +57,38 @@ function stubApi(keyResponse: () => Response) {
       const response = keyResponse();
       if (response.ok) signedIn = true;
       return response;
+    }
+    if (url.startsWith('/api/tickets/by-code/')) {
+      if (lookupResponse) return lookupResponse(url);
+      if (url.endsWith('K7QM-4TXP-92HD'))
+        return json(
+          {
+            id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+            trackingCode: 'K7QM-4TXP-92HD',
+            type: 'RECLAMACAO',
+            status: 'SUBMITTED',
+            priority: null,
+            problem: 'Teste',
+            categoryId: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+            categoryName: 'Geral',
+            sectorId: null,
+            assigneeId: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            details: null,
+            incidentDate: null,
+            involved: null,
+            proposedSolution: null,
+            resolutionPath: null,
+            resolution: null,
+            resolvedAt: null,
+            closedAt: null,
+            sectorName: null,
+            assignee: null,
+          },
+          200,
+        );
+      return json({ message: 'not found', fieldErrors: {} }, 404);
     }
     return json({ message: 'unexpected request', fieldErrors: {} }, 404);
   });
@@ -121,5 +156,80 @@ describe('KeyLoginPage', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(NOT_FOUND);
     expect(router.state.location.pathname).toBe('/chave');
+  });
+
+  it('looks up the optional tracking code after validating the key', async () => {
+    const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
+    const router = renderAt('/chave');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(
+      screen.getByLabelText('Código de acompanhamento (opcional)'),
+      ' k7qm-4txp-92hd ',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        '/reclamacoes/3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
+      ),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/tickets/by-code/K7QM-4TXP-92HD',
+      expect.anything(),
+    );
+  });
+
+  it('sends a signed-in consumer to their list when the optional code is unreadable', async () => {
+    stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
+    const router = renderAt('/chave');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(screen.getByLabelText('Código de acompanhamento (opcional)'), 'NOPE');
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
+    expect(router.state.location.search).toEqual({ codigoNaoEncontrado: 'NOPE' });
+  });
+
+  it('sends a signed-in consumer to their list with erroConsultaCodigo when lookup fails cleanly', async () => {
+    stubApi(
+      () => json(ANONYMOUS_ACCOUNT, 200),
+      () => json({ message: 'indisponivel', fieldErrors: {} }, 503),
+    );
+    const router = renderAt('/chave');
+    const codeInput = await screen.findByLabelText('Código de acompanhamento (opcional)');
+    const describedById = codeInput.getAttribute('aria-describedby');
+    expect(describedById).toBeTruthy();
+    expect(document.getElementById(describedById!)?.textContent).toContain(
+      'Para ir direto a um caso específico após validar a chave.',
+    );
+
+    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(codeInput, 'k7qm-4txp-92hd');
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
+    expect(router.state.location.search).toEqual({ erroConsultaCodigo: 'K7QM-4TXP-92HD' });
+  });
+
+  it('keeps the submit button disabled while the post-login tracking-code lookup is in flight', async () => {
+    let finishLookup!: (res: Response) => void;
+    stubApi(
+      () => json(ANONYMOUS_ACCOUNT, 200),
+      () =>
+        new Promise<Response>((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    const router = renderAt('/chave');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(
+      screen.getByLabelText('Código de acompanhamento (opcional)'),
+      'K7QM-4TXP-92HD',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+
+    await waitFor(() => {
+      const btn = screen.getByRole('button', { name: /Verificando/ }) as HTMLButtonElement;
+      expect(btn.disabled).toBe(true);
+    });
+    finishLookup(json({ message: 'not found', fieldErrors: {} }, 404));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
   });
 });
