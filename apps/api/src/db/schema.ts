@@ -774,6 +774,10 @@ export const agreement = pgTable(
       columns: [t.companyId, t.mediationId],
       foreignColumns: [mediation.companyId, mediation.id],
     }),
+    // At most one offer awaits a consumer's answer per chamado at a time.
+    uniqueIndex('agreement_one_pending_per_ticket')
+      .on(t.companyId, t.ticketId)
+      .where(sql`${t.status} = 'PENDING'`),
     check('agreement_status_valid', oneOf(t.status, AgreementStatus.options)),
     check('agreement_terms_hash_format', sql`${t.termsHash} ~ '^[0-9a-f]{64}$'`),
     check(

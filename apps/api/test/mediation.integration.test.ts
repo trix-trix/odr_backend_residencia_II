@@ -376,6 +376,14 @@ describe('mediation', () => {
           resolution: 'Acordo cumprido.',
         });
       expect((await resolve()).statusCode).toBe(409);
+      // Cannot close with AGREEMENT until an agreement has actually taken effect.
+      expect(
+        (
+          await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
+            outcome: 'AGREEMENT',
+          })
+        ).statusCode,
+      ).toBe(409);
       // Only the mediator, the assignee or a supervisor closes it.
       const outsider = await insertEmployee(harness.db, {
         companyId: harness.company.id,
@@ -390,6 +398,36 @@ describe('mediation', () => {
           ).post(`/api/mediations/${running.id}/close`, { outcome: 'AGREEMENT' })
         ).statusCode,
       ).toBe(404);
+
+      const terms = 'Acordo formalizado entre as partes.';
+      const proposal = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms,
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      expect(
+        (
+          await w.consumer.post(`/api/agreements/${proposal.id}/accept`, {
+            accepted: true,
+            termsHash: sha(terms),
+          })
+        ).statusCode,
+      ).toBe(200);
+      // Once an agreement is effective, closing without agreement or recording no agreement fails.
+      expect(
+        (
+          await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
+            outcome: 'NO_AGREEMENT',
+          })
+        ).statusCode,
+      ).toBe(409);
+      expect(
+        (await act(w.mediatorA.browser, w.ticketId, 'no-agreement', { reason: 'NO_AGREEMENT' }))
+          .statusCode,
+      ).toBe(409);
 
       const closed = await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
         outcome: 'AGREEMENT',
@@ -452,6 +490,22 @@ describe('mediation', () => {
           })
         ).statusCode,
       ).toBe(409);
+      expect(
+        await violatedConstraint(
+          harness.db.insert(agreement).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: harness.company.id,
+            ticketId: w.ticketId,
+            mediationId: running.id,
+            terms: 'Duplicado',
+            termsHash: sha('Duplicado'),
+            status: 'PENDING',
+            acceptanceDeadlineAt: new Date(inADay()),
+            createdAt: new Date(),
+          }),
+        ),
+      ).toBe('agreement_one_pending_per_ticket');
 
       const answer = (browser: Browser, payload: object) =>
         browser.post(`/api/agreements/${proposal.id}/accept`, payload);
@@ -573,6 +627,36 @@ describe('mediation', () => {
         (await w.consumer.get(`/api/tickets/${w.ticketId}/agreements`)).json(),
       );
       expect(listed!.status).toBe('EXPIRED');
+    });
+
+    it('creates a replacement agreement and keeps the mediation in AGREEMENT_PENDING after unseen expiry', async () => {
+      const w = await world();
+      await inMediation(w);
+      const first = AgreementResponse.parse(
+        (
+          await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+            terms: 'Primeira proposta.',
+            acceptanceDeadlineAt: inADay(),
+          })
+        ).json(),
+      );
+      await harness.db
+        .update(agreement)
+        .set({ acceptanceDeadlineAt: new Date(Date.now() - 1000) })
+        .where(eq(agreement.id, first.id));
+
+      // Without reading GET first, posting a replacement expires the overdue one and moves the
+      // mediation back from IN_PROGRESS to AGREEMENT_PENDING.
+      const replacement = await act(w.mediatorA.browser, w.ticketId, 'agreements', {
+        terms: 'Segunda proposta.',
+        acceptanceDeadlineAt: inADay(),
+      });
+      expect(replacement.statusCode).toBe(201);
+      expect(AgreementResponse.parse(replacement.json()).status).toBe('PENDING');
+      const [waiting] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(waiting!.status).toBe('AGREEMENT_PENDING');
     });
   });
 

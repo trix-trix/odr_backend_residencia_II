@@ -19,11 +19,11 @@ import {
   RefuseMediationRequest,
   type TicketEventKind,
 } from '@residencia/contracts';
-import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type Executor, withCompany } from '../../db';
+import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import {
   type Agreement,
   type AgreementAcceptance,
@@ -417,9 +417,36 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
           throw httpErrors.conflict('Mediation is not under way');
         }
         const step = { companyId, account, now: new Date() };
+        await expireAgreements(tx, found.ticket.id, step.now, { all: false });
+        const [fresh] = await tx
+          .select()
+          .from(mediation)
+          .where(eq(mediation.id, found.mediation.id));
+        if (!fresh || (fresh.status !== 'IN_PROGRESS' && fresh.status !== 'AGREEMENT_PENDING')) {
+          throw httpErrors.conflict('Mediation is not under way');
+        }
+        const [effective] = await tx
+          .select({ id: agreement.id })
+          .from(agreement)
+          .where(
+            and(
+              eq(agreement.ticketId, found.ticket.id),
+              eq(agreement.status, 'EFFECTIVE'),
+              or(eq(agreement.mediationId, fresh.id), isNull(agreement.mediationId)),
+            ),
+          )
+          .limit(1);
+        if (request.body.outcome === 'AGREEMENT' && !effective) {
+          throw httpErrors.conflict('An effective agreement is required to close with agreement');
+        }
+        if (request.body.outcome === 'NO_AGREEMENT' && effective) {
+          throw httpErrors.conflict(
+            'Cannot close without agreement after an agreement took effect',
+          );
+        }
         const updated = await updateMediation(
           tx,
-          found.mediation,
+          fresh,
           { status: 'CLOSED', closedAt: step.now },
           step.now,
         );
@@ -509,7 +536,6 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
         if (deadline <= step.now) {
           throw httpErrors.badRequest('Acceptance deadline must be in the future');
         }
-        let linked: Mediation | undefined = running;
         if (body.mediationId !== undefined) {
           const [named] = await tx
             .select()
@@ -519,7 +545,6 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
           if (named.status !== 'IN_PROGRESS' && named.status !== 'AGREEMENT_PENDING') {
             throw httpErrors.conflict('Mediation is not under way');
           }
-          linked = named;
         }
         await expireAgreements(tx, current.id, step.now, { all: false });
         const [pending] = await tx
@@ -529,22 +554,44 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
           .limit(1);
         if (pending) throw httpErrors.conflict('An agreement is already awaiting acceptance');
 
-        const [row] = await tx
-          .insert(agreement)
-          .values({
-            id: randomUUID(),
-            version: 0,
-            companyId,
-            ticketId: current.id,
-            mediationId: linked?.id ?? null,
-            terms: body.terms,
-            termsHash: termsHashOf(body.terms),
-            status: 'PENDING',
-            acceptanceDeadlineAt: deadline,
-            createdAt: step.now,
-            effectiveAt: null,
-          })
-          .returning();
+        // Re-read after expiring overdue agreements: expiry may have bumped the mediation's
+        // version and returned its status from AGREEMENT_PENDING to IN_PROGRESS.
+        const linked =
+          body.mediationId !== undefined
+            ? (
+                await tx
+                  .select()
+                  .from(mediation)
+                  .where(
+                    and(eq(mediation.id, body.mediationId), eq(mediation.ticketId, current.id)),
+                  )
+              )[0]
+            : await activeMediation(tx, current.id, ['IN_PROGRESS', 'AGREEMENT_PENDING']);
+
+        let row: Agreement | undefined;
+        try {
+          [row] = await tx
+            .insert(agreement)
+            .values({
+              id: randomUUID(),
+              version: 0,
+              companyId,
+              ticketId: current.id,
+              mediationId: linked?.id ?? null,
+              terms: body.terms,
+              termsHash: termsHashOf(body.terms),
+              status: 'PENDING',
+              acceptanceDeadlineAt: deadline,
+              createdAt: step.now,
+              effectiveAt: null,
+            })
+            .returning();
+        } catch (error) {
+          if (isUniqueViolation(error, 'agreement_one_pending_per_ticket')) {
+            throw httpErrors.conflict('An agreement is already awaiting acceptance');
+          }
+          throw error;
+        }
         if (!row) throw new Error('Agreement insert returned nothing');
         // The company proposes the terms, so its acceptance is recorded with them.
         const acceptances = await tx
@@ -741,6 +788,14 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
         const active = await activeMediation(tx, current.id);
         requireCaseworker(account, current, active);
         requireStatus(current, IN_WORK);
+        const [effective] = await tx
+          .select({ id: agreement.id })
+          .from(agreement)
+          .where(and(eq(agreement.ticketId, current.id), eq(agreement.status, 'EFFECTIVE')))
+          .limit(1);
+        if (effective) {
+          throw httpErrors.conflict('Cannot record no agreement after an agreement took effect');
+        }
         const step = { companyId, account, now: new Date() };
         await expireAgreements(tx, current.id, step.now, { all: true });
         if (active) {

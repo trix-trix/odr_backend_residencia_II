@@ -1,6 +1,6 @@
 {
-  "id": "0d015ccf-f2a3-4769-93d4-0d5342e79039",
-  "prevId": "0238e003-44a9-4009-9898-a27cd5ce1d97",
+  "id": "9168d98a-b59c-4c66-abff-fd3a7acc79f2",
+  "prevId": "54e22f00-7bc4-49a7-97e0-f7d8ba9c1bc5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -76,6 +76,28 @@
         }
       },
       "indexes": {
+        "agreement_one_pending_per_ticket": {
+          "name": "agreement_one_pending_per_ticket",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"agreement\".\"status\" = 'PENDING'",
+          "concurrently": false
+        },
         "agreement_ticket_id_index": {
           "name": "agreement_ticket_id_index",
           "columns": [

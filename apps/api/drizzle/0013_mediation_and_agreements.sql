@@ -59,6 +59,7 @@ ALTER TABLE "mediation" ADD CONSTRAINT "mediation_company_fk" FOREIGN KEY ("comp
 ALTER TABLE "mediation" ADD CONSTRAINT "mediation_ticket_fk" FOREIGN KEY ("company_id","ticket_id") REFERENCES "public"."ticket"("company_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mediation" ADD CONSTRAINT "mediation_mediator_fk" FOREIGN KEY ("company_id","mediator_id") REFERENCES "public"."employee"("company_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mediation" ADD CONSTRAINT "mediation_conversation_fk" FOREIGN KEY ("company_id","conversation_id") REFERENCES "public"."conversation"("company_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "agreement_one_pending_per_ticket" ON "agreement" USING btree ("company_id","ticket_id") WHERE "agreement"."status" = 'PENDING';--> statement-breakpoint
 CREATE INDEX "agreement_ticket_id_index" ON "agreement" USING btree ("ticket_id");--> statement-breakpoint
 CREATE INDEX "agreement_mediation_id_index" ON "agreement" USING btree ("mediation_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "mediation_one_active_per_ticket" ON "mediation" USING btree ("company_id","ticket_id") WHERE "mediation"."status" IN ('FORWARDED', 'IN_PROGRESS', 'AGREEMENT_PENDING');--> statement-breakpoint
