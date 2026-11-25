@@ -32,6 +32,15 @@ export function MyTicketsPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {search.erroConsultaCodigo ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Você entrou com sua chave de acesso, mas não foi possível consultar o código{' '}
+            {search.erroConsultaCodigo} agora. Tente consultá-lo novamente abaixo ou abra um caso na
+            lista.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <TicketList
         tickets={tickets.data?.data ?? []}

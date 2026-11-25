@@ -130,10 +130,12 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Implement password recovery and email verification for identified
   consumers. Employees need neither, holding no password.
 - [x] Settle authenticated tracking-code lookup: the code is an identifier,
-  never a credential. The caller must authenticate and already be allowed to
-  read the ticket; unreadable, malformed and unknown codes all return `404`.
-  Anonymous tracking and reply authorization, and whether an anonymous case can
-  later be linked to an account, remain undecided. There is deliberately no
+  never a credential. `GET /api/tickets/by-code/:trackingCode` requires an
+  authenticated session and enforces `canReadTicket` (`404` for unreadable,
+  malformed, and unknown codes).
+- [ ] Specify unauthenticated anonymous tracking-code access, anonymous
+  reply authorization without an account session, and whether an anonymous case
+  can later be linked to an identified account. There is deliberately no
   recovery of the access key: only its hash is stored.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
@@ -278,9 +280,12 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Persist a chamado and its initial state, linked to the consumer that filed
   it — anonymous or identified, since both hold an account — with a `TrackingCode`
   issued to every ticket and unique across them.
-- [x] Provide authenticated tracking-code lookup with the same ownership and
-  staff-scope checks as ticket detail. Anonymous code-based lookup and replies
-  remain unresolved because the code alone cannot authorize access.
+- [x] Provide authenticated tracking-code lookup (`GET /api/tickets/by-code/:trackingCode`)
+  with the same ownership and staff-scope checks as ticket detail, plus a
+  one-step access-key + code lookup UI for anonymous consumers.
+- [ ] Provide unauthenticated anonymous code-based lookup and replies without an
+  access-key session (if ever desired; undecided because the code alone cannot
+  authorize access).
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
   with ownership checks. List, detail and andamento exist (`GET /api/tickets`,
   `/{id}`, `/{id}/events`); replies do not.

@@ -65,8 +65,12 @@ function pagina(data: TicketSummary[], page = 1, totalPages = 1): TicketPage {
   return { data, pagination: { page, pageSize: 20, total: data.length, totalPages } };
 }
 
-/** Renders the whole app at `/reclamacoes`; `lista` answers `GET /api/tickets?...`. */
-function renderApp(sessao: AuthSessionResponse, lista: (url: URL) => Response) {
+/** Renders the whole app at `path`; `lista` answers `GET /api/tickets?...`. */
+function renderApp(
+  sessao: AuthSessionResponse,
+  lista: (url: URL) => Response,
+  path = '/reclamacoes',
+) {
   const chamadas: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -81,10 +85,7 @@ function renderApp(sessao: AuthSessionResponse, lista: (url: URL) => Response) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const router = createAppRouter(
-    queryClient,
-    createMemoryHistory({ initialEntries: ['/reclamacoes'] }),
-  );
+  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -175,5 +176,35 @@ describe('MyTicketsPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
     expect(chamadas.some((url) => url.includes('/api/tickets?'))).toBe(false);
+  });
+
+  it('shows not-found and transient lookup error alerts from key sign-in and tolerates malformed query values', async () => {
+    renderApp(
+      sessaoAutenticada,
+      () => json(pagina([chamado])),
+      '/reclamacoes?codigoNaoEncontrado=%22NOPE%22',
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'o código NOPE não foi encontrado entre seus casos',
+    );
+    cleanup();
+
+    renderApp(
+      sessaoAutenticada,
+      () => json(pagina([chamado])),
+      '/reclamacoes?erroConsultaCodigo=%22K7QM-4TXP-92HD%22',
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'não foi possível consultar o código K7QM-4TXP-92HD agora',
+    );
+    cleanup();
+
+    renderApp(
+      sessaoAutenticada,
+      () => json(pagina([chamado])),
+      '/reclamacoes?codigoNaoEncontrado=1234',
+    );
+    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

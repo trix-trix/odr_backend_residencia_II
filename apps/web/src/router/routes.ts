@@ -80,7 +80,10 @@ const keyLoginRoute = createRoute({
   component: KeyLoginPage,
 });
 
-const myTicketsSearch = z.object({ codigoNaoEncontrado: z.string().optional() });
+const myTicketsSearch = z.object({
+  codigoNaoEncontrado: z.string().optional().catch(undefined),
+  erroConsultaCodigo: z.string().optional().catch(undefined),
+});
 
 /** Any signed-in account, anonymous consumers included, can file and follow a chamado. */
 const myTicketsRoute = createRoute({

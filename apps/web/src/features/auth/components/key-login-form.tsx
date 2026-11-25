@@ -14,18 +14,26 @@ import { validate, type FieldErrors } from '@/lib/validate';
 
 const HELP_ID = 'key-login-help';
 const KEY_ERROR_ID = 'key-login-key-error';
+const TRACKING_HELP_ID = 'key-login-tracking-code-help';
 
 /** Lets a visitor who registered a case without signing in return to it with their key. */
 export function KeyLoginForm({
   onSuccess,
 }: {
-  onSuccess: (account: AccountResponse, ticketId?: string, notFoundCode?: string) => void;
+  onSuccess: (
+    account: AccountResponse,
+    ticketId?: string,
+    notFoundCode?: string,
+    lookupFailedCode?: string,
+  ) => void;
 }) {
   const [key, setKey] = useState('');
   const [trackingCode, setTrackingCode] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
   const [errors, setErrors] = useState<FieldErrors | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const keyLogin = useKeyLogin();
+  const isSubmitting = keyLogin.isPending || lookingUp;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,16 +59,18 @@ export function KeyLoginForm({
       return;
     }
     const normalized = code.toUpperCase();
+    setLookingUp(true);
     try {
       const ticket = await getTicketByTrackingCode(normalized);
       onSuccess(account, ticket.id);
     } catch (error) {
-      if (!(error instanceof ApiRequestError && error.status === 404)) {
-        setFormError(
-          toFormFailure(error, 'Não foi possível consultar o código. Tente novamente.').message,
-        );
+      if (error instanceof ApiRequestError && error.status === 404) {
+        onSuccess(account, undefined, normalized);
+      } else {
+        onSuccess(account, undefined, undefined, normalized);
       }
-      onSuccess(account, undefined, normalized);
+    } finally {
+      setLookingUp(false);
     }
   }
 
@@ -100,10 +110,11 @@ export function KeyLoginForm({
           placeholder="Ex.: K7QM-4TXP-92HD"
           autoComplete="off"
           spellCheck={false}
+          aria-describedby={TRACKING_HELP_ID}
           value={trackingCode}
           onChange={(event) => setTrackingCode(event.target.value)}
         />
-        <p className="text-sm text-muted-foreground">
+        <p id={TRACKING_HELP_ID} className="text-sm text-muted-foreground">
           Para ir direto a um caso específico após validar a chave.
         </p>
       </div>
@@ -114,8 +125,8 @@ export function KeyLoginForm({
         </Alert>
       ) : null}
 
-      <Button type="submit" disabled={keyLogin.isPending}>
-        {keyLogin.isPending ? (
+      <Button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? (
           <>
             <LoadingSpinner aria-hidden="true" />
             Verificando…

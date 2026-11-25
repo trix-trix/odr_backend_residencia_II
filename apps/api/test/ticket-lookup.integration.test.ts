@@ -80,8 +80,16 @@ describe('authenticated tracking-code lookup', () => {
     ).toBe(200);
     const other = await consumer();
     expect((await other.get(`/api/tickets/by-code/${ticket.trackingCode}`)).statusCode).toBe(404);
-    expect((await owner.get('/api/tickets/by-code/not-a-code')).statusCode).toBe(404);
-    expect((await owner.get('/api/tickets/by-code/ZZZZ-XXXX-0000')).statusCode).toBe(404);
+    for (const invalidPath of [
+      '/api/tickets/by-code/not-a-code',
+      '/api/tickets/by-code/ZZZZ-XXXX-2222',
+      '/api/tickets/by-code/%20%20',
+      `/api/tickets/by-code/${'K'.repeat(40)}`,
+    ]) {
+      const invalid = await owner.get(invalidPath);
+      expect(invalid.statusCode).toBe(404);
+      expect(invalid.json()).toMatchObject({ message: 'Ticket not found' });
+    }
   });
 
   it('allows an identified consumer to look up their own ticket', async () => {
@@ -152,10 +160,13 @@ describe('authenticated tracking-code lookup', () => {
 
   it('limits lookups by authenticated account', async () => {
     const owner = await consumer();
+    const another = await consumer();
     const ticket = await submit(owner);
     for (let index = 0; index < 30; index += 1) {
       expect((await owner.get(`/api/tickets/by-code/${ticket.trackingCode}`)).statusCode).toBe(200);
     }
     expect((await owner.get(`/api/tickets/by-code/${ticket.trackingCode}`)).statusCode).toBe(429);
+    // A second authenticated account on the same IP keeps its own bucket.
+    expect((await another.get(`/api/tickets/by-code/${ticket.trackingCode}`)).statusCode).toBe(404);
   });
 });

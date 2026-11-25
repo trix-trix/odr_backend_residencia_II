@@ -14,13 +14,18 @@ export function KeyLoginPage() {
       <Card>
         <CardContent className="flex flex-col gap-4">
           <KeyLoginForm
-            onSuccess={(_account, ticketId, notFoundCode) => {
+            onSuccess={(_account, ticketId, notFoundCode, lookupFailedCode) => {
               if (ticketId) {
                 void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId } });
               } else if (notFoundCode) {
                 void navigate({
                   to: '/reclamacoes',
                   search: { codigoNaoEncontrado: notFoundCode },
+                });
+              } else if (lookupFailedCode) {
+                void navigate({
+                  to: '/reclamacoes',
+                  search: { erroConsultaCodigo: lookupFailedCode },
                 });
               } else {
                 void navigate({ to: '/' });

@@ -11,10 +11,10 @@ import {
   TicketPage,
   TicketListQuery,
   TicketEventList,
-  TrackingCodeParam,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { escapeLike } from '../../lib/like';
@@ -198,13 +198,15 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
     '/api/tickets/by-code/:trackingCode',
     {
       preHandler: rateLimit(app, { name: 'ticket-lookup', max: 30, windowSeconds: 60 }),
-      schema: { params: TrackingCodeParam, response: { 200: TicketResponse } },
+      // Accept any non-slash string here so whitespace-only or oversized params still hit the
+      // rate limit and receive the uniform 404 below instead of disclosing 400 validation errors.
+      schema: { params: z.object({ trackingCode: z.string() }), response: { 200: TicketResponse } },
     },
     async (request) => {
       const account = accountOf(request);
       const code = request.params.trackingCode.trim().toUpperCase();
+      if (!isTrackingCode(code)) throw httpErrors.notFound('Ticket not found');
       return withCompany(app.db, companyOf(request).id, async (tx) => {
-        if (!isTrackingCode(code)) throw httpErrors.notFound('Ticket not found');
         const [row] = await queryTickets(tx).where(eq(ticket.trackingCode, code));
         if (!row || !canReadTicket(account, row.ticket))
           throw httpErrors.notFound('Ticket not found');
