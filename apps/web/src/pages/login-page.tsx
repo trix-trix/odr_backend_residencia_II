@@ -70,7 +70,7 @@ export function LoginPage() {
                 to="/chave"
                 className="font-medium text-foreground underline-offset-4 hover:underline"
               >
-                Já tenho uma chave
+                Já tenho um código
               </Link>
             </p>
           </nav>

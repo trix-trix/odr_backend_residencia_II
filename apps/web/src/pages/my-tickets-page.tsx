@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useSession } from '@/features/auth/queries';
 import { TicketList } from '@/features/tickets/components/ticket-list';
 import { TrackingCodeLookupForm } from '@/features/tickets/components/tracking-code-lookup';
 import { useMyTickets } from '@/features/tickets/queries';
@@ -14,19 +15,21 @@ const myTicketsRoute = getRouteApi('/reclamacoes');
 export function MyTicketsPage() {
   const navigate = useNavigate();
   const search = myTicketsRoute.useSearch();
+  const { data: session } = useSession();
+  const anonymous = session?.account?.anonymous ?? false;
   const [page, setPage] = useState(1);
   const tickets = useMyTickets({ page });
   const pagination = tickets.data?.pagination;
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeading title="Minhas reclamações" />
+      <PageHeading title={anonymous ? 'Minha reclamação' : 'Minhas reclamações'} />
 
-      <TrackingCodeLookupForm />
+      {!anonymous ? <TrackingCodeLookupForm /> : null}
       {search.codigoNaoEncontrado ? (
         <Alert>
           <AlertDescription>
-            Você entrou com sua chave de acesso, mas o código {search.codigoNaoEncontrado} não foi
+            Você entrou com seu código de acesso, mas o código {search.codigoNaoEncontrado} não foi
             encontrado entre seus casos. Você pode abrir um caso na lista abaixo ou consultar outro
             código.
           </AlertDescription>
@@ -35,7 +38,7 @@ export function MyTicketsPage() {
       {search.erroConsultaCodigo ? (
         <Alert variant="destructive">
           <AlertDescription>
-            Você entrou com sua chave de acesso, mas não foi possível consultar o código{' '}
+            Você entrou com seu código de acesso, mas não foi possível consultar o código{' '}
             {search.erroConsultaCodigo} agora. Tente consultá-lo novamente abaixo ou abra um caso na
             lista.
           </AlertDescription>
@@ -45,6 +48,7 @@ export function MyTicketsPage() {
       <TicketList
         tickets={tickets.data?.data ?? []}
         loading={tickets.isPending}
+        canCreate={!anonymous || (tickets.data?.data.length ?? 0) === 0}
         error={
           tickets.error
             ? messageForError(

@@ -33,9 +33,6 @@ const SIGNED_IN = {
 };
 const CSRF = { headerName: 'X-CSRF-TOKEN', token: 't' };
 
-const NOTICE =
-  'Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.';
-
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -47,13 +44,18 @@ function json(body: unknown, status = 200) {
 function stubApi() {
   let signedIn = false;
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === '/api/auth/session') return json(signedIn ? SIGNED_IN : SIGNED_OUT);
-    if (url === '/api/auth/csrf') return json(CSRF);
-    if (url === '/api/auth/anonymous') {
+    const { pathname } = new URL(String(input), 'http://localhost');
+    if (pathname === '/api/auth/session') return json(signedIn ? SIGNED_IN : SIGNED_OUT);
+    if (pathname === '/api/auth/csrf') return json(CSRF);
+    if (pathname === '/api/auth/anonymous') {
       signedIn = true;
-      return json({ account: ANONYMOUS_ACCOUNT, accessKey: '48291037' }, 201);
+      return json({ account: ANONYMOUS_ACCOUNT, accessKey: 'K7QM-4TXP-92HD' }, 201);
     }
+    if (pathname === '/api/tickets') {
+      return json({ data: [], pagination: { page: 1, pageSize: 1, total: 0, totalPages: 0 } });
+    }
+    if (pathname === '/api/categories') return json([]);
+    if (pathname === '/api/ai/status') return json({ enabled: false, provider: 'disabled' });
     return json({ message: 'unexpected request', fieldErrors: {} }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -80,7 +82,7 @@ afterEach(() => {
 });
 
 describe('AnonymousPage', () => {
-  it('offers the anonymous start and a link to the key login', async () => {
+  it('offers the anonymous start and a link to the code login', async () => {
     stubApi();
     renderAt('/anonimo');
 
@@ -88,42 +90,21 @@ describe('AnonymousPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Continuar sem login' }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continuar sem login' })).toBeTruthy();
-    const link = screen.getByRole('link', { name: 'Já tenho uma chave' });
+    const link = screen.getByRole('link', { name: 'Já tenho um código' });
     expect(link.getAttribute('href')).toBe('/chave');
   });
 
-  it('creates the account once and shows the access key with its notice', async () => {
+  it('creates the anonymous account and goes straight to the new complaint flow without showing an upfront access key', async () => {
     const fetchMock = stubApi();
-    renderAt('/anonimo');
+    const router = renderAt('/anonimo');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Continuar sem login' }));
 
-    expect(await screen.findByText(NOTICE)).toBeTruthy();
-    expect(screen.getByTestId('access-key').textContent).toBe('48291037');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes/nova'));
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/anonymous',
       expect.objectContaining({ method: 'POST' }),
     );
-    // The start screen is gone, so its link goes with it.
-    expect(screen.queryByRole('link', { name: 'Já tenho uma chave' })).toBeNull();
-  });
-
-  it('keeps Continuar disabled until the key is marked as saved, then goes to the home page', async () => {
-    stubApi();
-    const router = renderAt('/anonimo');
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Continuar sem login' }));
-    await screen.findByTestId('access-key');
-
-    const next = screen.getByRole('button', { name: 'Continuar' }) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Guardei minha chave' }));
-    expect((screen.getByRole('button', { name: 'Continuar' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(screen.queryByTestId('access-key')).toBeNull();
   });
 });

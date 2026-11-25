@@ -22,11 +22,12 @@ import { category, consumer, employee, sector, ticket, ticketEvent } from '../..
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { rateLimit } from '../../plugins/rate-limit';
+import { accessKeyForCode, hashVerifier } from '../auth/access-key';
 import { type Account } from '../auth/account';
 import { type EnqueuedNotification, enqueueNotification } from '../notifications/outbox';
 import { publishNotification } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from './access';
-import { generateTrackingCode, isTrackingCode } from './tracking-code';
+import { generateTrackingCode, normalizeTrackingCode } from './tracking-code';
 
 const selection = {
   ticket,
@@ -95,6 +96,12 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
       let notice: EnqueuedNotification | null = null;
       try {
         const created = await withCompany(app.db, companyId, async (tx) => {
+          if (account.anonymous) {
+            // Serialize concurrent submissions by the same anonymous consumer so only one ticket lands.
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`anonymous-ticket:${companyId}:${account.id}`}, 0))`,
+            );
+          }
           // Serialize retries for this account/key until the transaction commits.
           if (key) {
             await tx.execute(
@@ -108,8 +115,19 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             .from(category)
             .where(and(eq(category.id, input.categoryId), eq(category.enabled, true)));
           if (!selected) throw httpErrors.badRequest('Category is not available');
+          if (account.anonymous) {
+            const [existingTicket] = await tx
+              .select({ id: ticket.id })
+              .from(ticket)
+              .where(eq(ticket.consumerId, account.id))
+              .limit(1);
+            if (existingTicket) {
+              throw httpErrors.conflict('Anonymous consumers may submit only one ticket');
+            }
+          }
           const id = randomUUID();
           const now = new Date();
+          const trackingCode = generateTrackingCode();
           await tx.insert(ticket).values({
             ...input,
             id,
@@ -117,13 +135,26 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             companyId,
             consumerId: account.id,
             status: 'SUBMITTED',
-            trackingCode: generateTrackingCode(),
+            trackingCode,
             priority: selected.defaultPriority,
             submissionKey: key ?? null,
             submissionHash: key ? hash : null,
             createdAt: now,
             updatedAt: now,
           });
+          if (account.anonymous) {
+            // Bind the anonymous consumer's return credential to the ticket's single code.
+            const accessKey = accessKeyForCode(trackingCode);
+            await tx
+              .update(consumer)
+              .set({
+                keySelector: accessKey.selector,
+                keyVerifierHash: hashVerifier(accessKey.verifier),
+                version: sql`${consumer.version} + 1`,
+                updatedAt: now,
+              })
+              .where(eq(consumer.id, account.id));
+          }
           await tx.insert(ticketEvent).values({
             id: randomUUID(),
             version: 0,
@@ -155,8 +186,9 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
       return reply.code(201).send({
         ticket: result,
         trackingCode: result.trackingCode,
-        trackingCodeNotice:
-          'Guarde este código. Para acompanhar, entre na mesma conta ou use sua chave de acesso. O código sozinho não permite acesso.',
+        trackingCodeNotice: account.anonymous
+          ? 'Guarde este código em local seguro. Ele é a única forma de voltar para acompanhar e responder ao seu chamado e não pode ser recuperado.'
+          : 'Guarde este código para consultar o protocolo. Você também acompanha o chamado entrando na sua conta.',
       });
     },
   );
@@ -209,8 +241,8 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const account = accountOf(request);
-      const code = request.params.trackingCode.trim().toUpperCase();
-      if (!isTrackingCode(code)) throw httpErrors.notFound('Ticket not found');
+      const code = normalizeTrackingCode(request.params.trackingCode);
+      if (!code) throw httpErrors.notFound('Ticket not found');
       return withCompany(app.db, companyOf(request).id, async (tx) => {
         const [row] = await queryTickets(tx).where(eq(ticket.trackingCode, code));
         if (!row || !canReadTicket(account, row.ticket))

@@ -35,7 +35,7 @@ const result: AnonymousRegistrationResponse = {
     role: null,
     permissions: [],
   },
-  accessKey: '48291037',
+  accessKey: 'K7QM-4TXP-92HD',
 };
 
 function renderStart(onStarted = vi.fn()) {

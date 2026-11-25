@@ -10,7 +10,7 @@ export function KeyLoginPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-      <PageHeading title="Informar chave de acesso" />
+      <PageHeading title="Informar código de acesso" />
       <Card>
         <CardContent className="flex flex-col gap-4">
           <KeyLoginForm

@@ -155,4 +155,116 @@ describe('consumer ticket submission and notifications', () => {
     expect((await browser.post('/api/tickets', {}, false)).statusCode).toBe(403);
     expect((await browser.post('/api/tickets', {})).statusCode).toBe(400);
   });
+
+  it('centralizes anonymous access around the ticket tracking code and allows only one ticket', async () => {
+    const owner = new Browser(harness.app, harness.company.slug);
+    await owner.csrf();
+    const minted = (await owner.post('/api/auth/anonymous')).json<{ accessKey: string }>();
+    await owner.csrf();
+
+    const selected = await insertCategory(harness.db, harness.company.id, 'Atendimento');
+    const payload = {
+      type: 'RECLAMACAO',
+      categoryId: selected.id,
+      problem: 'Entrega atrasada',
+    };
+    const key = randomUUID();
+    const first = await owner.send(
+      { method: 'POST', url: '/api/tickets', payload, headers: { 'idempotency-key': key } },
+      true,
+    );
+    expect(first.statusCode).toBe(201);
+    const created = SubmitTicketResponse.parse(first.json());
+
+    // Retrying with the same Idempotency-Key replays cleanly.
+    const replay = await owner.send(
+      { method: 'POST', url: '/api/tickets', payload, headers: { 'idempotency-key': key } },
+      true,
+    );
+    expect(replay.statusCode).toBe(201);
+    expect(SubmitTicketResponse.parse(replay.json()).ticket.id).toBe(created.ticket.id);
+
+    // Concurrent or subsequent submissions by the same anonymous consumer are refused with 409.
+    const duplicates = await Promise.all([
+      owner.post('/api/tickets', payload),
+      owner.post('/api/tickets', { ...payload, problem: 'Segundo problema' }),
+    ]);
+    for (const duplicate of duplicates) {
+      expect(duplicate.statusCode).toBe(409);
+    }
+    expect(TicketPage.parse((await owner.get('/api/tickets')).json()).pagination.total).toBe(1);
+
+    // A fresh browser signs back in with the ticket's tracking code and cannot reuse the pre-ticket code.
+    const staleAttempt = new Browser(harness.app, harness.company.slug);
+    await staleAttempt.csrf();
+    expect((await staleAttempt.post('/api/auth/key', { key: minted.accessKey })).statusCode).toBe(
+      401,
+    );
+
+    const returning = new Browser(harness.app, harness.company.slug);
+    await returning.csrf();
+    expect(
+      (
+        await returning.post('/api/auth/key', {
+          key: created.trackingCode.replaceAll('-', '').toLowerCase(),
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      TicketResponse.parse(
+        (
+          await returning.get(
+            `/api/tickets/by-code/${created.trackingCode.replaceAll('-', '').toLowerCase()}`,
+          )
+        ).json(),
+      ).id,
+    ).toBe(created.ticket.id);
+  });
+
+  it('still allows identified consumers to file multiple tickets and rejects key login with their codes', async () => {
+    const browser = new Browser(harness.app, harness.company.slug);
+    await browser.csrf();
+    expect(
+      (
+        await browser.post('/api/auth/register', {
+          name: 'Ana Silva',
+          email: 'ana@example.com',
+          password: 'UmaSenhaSegura123!',
+        })
+      ).statusCode,
+    ).toBe(201);
+    await browser.csrf();
+    expect(
+      (
+        await browser.post('/api/auth/login', {
+          email: 'ana@example.com',
+          password: 'UmaSenhaSegura123!',
+        })
+      ).statusCode,
+    ).toBe(200);
+    await browser.csrf();
+
+    const selected = await insertCategory(harness.db, harness.company.id, 'Atendimento');
+    const first = SubmitTicketResponse.parse(
+      (
+        await browser.post('/api/tickets', {
+          type: 'RECLAMACAO',
+          categoryId: selected.id,
+          problem: 'Primeira',
+        })
+      ).json(),
+    );
+    const second = await browser.post('/api/tickets', {
+      type: 'DENUNCIA',
+      categoryId: selected.id,
+      problem: 'Segunda',
+    });
+    expect(second.statusCode).toBe(201);
+
+    const intruder = new Browser(harness.app, harness.company.slug);
+    await intruder.csrf();
+    expect((await intruder.post('/api/auth/key', { key: first.trackingCode })).statusCode).toBe(
+      401,
+    );
+  });
 });

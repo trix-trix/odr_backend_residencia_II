@@ -16,7 +16,7 @@ export const errorMessages: Record<ErrorCode, string> = {
   SESSION_EXPIRED: 'Sua sessão expirou. Entre novamente para continuar de onde parou.',
   INVALID_CREDENTIALS: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
   INVALID_ACCESS_KEY:
-    'Chave de acesso não encontrada. Confira os caracteres. Por segurança, não é possível recuperar uma chave perdida.',
+    'Código não encontrado. Confira os caracteres. Por segurança, não é possível recuperar um código perdido.',
   FORBIDDEN: 'Você não tem permissão para fazer isso.',
   INVALID_CSRF_TOKEN: 'Sua sessão expirou. Entre novamente para continuar.',
   RESOURCE_NOT_FOUND: NOT_FOUND_TEXT,

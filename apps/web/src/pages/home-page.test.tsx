@@ -202,7 +202,7 @@ describe('HomePage', () => {
     expect(main.getByRole('link', { name: 'Continuar sem login' }).getAttribute('href')).toBe(
       '/anonimo',
     );
-    expect(main.getByRole('link', { name: 'Informar chave de acesso' }).getAttribute('href')).toBe(
+    expect(main.getByRole('link', { name: 'Informar código de acesso' }).getAttribute('href')).toBe(
       '/chave',
     );
     expect(main.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
@@ -242,15 +242,42 @@ describe('HomePage', () => {
     );
   });
 
-  it('labels an anonymous account as anonymous access', async () => {
-    renderHome({
-      authenticated: true,
-      company: { slug: 'acme', name: 'Acme' },
-      staffSignIn: 'NONE',
-      account: { ...conta, name: null, email: null, anonymous: true },
-    });
+  it('labels an anonymous account without tickets as anonymous access with a new-complaint card', async () => {
+    renderHome(
+      {
+        authenticated: true,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+        account: { ...conta, name: null, email: null, anonymous: true },
+      },
+      { recent: [] },
+    );
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Acesso anônimo' })).toBeTruthy();
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('link', { name: 'Registrar nova reclamação' })).toBeTruthy();
+    expect(main.getByRole('link', { name: 'Ver minha reclamação' }).getAttribute('href')).toBe(
+      '/reclamacoes',
+    );
+  });
+
+  it('points an anonymous account with a filed ticket straight to that case and hides Nova reclamação', async () => {
+    renderHome(
+      {
+        authenticated: true,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+        account: { ...conta, name: null, email: null, anonymous: true },
+      },
+      { recent: [recentTickets[0]!] },
+    );
+
+    await screen.findByRole('heading', { level: 1, name: 'Acesso anônimo' });
+    const main = within(screen.getByRole('main'));
+    const link = await main.findByRole('link', { name: 'Abrir minha reclamação' });
+    expect(link.getAttribute('href')).toBe(`/reclamacoes/${recentTickets[0]!.id}`);
+    expect(within(link).getByText(recentTickets[0]!.trackingCode)).toBeTruthy();
+    expect(main.queryByRole('link', { name: 'Registrar nova reclamação' })).toBeNull();
   });
 
   it('does not link to the prototype', async () => {

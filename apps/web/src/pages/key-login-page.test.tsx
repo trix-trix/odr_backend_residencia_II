@@ -34,7 +34,7 @@ const SIGNED_IN = {
 const CSRF = { headerName: 'X-CSRF-TOKEN', token: 't' };
 
 const NOT_FOUND =
-  'Chave de acesso não encontrada. Confira os caracteres. Por segurança, não é possível recuperar uma chave perdida.';
+  'Código não encontrado. Confira os caracteres. Por segurança, não é possível recuperar um código perdido.';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -121,8 +121,9 @@ describe('KeyLoginPage', () => {
     renderAt('/chave');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Informar chave de acesso' }),
+      await screen.findByRole('heading', { level: 1, name: 'Informar código de acesso' }),
     ).toBeTruthy();
+    expect(screen.queryByLabelText(/opcional/i)).toBeNull();
     // The root layout's navigation repeats this link, so every match must point to the same route.
     const anonymousLinks = screen.getAllByRole('link', { name: 'Continuar sem login' });
     expect(anonymousLinks.length).toBeGreaterThan(0);
@@ -132,45 +133,27 @@ describe('KeyLoginPage', () => {
     );
   });
 
-  it('sends the key and goes to the home page once the account is signed in', async () => {
+  it('signs in with the tracking code and goes straight to the ticket', async () => {
     const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
     const router = renderAt('/chave');
 
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
-    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/auth/key',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: '48291037' }) }),
-    );
-  });
-
-  it('shows the not-found message for an unknown key and stays on the page', async () => {
-    stubApi(() => json({ message: 'x', fieldErrors: {}, code: 'INVALID_ACCESS_KEY' }, 401));
-    const router = renderAt('/chave');
-
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'wrong-key');
-    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(NOT_FOUND);
-    expect(router.state.location.pathname).toBe('/chave');
-  });
-
-  it('looks up the optional tracking code after validating the key', async () => {
-    const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
-    const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(
-      screen.getByLabelText('Código de acompanhamento (opcional)'),
+      await screen.findByLabelText('Código de acompanhamento'),
       ' k7qm-4txp-92hd ',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(
         '/reclamacoes/3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
       ),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/key',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ key: 'k7qm-4txp-92hd' }),
+      }),
     );
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/tickets/by-code/K7QM-4TXP-92HD',
@@ -178,11 +161,22 @@ describe('KeyLoginPage', () => {
     );
   });
 
-  it('sends a signed-in consumer to their list when the optional code is unreadable', async () => {
+  it('shows the not-found message for an unknown code and stays on the page', async () => {
+    stubApi(() => json({ message: 'x', fieldErrors: {}, code: 'INVALID_ACCESS_KEY' }, 401));
+    const router = renderAt('/chave');
+
+    await userEvent.type(await screen.findByLabelText('Código de acompanhamento'), 'wrong-key');
+    await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(NOT_FOUND);
+    expect(router.state.location.pathname).toBe('/chave');
+  });
+
+  it('sends a signed-in consumer to their list when the ticket code lookup returns 404', async () => {
     stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
     const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
-    await userEvent.type(screen.getByLabelText('Código de acompanhamento (opcional)'), 'NOPE');
+    await userEvent.type(await screen.findByLabelText('Código de acompanhamento'), 'NOPE');
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
     expect(router.state.location.search).toEqual({ codigoNaoEncontrado: 'NOPE' });
@@ -194,14 +188,13 @@ describe('KeyLoginPage', () => {
       () => json({ message: 'indisponivel', fieldErrors: {} }, 503),
     );
     const router = renderAt('/chave');
-    const codeInput = await screen.findByLabelText('Código de acompanhamento (opcional)');
+    const codeInput = await screen.findByLabelText('Código de acompanhamento');
     const describedById = codeInput.getAttribute('aria-describedby');
     expect(describedById).toBeTruthy();
     expect(document.getElementById(describedById!)?.textContent).toContain(
-      'Para ir direto a um caso específico após validar a chave.',
+      'Informe o código recebido ao registrar sua reclamação.',
     );
 
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(codeInput, 'k7qm-4txp-92hd');
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
@@ -218,9 +211,8 @@ describe('KeyLoginPage', () => {
         }),
     );
     const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(
-      screen.getByLabelText('Código de acompanhamento (opcional)'),
+      await screen.findByLabelText('Código de acompanhamento'),
       'K7QM-4TXP-92HD',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));

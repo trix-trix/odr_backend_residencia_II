@@ -13,6 +13,7 @@ type TicketListProps = {
   tickets: readonly TicketSummary[];
   loading?: boolean;
   error?: string | null;
+  canCreate?: boolean;
   onRetry?: () => void;
   onOpen: (ticket: TicketSummary) => void;
   onNew: () => void;
@@ -22,6 +23,7 @@ export function TicketList({
   tickets,
   loading = false,
   error = null,
+  canCreate = true,
   onRetry,
   onOpen,
   onNew,
@@ -43,15 +45,17 @@ export function TicketList({
       {tickets.length === 0 && !error ? (
         <Empty>
           <EmptyDescription>Você ainda não registrou nenhuma reclamação.</EmptyDescription>
-          <Button onClick={onNew}>Registrar uma reclamação</Button>
+          {canCreate ? <Button onClick={onNew}>Registrar uma reclamação</Button> : null}
         </Empty>
       ) : null}
 
       {tickets.length > 0 ? (
         <>
-          <div className="flex justify-end">
-            <Button onClick={onNew}>+ Nova reclamação</Button>
-          </div>
+          {canCreate ? (
+            <div className="flex justify-end">
+              <Button onClick={onNew}>+ Nova reclamação</Button>
+            </div>
+          ) : null}
           <ul className="flex flex-col gap-3">
             {tickets.map((ticket) => (
               <li key={ticket.id}>

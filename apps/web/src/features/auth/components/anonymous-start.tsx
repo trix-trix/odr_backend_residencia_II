@@ -27,8 +27,8 @@ export function AnonymousStart({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Você pode registrar um caso sem fazer login e sem informar dados pessoais. Ao continuar,
-        você receberá uma chave de acesso para acompanhar o caso depois.
+        Você pode registrar um caso sem fazer login e sem informar dados pessoais. Cada acesso
+        anônimo permite uma reclamação e gera um código único ao final para acompanhar e responder.
       </p>
 
       {registration.isError ? (

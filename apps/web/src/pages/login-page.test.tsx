@@ -89,7 +89,7 @@ describe('LoginPage', () => {
     expect(options.getByRole('link', { name: 'Continuar sem login' }).getAttribute('href')).toBe(
       '/anonimo',
     );
-    expect(options.getByRole('link', { name: 'Já tenho uma chave' }).getAttribute('href')).toBe(
+    expect(options.getByRole('link', { name: 'Já tenho um código' }).getAttribute('href')).toBe(
       '/chave',
     );
   });
