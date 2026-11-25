@@ -58,8 +58,10 @@ whatever host ports are free, so `pnpm compose:env` asks Compose where they
 landed, creates the `residencia` and `residencia_test` databases if they are
 missing, and writes the URLs plus a generated `SESSION_SECRET` to
 `apps/api/.env`. Rerun it if the containers are recreated. It keeps an existing
-secret, so rerunning does not sign anyone out. The file also sets
-`SESSION_COOKIE_SECURE=false`, which is only for local HTTP.
+secret and preserves user-configured optional variables (`STAFF_LOGIN_SIMULATION`,
+`AI_*`, `MAIL_*`, `GOVBR_*`, etc.), so rerunning does not sign anyone out or
+wipe local settings. The file also sets `SESSION_COOKIE_SECURE=false`, which is
+only for local HTTP.
 
 The API applies pending migrations at startup (`DATABASE_MIGRATE_ON_START`,
 default `true`). `pnpm --filter @residencia/api db:migrate` applies them
@@ -79,12 +81,19 @@ pnpm --filter @residencia/api seed:demo
 The seed is idempotent. It makes sure the company `demo-residencia` exists
 (created through the same function as signup), with two sectors (Atendimento,
 Financeiro), five categories and four employees: an administrator, a manager
-and two mediators, with fixed, obviously fake CPFs. Running it again, or against
-a `demo-residencia` created by hand, only adds what is missing and never changes
-an existing row. It prints the staff table at the end. Open
-`/e/demo-residencia/entrar` in the frontend and, under "Entrar como funcionário
-(simulação do gov.br)", type one of the printed CPFs. It refuses to run when
-`NODE_ENV` is `production`.
+and two mediators, with fixed, obviously fake CPFs. Right after the base seed,
+it also populates a presentation showcase (`seedDemoShowcase`): company
+branding, an identified demo consumer (`consumidor@demo.residencia.test` /
+`SenhaDemo123!`), an anonymous demo consumer, and eight deterministic chamados
+(`DEMO-0001`–`DEMO-0008`) spanning every lifecycle status, both `RECLAMACAO` and
+`DENUNCIA`, conversations, active and formalised mediations/agreements,
+notifications, and answered/pending satisfaction surveys. Running it again, or
+against a `demo-residencia` created by hand, only adds what is missing and never
+changes or duplicates an existing row. It prints the staff table and demo
+consumer credentials at the end. Open `/e/demo-residencia/entrar` in the
+frontend and either sign in as the demo consumer or, under "Entrar como
+funcionário (simulação do gov.br)", type one of the printed CPFs. It refuses to
+run when `NODE_ENV` is `production`.
 
 **The simulation signs in anyone who knows a staff CPF, with no password.** The
 API refuses to start with `STAFF_LOGIN_SIMULATION=true` and `NODE_ENV=production`,
@@ -855,6 +864,19 @@ SMTP credentials are optional, but both `MAIL_SMTP_USER` and `MAIL_SMTP_PASS` mu
 be set together. Connection, greeting, and socket timeouts use
 `MAIL_SMTP_TIMEOUT_SECONDS` (15 by default). Keep credentials out of source control.
 SMTP failures are reduced to safe error metadata before the dispatch worker retries.
+
+**Mailpit locally (optional):**
+
+```sh
+docker compose --profile mail up -d
+pnpm compose:env
+```
+
+When `mailpit` is running, `pnpm compose:env` configures `MAIL_TRANSPORT=smtp`,
+`MAIL_SMTP_HOST=localhost`, `MAIL_SMTP_PORT=<mapped 1025 port>`, and
+`MAIL_SMTP_SECURE=false` automatically (unless a non-local custom `MAIL_SMTP_HOST`
+is already configured in `apps/api/.env`) and prints the Mailpit Web UI address
+(`http://localhost:<mapped 8025 port>`).
 
 ## Tests
 

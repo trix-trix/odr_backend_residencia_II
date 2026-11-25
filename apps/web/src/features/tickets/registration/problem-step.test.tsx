@@ -54,4 +54,17 @@ describe('ProblemStep', () => {
 
     expect(field.getAttribute('maxlength')).toBe('255');
   });
+
+  it('defaults to Reclamação and lets the consumer switch to Denúncia', () => {
+    const { onChange } = renderStep();
+
+    const reclamacao = screen.getByRole('radio', { name: /Reclamação/ }) as HTMLInputElement;
+    const denuncia = screen.getByRole('radio', { name: /Denúncia/ }) as HTMLInputElement;
+    expect(reclamacao.checked).toBe(true);
+    expect(denuncia.checked).toBe(false);
+
+    fireEvent.click(denuncia);
+
+    expect(onChange).toHaveBeenCalledWith({ type: 'DENUNCIA' });
+  });
 });

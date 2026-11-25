@@ -27,3 +27,11 @@ services:
       - 'MINIO_ROOT_PASSWORD=residencia-secret'
     ports:
       - '9000'
+  # Local SMTP sink and web UI for notification e-mails. Behind a profile so
+  # default development stays log-only: `docker compose --profile mail up -d mailpit`.
+  mailpit:
+    image: 'axllent/mailpit:latest'
+    profiles: ['mail']
+    ports:
+      - '1025'
+      - '8025'

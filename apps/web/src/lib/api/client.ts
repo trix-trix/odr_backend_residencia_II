@@ -21,6 +21,8 @@ export interface RequestOptions {
   /** Sends an `Idempotency-Key` header, reused if the request is retried. */
   idempotent?: boolean;
   idempotencyKey?: string;
+  /** Sends `X-Company` when a company is in the URL. Set `false` for company-free endpoints. */
+  includeCompany?: boolean;
   signal?: AbortSignal;
 }
 
@@ -54,12 +56,22 @@ export function apiRequest(options: RequestOptions): Promise<void>;
 export async function apiRequest(
   options: RequestOptions & { schema?: z.ZodType },
 ): Promise<unknown> {
-  const { path, method = 'GET', query, body, idempotent, idempotencyKey, signal, schema } = options;
+  const {
+    path,
+    method = 'GET',
+    query,
+    body,
+    idempotent,
+    idempotencyKey,
+    includeCompany = true,
+    signal,
+    schema,
+  } = options;
   const url = buildUrl(path, query);
   const payload = body === undefined ? undefined : JSON.stringify(body);
 
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const company = selectedCompany();
+  const company = includeCompany ? selectedCompany() : null;
   if (company) headers[COMPANY_HEADER_NAME] = company;
   if (payload !== undefined) headers['Content-Type'] = 'application/json';
   // One key for the whole call, so a retry is the same logical request.

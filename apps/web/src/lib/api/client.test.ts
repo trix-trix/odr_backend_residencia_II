@@ -60,6 +60,26 @@ describe('apiRequest', () => {
     expect(callAt(2).headers.get('X-Company')).toBe('acme');
   });
 
+  it('omits X-Company when includeCompany is false even under a company URL', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/e/ghost/' } });
+    fetchMock.mockResolvedValueOnce(csrf('token-1'));
+    fetchMock.mockResolvedValueOnce(json({ id: 'company-1' }, 201));
+
+    await apiRequest({
+      path: '/api/companies',
+      method: 'POST',
+      body: { slug: 'nova-empresa' },
+      schema: Item,
+      includeCompany: false,
+    });
+
+    expect(callAt(0).url).toBe('/api/auth/csrf');
+    expect(callAt(0).headers.has('X-Company')).toBe(false);
+    expect(callAt(1).url).toBe('/api/companies');
+    expect(callAt(1).headers.has('X-Company')).toBe(false);
+    expect(callAt(1).headers.get('X-CSRF-TOKEN')).toBe('token-1');
+  });
+
   it('returns the validated body of a GET and sends the session cookie', async () => {
     fetchMock.mockResolvedValueOnce(json({ id: 'ticket-1' }));
 
