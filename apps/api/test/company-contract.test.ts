@@ -66,11 +66,17 @@ describe('company contract', () => {
     expect(LogoUrl.parse('https://cdn.example.com/logo.png')).toBe(
       'https://cdn.example.com/logo.png',
     );
+    expect(LogoUrl.parse(' HTTPS://cdn.example.com/logo.png ')).toBe(
+      'https://cdn.example.com/logo.png',
+    );
+    expect(LogoUrl.parse('HTTP://example.com/logo.svg')).toBe('http://example.com/logo.svg');
     expect(LogoUrl.safeParse('http://example.com/logo.svg').success).toBe(true);
     for (const url of [
       'javascript:alert(1)',
       'data:image/png;base64,aaa',
       'file:///etc/passwd',
+      'http:example.com',
+      'https:example.com/logo.png',
       'not a url',
       `https://example.com/${'a'.repeat(500)}`,
     ]) {

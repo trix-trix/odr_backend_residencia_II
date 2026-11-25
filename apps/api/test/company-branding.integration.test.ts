@@ -152,7 +152,7 @@ describe('company branding', () => {
     it('creates branding on the first edit, then updates only the fields sent', async () => {
       const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
       const created = await patch(admin, '/api/admin/branding', {
-        logoUrl: ' https://cdn.example.com/logo.png ',
+        logoUrl: ' HTTPS://cdn.example.com/logo.png ',
         primaryColor: '#A1B2C3',
         secondaryColor: '#000000',
         termsOfUse: '  Termos de uso  ',
@@ -214,6 +214,7 @@ describe('company branding', () => {
         { backgroundColor: 'red' },
         { logoUrl: 'javascript:alert(1)' },
         { logoUrl: 'data:image/png;base64,aaa' },
+        { logoUrl: 'http:example.com' },
       ]) {
         const response = await patch(admin, '/api/admin/branding', payload);
         expect(response.statusCode, JSON.stringify(payload)).toBe(400);

@@ -111,7 +111,12 @@ export const HexColor = z
   .regex(HEX_COLOR_PATTERN, 'Use a color like #1a2b3c')
   .transform((value) => value.toLowerCase());
 
+const HTTP_URL_PREFIX = /^https?:\/\//i;
+
 function isHttpUrl(value: string): boolean {
+  if (!HTTP_URL_PREFIX.test(value)) {
+    return false;
+  }
   try {
     const { protocol } = new URL(value);
     return protocol === 'http:' || protocol === 'https:';
@@ -121,11 +126,13 @@ function isHttpUrl(value: string): boolean {
 }
 
 // Every client renders it as an image source, so only http(s): no javascript:, data: or file:.
+// Lowercasing the scheme keeps the stored value aligned with the database CHECK (`^https?://`).
 export const LogoUrl = z
   .string()
   .trim()
   .max(500)
-  .refine(isHttpUrl, 'Use an http:// or https:// address');
+  .refine(isHttpUrl, 'Use an http:// or https:// address')
+  .transform((value) => value.replace(HTTP_URL_PREFIX, (prefix) => prefix.toLowerCase()));
 
 export const BRANDING_TERMS_MAX_LENGTH = 20000;
 export const BRANDING_SUPPORT_CHANNELS_MAX_LENGTH = 2000;
