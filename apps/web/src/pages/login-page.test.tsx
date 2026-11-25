@@ -80,6 +80,7 @@ describe('LoginPage', () => {
     renderAt('/entrar');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Entrar' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Acesso do consumidor' })).toBeTruthy();
     // The app header has its own links, so only the page's navigation is searched.
     const options = within(screen.getByRole('navigation', { name: 'Outras formas de acesso' }));
     expect(options.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe(
@@ -236,9 +237,14 @@ describe('LoginPage', () => {
       stubServer();
       renderAt('/entrar');
 
-      const link = await screen.findByRole('link', { name: 'Entrar com Gov.br (funcionários)' });
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Acesso do funcionário' }),
+      ).toBeTruthy();
+      const link = await screen.findByRole('link', { name: 'Entrar com Gov.br' });
       expect(link.getAttribute('href')).toBe('/oauth2/authorization/govbr?company=acme');
       expect(screen.queryByRole('heading', { name: SIMULATION_TITLE })).toBeNull();
+      expect(screen.getByLabelText('E-mail')).toBeTruthy();
+      expect(screen.getByLabelText('Senha')).toBeTruthy();
     });
 
     it('shows nothing for staff when the session says NONE', async () => {

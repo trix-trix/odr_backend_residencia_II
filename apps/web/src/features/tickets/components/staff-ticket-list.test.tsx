@@ -56,18 +56,65 @@ function renderList(props: Partial<Parameters<typeof StaffTicketList>[0]> = {}) 
 afterEach(cleanup);
 
 describe('StaffTicketList', () => {
-  it('shows the problem, badges, type, code, category and last update of each ticket', () => {
+  it('shows API fields in labeled table columns with visual status and priority badges', () => {
     renderList();
 
+    expect(screen.getByRole('table')).toBeTruthy();
+    for (const heading of [
+      'Protocolo',
+      'Tipo',
+      'Assunto',
+      'Categoria',
+      'Prioridade',
+      'Situação',
+      'Atribuição',
+      'Atualizado',
+      'Ação',
+    ]) {
+      expect(screen.getByRole('columnheader', { name: heading })).toBeTruthy();
+    }
     expect(screen.getByText('Cobrança duplicada')).toBeTruthy();
-    expect(screen.getByText(ticketStatusLabels.IN_SERVICE)).toBeTruthy();
+    const status = screen.getByText(ticketStatusLabels.IN_SERVICE);
+    expect(status).toBeTruthy();
+    expect(status.className).toContain('bg-blue-50');
     expect(screen.getByText('Prioridade Alta')).toBeTruthy();
     expect(screen.getByText('Reclamação')).toBeTruthy();
     expect(screen.getByText('Denúncia')).toBeTruthy();
-    expect(screen.getByText('Código K7QM-4TXP-92HD')).toBeTruthy();
+    expect(screen.getByText('K7QM-4TXP-92HD')).toBeTruthy();
     expect(screen.getByText('Cobrança indevida')).toBeTruthy();
-    expect(screen.getAllByText('Atualizado em 05/10/2026 14:30')).toHaveLength(2);
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByText('05/10/2026 14:30')).toHaveLength(2);
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText('Responsável definido')).toBeTruthy();
+    expect(screen.getByText('Prioridade Alta').closest('td')?.className).toContain('min-w-36');
+    expect(status.closest('td')?.className).toContain('min-w-40');
+  });
+
+  it('allows horizontal scrolling through the table on narrow screens', () => {
+    renderList();
+
+    const scrollRegion = screen.getByRole('region', { name: 'Tabela de atendimentos' });
+    expect(scrollRegion.className).toContain('overflow-x-auto');
+    expect(scrollRegion.getAttribute('tabindex')).toBe('0');
+    expect(scrollRegion.querySelector('table')).not.toBeNull();
+    expect(screen.getByText(/Deslize a tabela horizontalmente/)).toBeTruthy();
+  });
+
+  it('keeps the details action fixed on the right with opaque backgrounds', () => {
+    renderList();
+
+    const header = screen.getByRole('columnheader', { name: 'Ação' });
+    const action = screen.getByRole('button', { name: 'Ver atendimento: Cobrança duplicada' });
+    const cell = action.closest('td');
+
+    expect(header.className).toContain('sticky');
+    expect(header.className).toContain('right-0');
+    expect(header.className).toContain('bg-muted');
+    expect(header.className).toContain('min-w-32');
+    expect(cell?.className).toContain('sticky');
+    expect(cell?.className).toContain('right-0');
+    expect(cell?.className).toContain('bg-card');
+    expect(cell?.className).toContain('min-w-32');
+    expect(action.textContent).toContain('Detalhes');
   });
 
   it('says a ticket has no one assigned when assigneeId is null', () => {
@@ -80,6 +127,7 @@ describe('StaffTicketList', () => {
     renderList({ tickets: [second] });
 
     expect(screen.queryByText('Sem responsável')).toBeNull();
+    expect(screen.getByText('Responsável definido')).toBeTruthy();
   });
 
   it('shows the empty message without a new complaint button', () => {
@@ -93,7 +141,7 @@ describe('StaffTicketList', () => {
     const { container } = renderList({ loading: true });
 
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryAllByRole('row')).toHaveLength(0);
   });
 
   it('shows the error in an alert and calls onRetry', () => {
@@ -108,7 +156,7 @@ describe('StaffTicketList', () => {
   it('calls onOpen with the ticket that was clicked', () => {
     const { onOpen } = renderList();
 
-    fireEvent.click(screen.getByRole('button', { name: /Produto com defeito/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver atendimento: Produto com defeito' }));
 
     expect(onOpen).toHaveBeenCalledWith(second);
   });

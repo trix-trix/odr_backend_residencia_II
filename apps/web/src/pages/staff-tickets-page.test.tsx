@@ -119,9 +119,13 @@ describe('StaffTicketsPage', () => {
       () => json(pagina([chamado])),
     );
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Atendimentos' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Meus atendimentos' })).toBeTruthy();
+    const filterCard = screen.getByRole('region', { name: 'Filtros de atendimentos' });
+    expect(filterCard.className).toContain('bg-card');
+    expect(filterCard.className).toContain('rounded-xl');
+    expect(screen.getByLabelText('Buscar por assunto')).toBeTruthy();
     expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
-    expect(screen.getByText('Código K7QM-4TXP-92HD')).toBeTruthy();
+    expect(screen.getByText('K7QM-4TXP-92HD')).toBeTruthy();
   });
 
   it('lists "Meus atendimentos" by filtering on the signed-in staff member', async () => {
@@ -203,7 +207,7 @@ describe('StaffTicketsPage', () => {
     );
     await screen.findByText('Cobrança duplicada');
 
-    await userEvent.type(screen.getByLabelText('Buscar'), 'cobrança');
+    await userEvent.type(screen.getByLabelText('Buscar por assunto'), 'cobrança');
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
 
     await waitFor(() => expect(chamadas.some((url) => url.includes('q=cobran%C3%A7a'))).toBe(true));
@@ -223,7 +227,7 @@ describe('StaffTicketsPage', () => {
     await screen.findByText('Cobrança duplicada');
     await userEvent.selectOptions(screen.getByLabelText('Situação'), 'IN_MEDIATION');
     await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'DENUNCIA');
-    await userEvent.type(screen.getByLabelText('Buscar'), 'cobrança');
+    await userEvent.type(screen.getByLabelText('Buscar por assunto'), 'cobrança');
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
     await waitFor(() => expect(ultimaConsulta(chamadas).get('q')).toBe('cobrança'));
 
@@ -236,10 +240,10 @@ describe('StaffTicketsPage', () => {
       expect(consulta.has('q')).toBe(false);
     });
     expect((screen.getByLabelText('Situação') as HTMLSelectElement).value).toBe('');
-    expect((screen.getByLabelText('Buscar') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Buscar por assunto') as HTMLInputElement).value).toBe('');
   });
 
-  it('opens the ticket detail when a ticket is clicked', async () => {
+  it('opens ticket details from the row action', async () => {
     const { router } = renderApp(
       {
         authenticated: true,
@@ -250,7 +254,9 @@ describe('StaffTicketsPage', () => {
       () => json(pagina([chamado])),
     );
 
-    await userEvent.click(await screen.findByRole('button', { name: /Cobrança duplicada/ }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ver atendimento: Cobrança duplicada' }),
+    );
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(

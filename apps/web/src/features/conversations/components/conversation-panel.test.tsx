@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -81,6 +81,13 @@ describe('ConversationPanel', () => {
 
     expect(await screen.findByText('Mensagem do atendimento')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy();
+    expect(screen.getByText('Aberta em 05/10/2026 14:30')).toBeTruthy();
+    const conversationCard = screen.getByRole('heading', { name: 'Conversa' }).closest('section');
+    expect(conversationCard?.className).toContain('h-[min(68dvh,52rem)]');
+    expect(within(conversationCard as HTMLElement).getByRole('list', { name: 'Mensagens' }).className)
+      .toContain('overflow-y-auto');
+    expect(within(conversationCard as HTMLElement).getByRole('button', { name: 'Enviar' }))
+      .toBeTruthy();
     // One conversation needs no switcher.
     expect(screen.queryByRole('group', { name: 'Tipo de conversa' })).toBeNull();
   });

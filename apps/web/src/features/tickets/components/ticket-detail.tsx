@@ -4,12 +4,14 @@ import type { TicketResponse } from '@residencia/contracts';
 import { formatDateTime } from '@/lib/format';
 import { resolutionPathLabels, ticketTypeLabels } from '@/lib/labels';
 
-import { PriorityBadge, StatusBadge } from './status-badge';
-
 import { PageHeading } from '@/components/page-heading';
+
+import { PriorityBadge, StatusBadge } from './status-badge';
 
 type TicketDetailProps = {
   ticket: TicketResponse;
+  /** Employee details show the protocol as a compact case header. */
+  staffView?: boolean;
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -26,24 +28,33 @@ function formatIncidentDate(iso: string): string {
   return iso.split('-').reverse().join('/');
 }
 
-export function TicketDetail({ ticket }: TicketDetailProps) {
+export function TicketDetail({ ticket, staffView = false }: TicketDetailProps) {
   const { assignee } = ticket;
 
   return (
     <article className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3">
-        {/* The complaint's own text is the title, so it runs smaller than a page name. */}
-        <PageHeading title={ticket.problem} className="text-xl whitespace-pre-wrap" />
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={ticket.status} />
-          {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
-        </div>
+      <header className={staffView ? 'flex flex-col gap-3 border-b pb-5' : 'flex flex-col gap-3'}>
+        {staffView ? (
+          <h2 className="font-heading text-xl font-medium leading-snug break-words whitespace-pre-wrap">
+            {ticket.problem}
+          </h2>
+        ) : (
+          <PageHeading title={ticket.problem} className="text-xl whitespace-pre-wrap" />
+        )}
+        {!staffView ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={ticket.status} />
+            {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
+          </div>
+        ) : null}
       </header>
 
-      <dl className="grid gap-4 sm:grid-cols-2">
-        <Field label="Código de acompanhamento">
-          <span className="font-mono">{ticket.trackingCode}</span>
-        </Field>
+      <dl className={staffView ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+        {!staffView ? (
+          <Field label="Código de acompanhamento">
+            <span className="font-mono">{ticket.trackingCode}</span>
+          </Field>
+        ) : null}
         <Field label="Tipo">{ticketTypeLabels[ticket.type]}</Field>
         <Field label="Categoria">{ticket.categoryName}</Field>
         <Field label="Setor">{ticket.sectorName ?? 'Ainda não encaminhado'}</Field>
@@ -53,7 +64,9 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
         <Field label="Registrado em">{formatDateTime(ticket.createdAt)}</Field>
         <Field label="Última atualização">{formatDateTime(ticket.updatedAt)}</Field>
 
-        {ticket.details ? <Field label="Detalhes">{ticket.details}</Field> : null}
+        {ticket.details ? (
+          <Field label={staffView ? 'Descrição' : 'Detalhes'}>{ticket.details}</Field>
+        ) : null}
         {ticket.incidentDate ? (
           <Field label="Data do ocorrido">{formatIncidentDate(ticket.incidentDate)}</Field>
         ) : null}

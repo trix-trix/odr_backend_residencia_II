@@ -21,6 +21,7 @@ import { RegisterPage } from '@/pages/register-page';
 import { RolesAdminPage } from '@/pages/roles-admin-page';
 import { SectorsAdminPage } from '@/pages/sectors-admin-page';
 import { StaffTicketsPage } from '@/pages/staff-tickets-page';
+import { StaffReplyPage } from '@/pages/staff-reply-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
 
 import type { RouterContext } from './context';
@@ -103,6 +104,14 @@ const ticketDetailRoute = createRoute({
   component: TicketDetailPage,
 });
 
+const staffReplyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/atendimentos/$ticketId/responder',
+  beforeLoad: requirePermission('TICKET_RESPOND'),
+  head: () => ({ meta: [{ title: formatTitle('Responder atendimento') }] }),
+  component: StaffReplyPage,
+});
+
 const notificationsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/notificacoes',
@@ -178,6 +187,7 @@ export const routeTree = rootRoute.addChildren([
   myTicketsRoute,
   newTicketRoute,
   ticketDetailRoute,
+  staffReplyRoute,
   notificationsRoute,
   staffTicketsRoute,
   mediationsRoute,

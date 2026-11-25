@@ -1,5 +1,18 @@
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
-import { ChevronDownIcon, EllipsisIcon, MenuIcon, UserRoundIcon, XIcon } from 'lucide-react';
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  FilePlus2Icon,
+  HandshakeIcon,
+  HeadsetIcon,
+  HomeIcon,
+  InboxIcon,
+  LogOutIcon,
+  MenuIcon,
+  SettingsIcon,
+  XIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import type { AccountResponse } from '@residencia/contracts';
@@ -34,9 +47,9 @@ import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 import { DocumentTitle } from './document-title';
-import { contentWidth } from './layout-width';
 
 type NavTarget =
+  | '/'
   | '/entrar'
   | '/cadastro'
   | '/anonimo'
@@ -49,32 +62,33 @@ type NavTarget =
 interface NavEntry {
   to: NavTarget;
   label: string;
+  icon: LucideIcon;
   /** Without this, a link stays current on every page beneath it. */
   exact?: boolean;
 }
 
 const linkClass =
-  'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-foreground';
+  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary';
 
 /** The primary navigation for an account, following its permissions and never its cargo. */
 function navigationFor(account: AccountResponse | null): NavEntry[] {
   if (account === null) return [];
 
-  const entries: NavEntry[] = [];
+  const entries: NavEntry[] = [{ to: '/', label: 'Início', icon: HomeIcon, exact: true }];
   if (account.kind === 'CONSUMER') {
     entries.push(
-      { to: '/reclamacoes', label: 'Minhas reclamações', exact: true },
-      { to: '/reclamacoes/nova', label: 'Nova reclamação' },
+      { to: '/reclamacoes', label: 'Minhas reclamações', icon: InboxIcon, exact: true },
+      { to: '/reclamacoes/nova', label: 'Nova reclamação', icon: FilePlus2Icon },
     );
   }
   if (hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL'])) {
-    entries.push({ to: '/atendimentos', label: 'Atendimentos' });
+    entries.push({ to: '/atendimentos', label: 'Atendimentos', icon: HeadsetIcon });
   }
   if (mediationEnabled() && hasPermission(account, 'MEDIATION_CONDUCT')) {
-    entries.push({ to: '/mediacoes', label: 'Mediações' });
+    entries.push({ to: '/mediacoes', label: 'Mediações', icon: HandshakeIcon });
   }
   if (hasAnyPermission(account, adminPermissions)) {
-    entries.push({ to: '/administracao', label: 'Administração' });
+    entries.push({ to: '/administracao', label: 'Administração', icon: SettingsIcon });
   }
   return entries;
 }
@@ -83,6 +97,26 @@ function greetingFor(account: AccountResponse): string | null {
   if (account.anonymous) return 'Acesso anônimo';
   const firstName = account.name?.split(' ')[0];
   return firstName ? `Olá, ${firstName}` : null;
+}
+
+function accountDisplayName(account: AccountResponse): string {
+  if (account.anonymous) return 'Acesso anônimo';
+  return account.name ?? (account.kind === 'EMPLOYEE' ? 'Funcionário' : 'Consumidor');
+}
+
+function accountRoleLabel(account: AccountResponse): string {
+  if (account.kind === 'EMPLOYEE') return account.role?.name ?? 'Funcionário';
+  return account.anonymous ? 'Consumidor anônimo' : 'Consumidor';
+}
+
+function accountInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join('')
+    .toLocaleUpperCase('pt-BR');
 }
 
 /** The company is the brand here: its trade name, and the way to another company. */
@@ -125,12 +159,33 @@ function AccountMenu({
   onSignOut: () => void;
 }) {
   const greeting = greetingFor(account);
+  const displayName = accountDisplayName(account);
+  const roleLabel = accountRoleLabel(account);
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-        <UserRoundIcon aria-hidden="true" />
-        <span>Conta</span>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Conta de ${displayName}`}
+            className="h-auto max-w-64 justify-start gap-2.5 px-2 py-1.5"
+          />
+        }
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+        >
+          {accountInitials(displayName)}
+        </span>
+        <span className="flex min-w-0 flex-col items-start text-left leading-tight">
+          <span className="max-w-44 truncate text-sm font-semibold text-foreground">
+            {displayName}
+          </span>
+          <span className="max-w-44 truncate text-xs text-muted-foreground">{roleLabel}</span>
+        </span>
         <ChevronDownIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -158,6 +213,27 @@ function SectionHeading({ children }: { children: string }) {
   );
 }
 
+function PrimaryNavigation({ entries, onNavigate }: { entries: NavEntry[]; onNavigate?: () => void }) {
+  if (entries.length === 0) return null;
+
+  return (
+    <nav aria-label={onNavigate ? 'Menu principal' : 'Principal'} className="flex flex-col gap-1">
+      {entries.map(({ to, label, icon: Icon, exact }) => (
+        <Link
+          key={to}
+          to={to}
+          activeOptions={{ exact: exact ?? false }}
+          className={linkClass}
+          onClick={onNavigate}
+        >
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function MobileMenu({
   entries,
   account,
@@ -176,12 +252,12 @@ function MobileMenu({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        render={<Button variant="outline" size="icon" className="ml-auto md:hidden" />}
+        render={<Button variant="outline" size="icon" className="lg:hidden" />}
         aria-label="Abrir menu de navegação"
       >
         <MenuIcon aria-hidden="true" />
       </SheetTrigger>
-      <SheetContent side="right" showCloseButton={false}>
+      <SheetContent side="left" showCloseButton={false}>
         <SheetHeader className="flex-row items-center justify-between">
           <SheetTitle>Menu</SheetTitle>
           <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Fechar menu" />}>
@@ -190,20 +266,10 @@ function MobileMenu({
         </SheetHeader>
         <div className="flex flex-col gap-4 divide-y px-4 *:pt-4 first:*:pt-0">
           {entries.length > 0 ? (
-            <nav aria-label="Menu principal" className="flex flex-col gap-1">
+            <section aria-label="Navegação" className="flex flex-col gap-1">
               <SectionHeading>Navegação</SectionHeading>
-              {entries.map((entry) => (
-                <Link
-                  key={entry.to}
-                  to={entry.to}
-                  activeOptions={{ exact: entry.exact ?? false }}
-                  className={cn(linkClass, 'py-2')}
-                  onClick={close}
-                >
-                  {entry.label}
-                </Link>
-              ))}
-            </nav>
+              <PrimaryNavigation entries={entries} onNavigate={close} />
+            </section>
           ) : null}
           <section aria-label="Conta" className="flex flex-col gap-1">
             <SectionHeading>Conta</SectionHeading>
@@ -263,7 +329,7 @@ export function RootLayout() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh bg-muted">
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:ring-2 focus:ring-ring"
@@ -272,92 +338,110 @@ export function RootLayout() {
       </a>
       <DocumentTitle />
 
-      <header className="border-b">
-        <div className={cn(contentWidth, 'flex min-h-14 items-center gap-3 py-2')}>
-          <CompanyGroup />
+      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
+        <div className="flex h-16 items-center gap-3 border-b px-6">
+          <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+            O
+          </span>
+          <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+        </div>
+        <div className="flex-1 overflow-y-auto px-3 py-5">
+          {data !== undefined && entries.length > 0 ? (
+            <>
+              <SectionHeading>Navegação</SectionHeading>
+              <PrimaryNavigation entries={entries} />
+            </>
+          ) : data === undefined && !session.isError ? (
+            <Skeleton aria-hidden="true" className="mx-2 h-8 w-48" />
+          ) : null}
+        </div>
+        {account !== null ? (
+          <div className="border-t p-3">
+            <Button
+              variant="ghost"
+              className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
+              disabled={logout.isPending}
+              onClick={signOut}
+            >
+              <LogOutIcon aria-hidden="true" className="size-4" />
+              Sair
+            </Button>
+          </div>
+        ) : null}
+      </aside>
 
-          <div
-            className={cn(
-              'flex-1 items-center justify-center',
-              data === undefined && session.isError ? 'flex' : 'hidden md:flex',
-            )}
-          >
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="border-b bg-background">
+          <div className="flex min-h-16 items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
             {data !== undefined ? (
-              entries.length > 0 ? (
-                <nav aria-label="Principal" className="flex items-center gap-1">
-                  {entries.map((entry) => (
-                    <Link
-                      key={entry.to}
-                      to={entry.to}
-                      activeOptions={{ exact: entry.exact ?? false }}
-                      className={linkClass}
-                    >
-                      {entry.label}
-                    </Link>
-                  ))}
-                </nav>
-              ) : null
-            ) : session.isError ? (
+              <MobileMenu
+                entries={entries}
+                account={account}
+                signingOut={logout.isPending}
+                onSignOut={signOut}
+              />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <CompanyGroup />
+            </div>
+
+            <div className="hidden shrink-0 items-center gap-2 lg:flex">
+              {account !== null ? (
+                <>
+                  <NotificationsLink variant="icon" />
+                  <AccountMenu
+                    account={account}
+                    signingOut={logout.isPending}
+                    onSignOut={signOut}
+                  />
+                </>
+              ) : visitor ? (
+                <>
+                  <Link to="/entrar" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    Entrar
+                  </Link>
+                  <Link to="/cadastro" className={buttonVariants({ size: 'sm' })}>
+                    Criar conta
+                  </Link>
+                </>
+              ) : session.isPending ? (
+                <Skeleton aria-hidden="true" className="h-7 w-24" />
+              ) : null}
+            </div>
+
+            {data === undefined && session.isError ? (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 Não foi possível carregar o menu.
                 <Button variant="link" size="sm" onClick={() => void session.refetch()}>
                   Recarregar
                 </Button>
               </p>
-            ) : (
-              // Holds the place of the navigation so the header does not jump when it arrives.
-              <Skeleton aria-hidden="true" className="h-7 w-56" />
-            )}
-          </div>
-
-          <div className="hidden shrink-0 items-center gap-2 md:flex">
-            {account !== null ? (
-              <>
-                <NotificationsLink variant="icon" />
-                <AccountMenu account={account} signingOut={logout.isPending} onSignOut={signOut} />
-              </>
-            ) : visitor ? (
-              <>
-                <Link to="/entrar" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-                  Entrar
-                </Link>
-                <Link to="/cadastro" className={buttonVariants({ size: 'sm' })}>
-                  Criar conta
-                </Link>
-              </>
-            ) : session.isPending ? (
-              <Skeleton aria-hidden="true" className="h-7 w-24" />
             ) : null}
           </div>
-
-          {data !== undefined ? (
-            <MobileMenu
-              entries={entries}
-              account={account}
-              signingOut={logout.isPending}
-              onSignOut={signOut}
-            />
+          {logout.isError ? (
+            <div className="px-4 pb-3 sm:px-6 lg:px-8">
+              <QueryError
+                message={messageForError(logout.error, 'Não foi possível sair. Tente de novo.')}
+                onRetry={signOut}
+              />
+            </div>
           ) : null}
-        </div>
-        {logout.isError ? (
-          <div className={cn(contentWidth, 'pb-3')}>
-            <QueryError
-              message={messageForError(logout.error, 'Não foi possível sair. Tente de novo.')}
-              onRetry={signOut}
-            />
-          </div>
-        ) : null}
-      </header>
+        </header>
 
-      <main id="conteudo" tabIndex={-1} className={cn(contentWidth, 'flex-1 py-8 outline-none')}>
-        <Outlet />
-      </main>
+        <main
+          id="conteudo"
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8"
+        >
+          <Outlet />
+        </main>
 
-      <footer className="border-t">
-        <p className={cn(contentWidth, 'py-4 text-xs text-muted-foreground')}>
-          Atendimento por ODRCOM Residência
-        </p>
-      </footer>
+        <footer className="border-t bg-background">
+          <p className="mx-auto w-full max-w-screen-2xl px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+            Atendimento por ODRCOM Residência
+          </p>
+        </footer>
+      </div>
     </div>
   );
 }

@@ -106,8 +106,8 @@ function renderApp(path = '/') {
 }
 
 /** The account menu holds the greeting and the sign-out; open it as a person would. */
-async function openAccountMenu() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Conta' }));
+async function openAccountMenu(name = 'Ana Souza') {
+  await userEvent.click(await screen.findByRole('button', { name: `Conta de ${name}` }));
 }
 
 afterEach(() => {
@@ -119,6 +119,16 @@ afterEach(() => {
 });
 
 describe('RootLayout', () => {
+  it('uses a white branded sidebar and keeps sign-out at its bottom', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    const sidebar = await screen.findByRole('complementary');
+    expect(sidebar.className).toContain('bg-white');
+    expect(within(sidebar).getByText('ODR').className).toContain('text-primary');
+    expect(await within(sidebar).findByRole('button', { name: 'Sair' })).toBeTruthy();
+  });
+
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
     stubServer(visitante);
     renderApp();
@@ -129,7 +139,7 @@ describe('RootLayout', () => {
     expect(header.queryByRole('navigation', { name: 'Principal' })).toBeNull();
     expect(header.queryByRole('link', { name: 'Continuar sem login' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sair' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Conta' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Conta de/ })).toBeNull();
   });
 
   it('keeps Trocar empresa out of the account menu and in the company menu', async () => {
@@ -153,6 +163,8 @@ describe('RootLayout', () => {
 
     await openAccountMenu();
 
+    expect(screen.getByText('Ana Souza')).toBeTruthy();
+    expect(screen.getByText('Consumidor')).toBeTruthy();
     expect(await within(await screen.findByRole('menu')).findByText('Olá, Ana')).toBeTruthy();
     expect(await screen.findByRole('menuitem', { name: 'Sair' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
@@ -163,6 +175,7 @@ describe('RootLayout', () => {
     renderApp();
 
     const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Início' })).getAttribute('href')).toBe('/');
     expect(
       (await nav.findByRole('link', { name: 'Minhas reclamações' })).getAttribute('href'),
     ).toBe('/reclamacoes');
@@ -206,7 +219,7 @@ describe('RootLayout', () => {
     stubServer(anonima);
     renderApp();
 
-    await openAccountMenu();
+    await openAccountMenu('Acesso anônimo');
 
     expect(await within(await screen.findByRole('menu')).findByText('Acesso anônimo')).toBeTruthy();
   });
@@ -248,6 +261,19 @@ describe('RootLayout', () => {
     expect(nav.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Nova reclamação' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Conta de Marina Lopes' })).toBeTruthy();
+    expect(screen.getByText('Mediadora')).toBeTruthy();
+  });
+
+  it('keeps employee navigation permission-filtered in the responsive menu', async () => {
+    stubServer(equipe(['TICKET_VIEW_ASSIGNED']));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
+    const nav = within(await screen.findByRole('navigation', { name: 'Menu principal' }));
+    expect(await nav.findByRole('link', { name: 'Início' })).toBeTruthy();
+    expect(nav.getByRole('link', { name: 'Atendimentos' })).toBeTruthy();
+    expect(nav.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
   });
 
   it('offers the mediations link to an employee who conducts mediations', async () => {
@@ -363,6 +389,10 @@ describe('RootLayout', () => {
     expect(
       (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
     ).toBe('page');
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
+      'bg-primary/10',
+    );
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('text-primary');
     expect(
       nav.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('aria-current'),
     ).toBeNull();
