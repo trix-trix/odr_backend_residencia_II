@@ -71,6 +71,7 @@ export function toAccountResponse(account: Account): AccountResponse {
     return {
       ...account,
       scope: 'SELF',
+      sectorId: null,
       role: null,
       permissions: [...CONSUMER_PERMISSIONS],
     };
@@ -82,6 +83,7 @@ export function toAccountResponse(account: Account): AccountResponse {
     kind: 'EMPLOYEE',
     anonymous: false,
     scope: account.scope,
+    sectorId: account.sectorId,
     role: {
       id: account.roleId,
       code: account.roleCode,

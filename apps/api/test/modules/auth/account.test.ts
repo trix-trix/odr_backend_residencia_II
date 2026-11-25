@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { Account } from '../../../src/modules/auth/account';
+import { Account, toAccountResponse } from '../../../src/modules/auth/account';
 
 describe('the session principal', () => {
   const staff = {
@@ -26,5 +26,42 @@ describe('the session principal', () => {
   it('rejects a shape it does not know, which signs the session out', () => {
     expect(Account.safeParse({ ...staff, kind: 'ROBOT' }).success).toBe(false);
     expect(Account.safeParse({ ...staff, id: 'x' }).success).toBe(false);
+  });
+});
+
+describe('the account response', () => {
+  const sectorId = randomUUID();
+  const employee = Account.parse({
+    kind: 'EMPLOYEE',
+    id: randomUUID(),
+    companyId: randomUUID(),
+    name: 'Ana',
+    roleId: randomUUID(),
+    roleCode: null,
+    roleName: 'Gestora',
+    scope: 'SECTOR',
+    sectorId,
+    permissions: ['SECTOR_MANAGE'],
+  });
+
+  it('carries the sector of an employee who has one', () => {
+    expect(toAccountResponse(employee).sectorId).toBe(sectorId);
+  });
+
+  it('carries a null sector for an employee without one', () => {
+    expect(toAccountResponse({ ...employee, sectorId: null } as Account).sectorId).toBeNull();
+  });
+
+  it('carries a null sector for a consumer', () => {
+    const consumer = Account.parse({
+      kind: 'CONSUMER',
+      id: randomUUID(),
+      companyId: randomUUID(),
+      name: null,
+      email: null,
+      anonymous: true,
+    });
+
+    expect(toAccountResponse(consumer).sectorId).toBeNull();
   });
 });

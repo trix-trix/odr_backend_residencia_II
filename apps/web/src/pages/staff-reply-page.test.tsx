@@ -151,7 +151,9 @@ function renderReplyPage() {
 beforeEach(() => {
   vi.mocked(listConversations).mockReset().mockResolvedValue([conversation]);
   vi.mocked(sendMessage).mockReset().mockResolvedValue(sentMessage);
-  vi.mocked(uploadMessageAttachment).mockReset().mockResolvedValue({} as never);
+  vi.mocked(uploadMessageAttachment)
+    .mockReset()
+    .mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -187,9 +189,7 @@ describe('StaffReplyPage', () => {
     await screen.findByRole('button', { name: 'Cancelar' });
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
 
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/reclamacoes/${TICKET_ID}`),
-    );
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/reclamacoes/${TICKET_ID}`));
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
@@ -251,17 +251,18 @@ describe('StaffReplyPage', () => {
       MESSAGE_ID,
       expect.objectContaining({ name: 'comprovante.pdf' }),
     );
-    expect(
-      vi.mocked(sendMessage).mock.invocationCallOrder[0],
-    ).toBeLessThan(vi.mocked(uploadMessageAttachment).mock.invocationCallOrder[0] ?? 0);
+    expect(vi.mocked(sendMessage).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(uploadMessageAttachment).mock.invocationCallOrder[0] ?? 0,
+    );
 
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 
     expect(await screen.findByRole('heading', { name: 'Resposta enviada' })).toBeTruthy();
-    expect(screen.getByText('O cliente foi notificado no sistema sobre a nova resposta.'))
-      .toBeTruthy();
     expect(
-      screen.getByRole('link', { name: 'Voltar ao atendimento' }).getAttribute('href'),
-    ).toBe(`/reclamacoes/${TICKET_ID}`);
+      screen.getByText('O consumidor foi notificado no sistema sobre a nova resposta.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Voltar ao atendimento' }).getAttribute('href')).toBe(
+      `/reclamacoes/${TICKET_ID}`,
+    );
   });
 });

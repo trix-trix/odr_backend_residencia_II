@@ -22,9 +22,8 @@ import { messageForError } from '@/lib/error-messages';
 const replyRoute = getRouteApi('/atendimentos/$ticketId/responder');
 
 function consumerName(events: readonly TicketEventResponse[] | undefined): string | null {
-  const name = events?.find(
-    (event) => event.actor.kind === 'CONSUMER' && event.actor.name?.trim(),
-  )?.actor.name;
+  const name = events?.find((event) => event.actor.kind === 'CONSUMER' && event.actor.name?.trim())
+    ?.actor.name;
   return name?.trim() || null;
 }
 
@@ -68,7 +67,7 @@ export function StaffReplyPage() {
           <h1 className="font-heading text-2xl font-semibold">Resposta enviada</h1>
           <p className="font-medium">Resposta enviada com sucesso</p>
           <p className="max-w-xl text-sm text-muted-foreground">
-            O cliente foi notificado no sistema sobre a nova resposta.
+            O consumidor foi notificado no sistema sobre a nova resposta.
           </p>
         </div>
         <Link
@@ -192,7 +191,10 @@ export function StaffReplyPage() {
                   </Button>
                 </div>
               ) : readOnlyReason ? (
-                <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                >
                   {readOnlyReason}
                 </p>
               ) : (
