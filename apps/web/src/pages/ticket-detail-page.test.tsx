@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AccountResponse,
   AuthSessionResponse,
+  SatisfactionResponse,
   TicketEventResponse,
   TicketResponse,
 } from '@residencia/contracts';
@@ -96,12 +97,12 @@ function stubServer({
   ticket?: () => Response;
   eventosDoAtendimento?: TicketEventResponse[];
   /** Extra answers by exact URL, for the staff and mediation blocks. */
-  rotas?: Record<string, () => Response>;
+  rotas?: Record<string, (init?: RequestInit) => Response>;
 } = {}) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const extra = rotas[url];
-    if (extra) return extra();
+    if (extra) return extra(init);
     if (url === '/api/auth/session') return json(sessao);
     if (url === `${TICKET_PATH}/events`) return json(eventosDoAtendimento);
     if (url === TICKET_PATH) return ticket();
@@ -283,9 +284,9 @@ describe('TicketDetailPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Cobrança duplicada' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Última atualização' })).toBeTruthy();
     expect(screen.getByText('Resposta enviada')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Ver mensagem na conversa' }).getAttribute('href')).toBe(
-      '#responder',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Ver mensagem na conversa' }).getAttribute('href'),
+    ).toBe('#responder');
     expect(screen.getByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Resolução' })).toBeTruthy();
 
@@ -332,6 +333,77 @@ describe('TicketDetailPage', () => {
     expect(await screen.findByText('Aguardando mediador')).toBeTruthy();
     // A consumer follows the mediation but cannot act on it.
     expect(screen.queryByRole('button', { name: 'Aceitar mediação' })).toBeNull();
+  });
+
+  it('lets a consumer answer the satisfaction survey of a resolved chamado', async () => {
+    const pendente: SatisfactionResponse = {
+      ticketId: TICKET_ID,
+      status: 'PENDING',
+      score: null,
+      comment: null,
+      createdAt: new Date(2026, 9, 7, 10, 0).toISOString(),
+      answeredAt: null,
+    };
+    const enviados: unknown[] = [];
+    stubServer({
+      ticket: () => json({ ...chamado, status: 'RESOLVED' }),
+      rotas: {
+        '/api/auth/csrf': () => json({ headerName: 'x-csrf-token', token: 'token' }),
+        [`${TICKET_PATH}/satisfaction`]: (init) => {
+          if (init?.method !== 'POST') return json(pendente);
+          enviados.push(JSON.parse(String(init.body)));
+          return json({
+            ...pendente,
+            status: 'ANSWERED',
+            score: 5,
+            answeredAt: new Date(2026, 9, 8, 11, 0).toISOString(),
+          });
+        },
+      },
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'Nota 5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar avaliação' }));
+
+    expect(await screen.findByText('Obrigado pela sua avaliação.')).toBeTruthy();
+    expect(screen.getByText('5 de 5')).toBeTruthy();
+    expect(enviados).toEqual([{ score: 5 }]);
+  });
+
+  it('shows staff the consumer rating of a resolved chamado, read-only', async () => {
+    const equipe: AccountResponse = {
+      ...conta,
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      scope: 'SECTOR',
+      permissions: ['TICKET_PRIORITIZE'],
+    };
+    stubServer({
+      sessao: { ...autenticado, account: equipe },
+      ticket: () => json({ ...chamado, status: 'RESOLVED' }),
+      rotas: {
+        [`${TICKET_PATH}/satisfaction`]: () =>
+          json({
+            ticketId: TICKET_ID,
+            status: 'ANSWERED',
+            score: 4,
+            comment: 'Resolveram rápido',
+            createdAt: new Date(2026, 9, 7, 10, 0).toISOString(),
+            answeredAt: new Date(2026, 9, 8, 11, 0).toISOString(),
+          }),
+      },
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    expect(await screen.findByText('4 de 5')).toBeTruthy();
+    const pesquisa = within(screen.getByRole('region', { name: 'Pesquisa de satisfação' }));
+    expect(pesquisa.getByText('Resolveram rápido')).toBeTruthy();
+    expect(pesquisa.queryByRole('radio')).toBeNull();
+    expect(pesquisa.queryByRole('button')).toBeNull();
+    expect(pesquisa.queryByText('Obrigado pela sua avaliação.')).toBeNull();
   });
 
   it('sends a visitor without a session to sign in', async () => {
