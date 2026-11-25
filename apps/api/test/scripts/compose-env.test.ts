@@ -25,13 +25,17 @@ describe('compose-env helpers', () => {
     });
   });
 
-  it('recognizes loopback and blank hosts as local SMTP hosts', () => {
+  it('recognizes loopback and blank hosts as local SMTP hosts, including quoted values', () => {
     expect(isLocalSmtpHost(undefined)).toBe(true);
     expect(isLocalSmtpHost('')).toBe(true);
+    expect(isLocalSmtpHost('""')).toBe(true);
     expect(isLocalSmtpHost('localhost')).toBe(true);
+    expect(isLocalSmtpHost('"localhost"')).toBe(true);
+    expect(isLocalSmtpHost("'127.0.0.1'")).toBe(true);
     expect(isLocalSmtpHost('127.0.0.1')).toBe(true);
     expect(isLocalSmtpHost('::1')).toBe(true);
     expect(isLocalSmtpHost('email-smtp.us-east-1.amazonaws.com')).toBe(false);
+    expect(isLocalSmtpHost('"email-smtp.us-east-1.amazonaws.com"')).toBe(false);
   });
 
   it('preserves user-configured optional env vars when regenerating apps/api/.env', () => {
@@ -127,5 +131,72 @@ describe('compose-env helpers', () => {
     expect(parsed.get('MAIL_SMTP_REQUIRE_TLS')).toBe('true');
     expect(parsed.get('MAIL_SMTP_USER')).toBe('ses-user');
     expect(parsed.get('MAIL_SMTP_PASS')).toBe('ses-pass');
+  });
+
+  it('replaces quoted loopback SMTP hosts with the mapped Mailpit port when running', () => {
+    const previous = [
+      'SESSION_SECRET=kept-session-secret-0123456789abcdef',
+      'MAIL_TRANSPORT=smtp',
+      'MAIL_SMTP_HOST="localhost"',
+      'MAIL_SMTP_PORT=1025',
+    ].join('\n');
+
+    const result = buildComposeEnv({
+      previous,
+      postgresPort: '55432',
+      redisPort: '56379',
+      mailpitSmtpPort: '42025',
+    });
+
+    expect(result.mailpitConfigured).toBe(true);
+    expect(result.skippedMailpitForCustomSmtp).toBe(false);
+    const parsed = parseEnvEntries(result.content);
+    expect(parsed.get('MAIL_SMTP_HOST')).toBe('localhost');
+    expect(parsed.get('MAIL_SMTP_PORT')).toBe('42025');
+  });
+
+  it('clears previously Mailpit-managed SMTP settings once Mailpit stops while keeping manual settings', () => {
+    const withMailpit = buildComposeEnv({
+      previous: [
+        'SESSION_SECRET=kept-session-secret-0123456789abcdef',
+        'STAFF_LOGIN_SIMULATION=true',
+        'MAIL_FROM=ouvidoria@demo.residencia.test',
+      ].join('\n'),
+      postgresPort: '55432',
+      redisPort: '56379',
+      mailpitSmtpPort: '41025',
+    });
+    expect(withMailpit.mailpitConfigured).toBe(true);
+
+    const afterStop = buildComposeEnv({
+      previous: withMailpit.content,
+      postgresPort: '55432',
+      redisPort: '56379',
+      mailpitSmtpPort: null,
+    });
+    const parsed = parseEnvEntries(afterStop.content);
+    expect(parsed.get('MAIL_TRANSPORT')).toBeUndefined();
+    expect(parsed.get('MAIL_SMTP_HOST')).toBeUndefined();
+    expect(parsed.get('MAIL_SMTP_PORT')).toBeUndefined();
+    expect(parsed.get('MAIL_SMTP_SECURE')).toBeUndefined();
+    expect(parsed.get('MAIL_FROM')).toBe('ouvidoria@demo.residencia.test');
+    expect(parsed.get('STAFF_LOGIN_SIMULATION')).toBe('true');
+
+    // Manual local SMTP without the Mailpit marker stays untouched when Mailpit is stopped.
+    const manualLocal = buildComposeEnv({
+      previous: [
+        'SESSION_SECRET=kept-session-secret-0123456789abcdef',
+        'MAIL_TRANSPORT=smtp',
+        'MAIL_SMTP_HOST=127.0.0.1',
+        'MAIL_SMTP_PORT=2525',
+      ].join('\n'),
+      postgresPort: '55432',
+      redisPort: '56379',
+      mailpitSmtpPort: null,
+    });
+    const manualParsed = parseEnvEntries(manualLocal.content);
+    expect(manualParsed.get('MAIL_TRANSPORT')).toBe('smtp');
+    expect(manualParsed.get('MAIL_SMTP_HOST')).toBe('127.0.0.1');
+    expect(manualParsed.get('MAIL_SMTP_PORT')).toBe('2525');
   });
 });

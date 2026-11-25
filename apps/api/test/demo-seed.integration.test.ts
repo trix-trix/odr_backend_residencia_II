@@ -1,5 +1,5 @@
 import type { DashboardResponse, TicketPage } from '@residencia/contracts';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -204,6 +204,50 @@ describe('demo seed', () => {
         existing: true,
       },
     });
+    expect(await showcaseCounts()).toStrictEqual(afterFirst);
+
+    // Reconciles missing child histories when showcase tickets already exist.
+    const [closedTicket] = await harness.db
+      .select({ id: ticket.id })
+      .from(ticket)
+      .where(eq(ticket.trackingCode, 'DEMO-0006'));
+    expect(closedTicket).toBeDefined();
+    const agreementIds = (
+      await harness.db
+        .select({ id: agreement.id })
+        .from(agreement)
+        .where(eq(agreement.ticketId, closedTicket!.id))
+    ).map((row) => row.id);
+    const conversationIds = (
+      await harness.db
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(eq(conversation.ticketId, closedTicket!.id))
+    ).map((row) => row.id);
+    await harness.db.delete(notification).where(eq(notification.ticketId, closedTicket!.id));
+    await harness.db
+      .delete(satisfactionSurvey)
+      .where(eq(satisfactionSurvey.ticketId, closedTicket!.id));
+    if (agreementIds.length > 0) {
+      await harness.db
+        .delete(agreementAcceptance)
+        .where(inArray(agreementAcceptance.agreementId, agreementIds));
+    }
+    await harness.db.delete(agreement).where(eq(agreement.ticketId, closedTicket!.id));
+    await harness.db.delete(mediation).where(eq(mediation.ticketId, closedTicket!.id));
+    if (conversationIds.length > 0) {
+      await harness.db.delete(message).where(inArray(message.conversationId, conversationIds));
+    }
+    await harness.db.delete(conversation).where(eq(conversation.ticketId, closedTicket!.id));
+    await harness.db.delete(ticketEvent).where(eq(ticketEvent.ticketId, closedTicket!.id));
+    const midCounts = await showcaseCounts();
+    expect(midCounts.tickets).toBe(8);
+    expect(midCounts.mediations).toBe(2);
+    expect(midCounts.surveys).toBe(2);
+    expect(midCounts.events).toBeLessThan(afterFirst.events);
+
+    const repaired = await seedDemoShowcase(harness.db);
+    expect(repaired.ticketsCreated).toBe(0);
     expect(await showcaseCounts()).toStrictEqual(afterFirst);
   });
 

@@ -1205,7 +1205,7 @@ export async function seedDemoShowcase(db: Database): Promise<DemoShowcaseSeedRe
       const consumerId = consumers[spec.consumer];
       const sectorId = spec.sector ? (sectorIds.get(spec.sector) ?? null) : null;
       const assigneeId = spec.assignee ? staffIds[spec.assignee] : null;
-      const ticketId = randomUUID();
+      let ticketId: string = randomUUID();
 
       const [insertedTicket] = await tx
         .insert(ticket)
@@ -1236,152 +1236,223 @@ export async function seedDemoShowcase(db: Database): Promise<DemoShowcaseSeedRe
         .onConflictDoNothing()
         .returning({ id: ticket.id });
 
-      // Skip child rows when the ticket already exists so reruns never duplicate histories.
-      if (!insertedTicket) continue;
-      ticketsCreated += 1;
-
-      if (spec.events.length > 0) {
-        await tx.insert(ticketEvent).values(
-          spec.events.map((event) => {
-            const actor = resolveActor(event.actor, consumerId);
-            return {
-              id: randomUUID(),
-              version: 0,
-              companyId,
-              ticketId,
-              kind: event.kind,
-              actorKind: actor.kind,
-              actorId: actor.id,
-              note: event.note,
-              occurredAt: atHoursAgo(event.hoursAgo),
-            };
-          }),
-        );
+      if (insertedTicket) {
+        ticketsCreated += 1;
+      } else {
+        const [existingTicket] = await tx
+          .select({ id: ticket.id })
+          .from(ticket)
+          .where(and(eq(ticket.companyId, companyId), eq(ticket.trackingCode, spec.trackingCode)));
+        if (!existingTicket) {
+          throw new Error(`Existing demo ticket "${spec.trackingCode}" not found`);
+        }
+        ticketId = existingTicket.id;
       }
 
-      let mediationConversationId: string | null = null;
-      for (const convSpec of spec.conversations) {
-        const conversationId = randomUUID();
-        if (convSpec.type === 'MEDIATION') {
-          mediationConversationId = conversationId;
-        }
-        await tx.insert(conversation).values({
-          id: conversationId,
-          version: 0,
-          companyId,
-          ticketId,
-          type: convSpec.type,
-          openedAt: atHoursAgo(convSpec.openedHoursAgo),
-          closedAt: convSpec.closedHoursAgo !== null ? atHoursAgo(convSpec.closedHoursAgo) : null,
-        });
-        if (convSpec.messages.length > 0) {
-          await tx.insert(message).values(
-            convSpec.messages.map((msg) => {
-              const author = resolveActor(msg.author, consumerId);
+      if (spec.events.length > 0) {
+        const existingEvent = await tx
+          .select({ id: ticketEvent.id })
+          .from(ticketEvent)
+          .where(eq(ticketEvent.ticketId, ticketId))
+          .limit(1);
+        if (existingEvent.length === 0) {
+          await tx.insert(ticketEvent).values(
+            spec.events.map((event) => {
+              const actor = resolveActor(event.actor, consumerId);
               return {
                 id: randomUUID(),
                 version: 0,
                 companyId,
-                conversationId,
-                authorKind: author.kind,
-                authorId: author.id,
-                content: msg.content,
-                sentAt: atHoursAgo(msg.hoursAgo),
+                ticketId,
+                kind: event.kind,
+                actorKind: actor.kind,
+                actorId: actor.id,
+                note: event.note,
+                occurredAt: atHoursAgo(event.hoursAgo),
               };
             }),
           );
         }
       }
 
-      if (spec.mediation) {
-        const med = spec.mediation;
-        const mediationId = randomUUID();
-        const createdAt = atHoursAgo(med.createdHoursAgo);
-        const closedAt = med.closedHoursAgo !== null ? atHoursAgo(med.closedHoursAgo) : null;
-        await tx.insert(mediation).values({
-          id: mediationId,
-          version: 0,
-          companyId,
-          ticketId,
-          mediatorId: staffIds[med.mediator],
-          conversationId: mediationConversationId,
-          status: med.status,
-          refusalJustification: null,
-          responseDeadlineAt: null,
-          startedAt: atHoursAgo(med.startedHoursAgo),
-          closedAt,
-          createdAt,
-          updatedAt: closedAt ?? atHoursAgo(med.startedHoursAgo),
-        });
-
-        if (med.agreement) {
-          const agr = med.agreement;
-          const agreementId = randomUUID();
-          await tx.insert(agreement).values({
-            id: agreementId,
+      let mediationConversationId: string | null = null;
+      for (const convSpec of spec.conversations) {
+        const [existingConversation] = await tx
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(and(eq(conversation.ticketId, ticketId), eq(conversation.type, convSpec.type)));
+        const conversationId = existingConversation?.id ?? randomUUID();
+        if (convSpec.type === 'MEDIATION') {
+          mediationConversationId = conversationId;
+        }
+        if (!existingConversation) {
+          await tx.insert(conversation).values({
+            id: conversationId,
             version: 0,
             companyId,
             ticketId,
-            mediationId,
-            terms: agr.terms,
-            termsHash: sha256Hex(agr.terms),
-            status: agr.status,
-            acceptanceDeadlineAt: new Date(now.getTime() + agr.deadlineHoursFromNow * HOUR_MS),
-            createdAt: atHoursAgo(agr.createdHoursAgo),
-            effectiveAt: agr.effectiveHoursAgo !== null ? atHoursAgo(agr.effectiveHoursAgo) : null,
+            type: convSpec.type,
+            openedAt: atHoursAgo(convSpec.openedHoursAgo),
+            closedAt: convSpec.closedHoursAgo !== null ? atHoursAgo(convSpec.closedHoursAgo) : null,
           });
+        }
+        if (convSpec.messages.length > 0) {
+          const existingMessage = await tx
+            .select({ id: message.id })
+            .from(message)
+            .where(eq(message.conversationId, conversationId))
+            .limit(1);
+          if (existingMessage.length === 0) {
+            await tx.insert(message).values(
+              convSpec.messages.map((msg) => {
+                const author = resolveActor(msg.author, consumerId);
+                return {
+                  id: randomUUID(),
+                  version: 0,
+                  companyId,
+                  conversationId,
+                  authorKind: author.kind,
+                  authorId: author.id,
+                  content: msg.content,
+                  sentAt: atHoursAgo(msg.hoursAgo),
+                };
+              }),
+            );
+          }
+        }
+      }
 
-          await tx.insert(agreementAcceptance).values(
-            agr.acceptances.map((acceptance) => ({
-              id: randomUUID(),
+      if (spec.mediation) {
+        const med = spec.mediation;
+        const [existingMediation] = await tx
+          .select({ id: mediation.id })
+          .from(mediation)
+          .where(eq(mediation.ticketId, ticketId))
+          .limit(1);
+        const mediationId = existingMediation?.id ?? randomUUID();
+        if (!existingMediation) {
+          const createdAt = atHoursAgo(med.createdHoursAgo);
+          const closedAt = med.closedHoursAgo !== null ? atHoursAgo(med.closedHoursAgo) : null;
+          await tx.insert(mediation).values({
+            id: mediationId,
+            version: 0,
+            companyId,
+            ticketId,
+            mediatorId: staffIds[med.mediator],
+            conversationId: mediationConversationId,
+            status: med.status,
+            refusalJustification: null,
+            responseDeadlineAt: null,
+            startedAt: atHoursAgo(med.startedHoursAgo),
+            closedAt,
+            createdAt,
+            updatedAt: closedAt ?? atHoursAgo(med.startedHoursAgo),
+          });
+        }
+
+        if (med.agreement) {
+          const agr = med.agreement;
+          const [existingAgreement] = await tx
+            .select({ id: agreement.id })
+            .from(agreement)
+            .where(eq(agreement.mediationId, mediationId))
+            .limit(1);
+          const agreementId = existingAgreement?.id ?? randomUUID();
+          if (!existingAgreement) {
+            await tx.insert(agreement).values({
+              id: agreementId,
               version: 0,
               companyId,
-              agreementId,
-              party: acceptance.party,
-              accepted: acceptance.accepted,
-              acceptedAt:
-                acceptance.acceptedHoursAgo !== null
-                  ? atHoursAgo(acceptance.acceptedHoursAgo)
-                  : null,
-            })),
+              ticketId,
+              mediationId,
+              terms: agr.terms,
+              termsHash: sha256Hex(agr.terms),
+              status: agr.status,
+              acceptanceDeadlineAt: new Date(now.getTime() + agr.deadlineHoursFromNow * HOUR_MS),
+              createdAt: atHoursAgo(agr.createdHoursAgo),
+              effectiveAt:
+                agr.effectiveHoursAgo !== null ? atHoursAgo(agr.effectiveHoursAgo) : null,
+            });
+          }
+
+          const existingParties = new Set(
+            (
+              await tx
+                .select({ party: agreementAcceptance.party })
+                .from(agreementAcceptance)
+                .where(eq(agreementAcceptance.agreementId, agreementId))
+            ).map((row) => row.party),
           );
+          const missingAcceptances = agr.acceptances.filter(
+            (acceptance) => !existingParties.has(acceptance.party),
+          );
+          if (missingAcceptances.length > 0) {
+            await tx.insert(agreementAcceptance).values(
+              missingAcceptances.map((acceptance) => ({
+                id: randomUUID(),
+                version: 0,
+                companyId,
+                agreementId,
+                party: acceptance.party,
+                accepted: acceptance.accepted,
+                acceptedAt:
+                  acceptance.acceptedHoursAgo !== null
+                    ? atHoursAgo(acceptance.acceptedHoursAgo)
+                    : null,
+              })),
+            );
+          }
         }
       }
 
       if (spec.survey) {
         const srv = spec.survey;
-        await tx.insert(satisfactionSurvey).values({
-          id: randomUUID(),
-          version: 0,
-          companyId,
-          ticketId,
-          consumerId,
-          status: srv.status,
-          score: srv.score,
-          comment: srv.comment,
-          createdAt: atHoursAgo(srv.createdHoursAgo),
-          answeredAt: srv.answeredHoursAgo !== null ? atHoursAgo(srv.answeredHoursAgo) : null,
-        });
+        const existingSurvey = await tx
+          .select({ id: satisfactionSurvey.id })
+          .from(satisfactionSurvey)
+          .where(eq(satisfactionSurvey.ticketId, ticketId))
+          .limit(1);
+        if (existingSurvey.length === 0) {
+          await tx.insert(satisfactionSurvey).values({
+            id: randomUUID(),
+            version: 0,
+            companyId,
+            ticketId,
+            consumerId,
+            status: srv.status,
+            score: srv.score,
+            comment: srv.comment,
+            createdAt: atHoursAgo(srv.createdHoursAgo),
+            answeredAt: srv.answeredHoursAgo !== null ? atHoursAgo(srv.answeredHoursAgo) : null,
+          });
+        }
       }
 
       if (spec.notifications.length > 0) {
-        await tx.insert(notification).values(
-          spec.notifications.map((item) => {
-            const createdAt = atHoursAgo(item.hoursAgo);
-            return {
-              id: randomUUID(),
-              version: 0,
-              companyId,
-              consumerId: item.recipient === 'consumer' ? consumerId : null,
-              employeeId: item.recipient === 'consumer' ? null : staffIds[item.recipient],
-              ticketId,
-              type: item.type,
-              content: item.content,
-              readAt: item.read ? createdAt : null,
-              createdAt,
-            };
-          }),
-        );
+        const existingNotification = await tx
+          .select({ id: notification.id })
+          .from(notification)
+          .where(eq(notification.ticketId, ticketId))
+          .limit(1);
+        if (existingNotification.length === 0) {
+          await tx.insert(notification).values(
+            spec.notifications.map((item) => {
+              const createdAt = atHoursAgo(item.hoursAgo);
+              return {
+                id: randomUUID(),
+                version: 0,
+                companyId,
+                consumerId: item.recipient === 'consumer' ? consumerId : null,
+                employeeId: item.recipient === 'consumer' ? null : staffIds[item.recipient],
+                ticketId,
+                type: item.type,
+                content: item.content,
+                readAt: item.read ? createdAt : null,
+                createdAt,
+              };
+            }),
+          );
+        }
       }
     }
 

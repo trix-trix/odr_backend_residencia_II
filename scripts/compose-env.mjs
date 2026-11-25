@@ -24,6 +24,19 @@ const PASSWORD = 'secret';
 const DATABASES = { DATABASE_URL: 'residencia', TEST_DATABASE_URL: 'residencia_test' };
 
 const LOCAL_SMTP_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+const MAILPIT_HEADER = '# Local Mailpit SMTP (docker compose --profile mail up -d mailpit).';
+
+function stripQuotes(value) {
+  const trimmed = (value ?? '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
 
 /** Parses non-comment `KEY=VALUE` lines from a dotenv file, preserving key order. */
 export function parseEnvEntries(content) {
@@ -43,8 +56,8 @@ export function parseEnvEntries(content) {
 
 /** True when `host` is unset or points to loopback, meaning local Mailpit may configure SMTP. */
 export function isLocalSmtpHost(host) {
-  const trimmed = (host ?? '').trim().toLowerCase();
-  return trimmed === '' || LOCAL_SMTP_HOSTS.has(trimmed);
+  const normalized = stripQuotes(host).toLowerCase();
+  return normalized === '' || LOCAL_SMTP_HOSTS.has(normalized);
 }
 
 /**
@@ -88,6 +101,7 @@ export function buildComposeEnv({
     lines.push(`TEST_S3_ENDPOINT=http://localhost:${minioPort}`);
   }
 
+  const wasMailpitManaged = previous.split(/\r?\n/).some((line) => line.trim() === MAILPIT_HEADER);
   const existingMailHost = existing.get('MAIL_SMTP_HOST') ?? '';
   const hasCustomRemoteSmtp = !isLocalSmtpHost(existingMailHost);
   const mailpitConfigured = Boolean(mailpitSmtpPort) && !hasCustomRemoteSmtp;
@@ -95,12 +109,18 @@ export function buildComposeEnv({
 
   if (mailpitConfigured) {
     lines.push(
-      '# Local Mailpit SMTP (docker compose --profile mail up -d mailpit).',
+      MAILPIT_HEADER,
       'MAIL_TRANSPORT=smtp',
       'MAIL_SMTP_HOST=localhost',
       `MAIL_SMTP_PORT=${mailpitSmtpPort}`,
       'MAIL_SMTP_SECURE=false',
     );
+    managedKeys.add('MAIL_TRANSPORT');
+    managedKeys.add('MAIL_SMTP_HOST');
+    managedKeys.add('MAIL_SMTP_PORT');
+    managedKeys.add('MAIL_SMTP_SECURE');
+  } else if (!mailpitSmtpPort && wasMailpitManaged && !hasCustomRemoteSmtp) {
+    // Drop Mailpit-generated SMTP settings once Mailpit stops so the API falls back cleanly.
     managedKeys.add('MAIL_TRANSPORT');
     managedKeys.add('MAIL_SMTP_HOST');
     managedKeys.add('MAIL_SMTP_PORT');
