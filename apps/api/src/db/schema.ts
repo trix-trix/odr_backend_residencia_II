@@ -14,8 +14,11 @@
 import {
   AccessScope,
   ActorKind,
+  AgreementParty,
+  AgreementStatus,
   AttachmentStatus,
   ConversationType,
+  MediationStatus,
   ResolutionPath,
   NotificationType,
   RoleCode,
@@ -40,6 +43,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -671,3 +675,148 @@ export const companyBranding = pgTable(
 export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
 export type SatisfactionSurvey = typeof satisfactionSurvey.$inferSelect;
 export type CompanyBrandingRow = typeof companyBranding.$inferSelect;
+
+// A chamado's mediation phase. The ticket stays the aggregate (its status says IN_MEDIATION and its
+// andamento records each step); this row holds what the phase needs beyond that: who mediates, the
+// refusal, the conversation and the timestamps. At most one is active per chamado at a time.
+const ACTIVE_MEDIATION: readonly MediationStatus[] = [
+  'FORWARDED',
+  'IN_PROGRESS',
+  'AGREEMENT_PENDING',
+];
+
+export const mediation = pgTable(
+  'mediation',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    ticketId: uuid('ticket_id').notNull(),
+    mediatorId: uuid('mediator_id'),
+    conversationId: uuid('conversation_id'),
+    status: varchar('status', { length: 24, enum: values(MediationStatus) }).notNull(),
+    refusalJustification: varchar('refusal_justification', { length: 1000 }),
+    responseDeadlineAt: timestamptz('response_deadline_at'),
+    startedAt: timestamptz('started_at'),
+    closedAt: timestamptz('closed_at'),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [
+    unique('mediation_company_id_id_unique').on(t.companyId, t.id),
+    companyOwner('mediation_company_fk', t.companyId),
+    foreignKey({
+      name: 'mediation_ticket_fk',
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
+    }),
+    foreignKey({
+      name: 'mediation_mediator_fk',
+      columns: [t.companyId, t.mediatorId],
+      foreignColumns: [employee.companyId, employee.id],
+    }),
+    foreignKey({
+      name: 'mediation_conversation_fk',
+      columns: [t.companyId, t.conversationId],
+      foreignColumns: [conversation.companyId, conversation.id],
+    }),
+    // Two concurrent forwards cannot both open a mediation on one chamado.
+    uniqueIndex('mediation_one_active_per_ticket')
+      .on(t.companyId, t.ticketId)
+      .where(oneOf(t.status, ACTIVE_MEDIATION)),
+    check('mediation_status_valid', oneOf(t.status, MediationStatus.options)),
+    check(
+      'mediation_refused_has_justification',
+      sql`(${t.status} = 'REFUSED') = (${t.refusalJustification} IS NOT NULL)`,
+    ),
+    check(
+      'mediation_closed_has_timestamp',
+      sql`(${t.status} IN ('CLOSED', 'REFUSED')) = (${t.closedAt} IS NOT NULL)`,
+    ),
+    check(
+      'mediation_started_before_closed',
+      sql`${t.startedAt} IS NULL OR ${t.closedAt} IS NULL OR ${t.startedAt} <= ${t.closedAt}`,
+    ),
+    index('mediation_company_id_status_index').on(t.companyId, t.status),
+    index('mediation_ticket_id_index').on(t.ticketId),
+    index('mediation_mediator_id_index').on(t.mediatorId),
+  ],
+);
+
+// Terms put to the parties. `terms_hash` is the SHA-256 of `terms`, which a party must echo to
+// accept, so nobody accepts a text other than the one they were shown. It takes effect only once
+// every party in agreement_acceptance has accepted.
+export const agreement = pgTable(
+  'agreement',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    ticketId: uuid('ticket_id').notNull(),
+    mediationId: uuid('mediation_id'),
+    terms: text('terms').notNull(),
+    termsHash: varchar('terms_hash', { length: 64 }).notNull(),
+    status: varchar('status', { length: 16, enum: values(AgreementStatus) }).notNull(),
+    acceptanceDeadlineAt: timestamptz('acceptance_deadline_at').notNull(),
+    createdAt: timestamptz('created_at').notNull(),
+    effectiveAt: timestamptz('effective_at'),
+  },
+  (t) => [
+    unique('agreement_company_id_id_unique').on(t.companyId, t.id),
+    companyOwner('agreement_company_fk', t.companyId),
+    foreignKey({
+      name: 'agreement_ticket_fk',
+      columns: [t.companyId, t.ticketId],
+      foreignColumns: [ticket.companyId, ticket.id],
+    }),
+    foreignKey({
+      name: 'agreement_mediation_fk',
+      columns: [t.companyId, t.mediationId],
+      foreignColumns: [mediation.companyId, mediation.id],
+    }),
+    // At most one offer awaits a consumer's answer per chamado at a time.
+    uniqueIndex('agreement_one_pending_per_ticket')
+      .on(t.companyId, t.ticketId)
+      .where(sql`${t.status} = 'PENDING'`),
+    check('agreement_status_valid', oneOf(t.status, AgreementStatus.options)),
+    check('agreement_terms_hash_format', sql`${t.termsHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'agreement_effective_has_timestamp',
+      sql`(${t.status} = 'EFFECTIVE') = (${t.effectiveAt} IS NOT NULL)`,
+    ),
+    index('agreement_ticket_id_index').on(t.ticketId),
+    index('agreement_mediation_id_index').on(t.mediationId),
+  ],
+);
+
+// One row per party an agreement needs; `accepted` is null until that party answers.
+export const agreementAcceptance = pgTable(
+  'agreement_acceptance',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    agreementId: uuid('agreement_id').notNull(),
+    party: varchar('party', { length: 16, enum: values(AgreementParty) }).notNull(),
+    accepted: boolean('accepted'),
+    acceptedAt: timestamptz('accepted_at'),
+  },
+  (t) => [
+    unique('agreement_acceptance_unique').on(t.companyId, t.agreementId, t.party),
+    companyOwner('agreement_acceptance_company_fk', t.companyId),
+    foreignKey({
+      name: 'agreement_acceptance_agreement_fk',
+      columns: [t.companyId, t.agreementId],
+      foreignColumns: [agreement.companyId, agreement.id],
+    }),
+    check('agreement_acceptance_party_valid', oneOf(t.party, AgreementParty.options)),
+    check(
+      'agreement_acceptance_answered_has_timestamp',
+      sql`(${t.accepted} IS NULL) = (${t.acceptedAt} IS NULL)`,
+    ),
+  ],
+);
+
+export type Mediation = typeof mediation.$inferSelect;
+export type Agreement = typeof agreement.$inferSelect;
+export type AgreementAcceptance = typeof agreementAcceptance.$inferSelect;

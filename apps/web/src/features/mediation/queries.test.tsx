@@ -4,6 +4,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { conversationKeys } from '@/features/conversations/queries';
 import { ticketKeys } from '@/features/tickets/queries';
 
 import {
@@ -67,6 +68,7 @@ const REFRESHED_KEYS = [
   { queryKey: mediationKeys.all },
   { queryKey: ticketKeys.detail(TICKET_ID) },
   { queryKey: ticketKeys.events(TICKET_ID) },
+  { queryKey: conversationKeys.forTicket(TICKET_ID) },
 ];
 
 function invalidatedFilters(spy: { mock: { calls: unknown[][] } }) {

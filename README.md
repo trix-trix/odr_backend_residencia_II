@@ -29,7 +29,7 @@ Inside `apps/api/src`, code is grouped by feature rather than by layer:
 | `app.ts`, `main.ts`, `config.ts` | Wiring, startup, and every environment variable. |
 | `db/` | The Drizzle schema, client and migration runner. |
 | `plugins/` | Cross-cutting Fastify plugins: database and Redis decorators, sessions and CSRF, the auth guard, errors, rate limiting, storage. |
-| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `companies`, `permissions`, `tickets`, `conversations`, `categories`, `sectors`, `employees`, `roles`, `notifications`, `surveys`, `analytics`, `attachments`. |
+| `modules/<feature>/` | Routes and plain functions for one feature: `auth`, `companies`, `permissions`, `tickets`, `conversations`, `categories`, `sectors`, `employees`, `roles`, `notifications`, `surveys`, `analytics`, `attachments`, `mediation`. |
 | `lib/redis/` | Redis queue, topic and cache. The queue drains notification e-mails; the cache backs the category list. |
 | `storage/` | The local and S3-compatible stores behind one small interface. |
 
@@ -408,7 +408,10 @@ that "Status/andamento" and "Visualizar andamento" read. Mediation is a phase of
 the same ticket rather than its own aggregate, because on this platform the
 staff member who works a chamado is the mediator; accepting, refusing, agreeing
 and formalising are event kinds, and a refusal stays distinct from a mediation
-that ran and reached no agreement.
+that ran and reached no agreement. What the phase needs beyond the andamento
+lives in `mediation` (who mediates, the refusal, its conversation, at most one
+active per chamado), `agreement` (terms and their SHA-256) and
+`agreement_acceptance` (one answer per party).
 
 Every ticket is filed under a `category`, which is what lets an arriving chamado
 be graded and routed: a category names the sector that normally handles its kind
@@ -429,14 +432,12 @@ reply. Attachments have a service and HTTP layer; see
 it and its andamento, notifications and the category catalog; see
 [Tickets API](#tickets-api).
 
-Filing a chamado, reading it and its andamento, provisional staff transitions
-(`route`, `assign`, `priority`, `resolve`, `close`), attendance conversations
-and messages, the satisfaction survey, notifications and outbox, and dashboard
-analytics all have HTTP routes; see the sections below. Mediation (the
-`MEDIATION` conversation, `resolution-path`, and agreements) and the final
-validated state machine are still open; `TicketStatus` lists the states the
-flows draw rather than a final state machine, and a new chamado starts as
-`SUBMITTED`.
+Filing a chamado, reading it and its andamento, the staff transitions
+(`route`, `assign`, `priority`, `resolution-path`, `resolve`, `close`),
+conversations and messages, mediation and agreements, the satisfaction survey,
+notifications and outbox, and dashboard analytics all have HTTP routes; see the
+sections below. A new chamado starts as `SUBMITTED` and moves only along the
+state machine below.
 
 The `tracking_code` issued with every ticket is an **identifier, not a
 credential**. It is short enough to read aloud and is stored in the clear, so
@@ -463,7 +464,8 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 | `POST /api/tickets/{id}/route` | `RouteTicketRequest`. `TICKET_ASSIGN`. Moves the chamado to an enabled sector of the company (`400` otherwise); `SUBMITTED` becomes `ROUTED`. |
 | `POST /api/tickets/{id}/assign` | `AssignTicketRequest`. Taking it yourself needs `TICKET_RESPOND` or `TICKET_ASSIGN`; handing it to someone else needs `TICKET_ASSIGN`, and below `INSTALLATION` scope only to an employee of your own sector (`400` otherwise). Status becomes `IN_SERVICE`; an unrouted chamado takes the assignee's sector. |
 | `POST /api/tickets/{id}/priority` | `PrioritizeTicketRequest`. `TICKET_PRIORITIZE`. No status change. |
-| `POST /api/tickets/{id}/resolve` | `ResolveTicketRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while in service. Status becomes `RESOLVED`, and a PENDING satisfaction survey opens for the consumer. |
+| `POST /api/tickets/{id}/resolution-path` | `ChooseResolutionPathRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, from `IN_SERVICE` or `IN_NEGOTIATION`. `NEGOTIATION` → `IN_NEGOTIATION`, `OTHER` → `IN_SERVICE`, `MEDIATION` → `IN_MEDIATION` and opens a `FORWARDED` mediation. Choosing the path already in force is `409`. Appends `RESOLUTION_PATH_CHOSEN`. |
+| `POST /api/tickets/{id}/resolve` | `ResolveTicketRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while `IN_SERVICE`, `IN_NEGOTIATION` or `IN_MEDIATION`; `409` while a mediation is still open. Status becomes `RESOLVED`, and a PENDING satisfaction survey opens for the consumer. |
 | `POST /api/tickets/{id}/close` | `CloseTicketRequest`. `TICKET_CLOSE`, by the assignee or a holder of `TICKET_ASSIGN`, once resolved. Status becomes `CLOSED`. An unanswered survey does not block it. |
 | `GET /api/tickets/{id}/satisfaction` | The chamado's survey (`SatisfactionResponse`); readable by whoever may read the chamado. `404` before it is resolved. |
 | `POST /api/tickets/{id}/satisfaction` | `SubmitSatisfactionRequest` (`score` 1–5, optional `comment`). The consumer only; the chamado must be resolved or closed; `409` if already answered. |
@@ -474,14 +476,27 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 | `GET /api/categories` | Enabled categories of the company, by name. Cached per company and evicted on any admin category write. |
 | `GET /api/reports/dashboard` | `REPORT_VIEW`. Dashboard aggregates (`DashboardResponse`): totals by status/type/category/sector/resolution path, mean first-response time, agreement rate and satisfaction, over an optional `from`/`to` window and bounded by the caller's scope (a sector manager sees only their sector). |
 
-**Staff actions** (the five `POST` routes above) all read the chamado through
+**Staff actions** (the six `POST` routes above) all read the chamado through
 `canReadTicket` (`404` when the caller may not), refuse a closed chamado or a
 step out of order (`409`), write version-matched (`409` when it changed since
 it was read), append the matching `TicketEvent` and, when the status changes,
 notify the consumer, in one transaction. Each answers with the updated
-`TicketResponse`. The order they enforce is provisional (see TODO.md).
-`POST /api/tickets/{id}/resolution-path` does not exist yet: it belongs to
-mediation, which the web app hides unless built with `VITE_MEDIATION=true`.
+`TicketResponse`.
+
+The state machine (`modules/tickets/actions.ts`); anything else is `409`:
+
+| From | To |
+| --- | --- |
+| `SUBMITTED` | `ROUTED` (route), `IN_SERVICE` (assign) |
+| `ROUTED` | `ROUTED` (route to another sector), `IN_SERVICE` (assign) |
+| `IN_SERVICE` | `IN_SERVICE` (route keeps it; assign reassigns), `IN_NEGOTIATION`, `IN_MEDIATION` (resolution-path, or forwarding to mediation), `RESOLVED` |
+| `IN_NEGOTIATION` | `IN_SERVICE` (resolution-path `OTHER`), `IN_MEDIATION`, `RESOLVED` |
+| `IN_MEDIATION` | `IN_SERVICE` (mediation refused or ended without agreement), `RESOLVED` (once no mediation is open) |
+| `RESOLVED` | `CLOSED` |
+| `CLOSED` | nothing |
+
+Route and assign apply only up to `IN_SERVICE`, so a chamado in negotiation or
+mediation keeps its sector and assignee.
 
 Who may read a chamado is decided in one place, `canReadTicket`
 (`modules/tickets/access.ts`); the list uses its SQL form,
@@ -505,6 +520,33 @@ conversations, and anyone else gets `404`.
 | `POST /api/conversations/{id}/messages` | `SendMessageRequest`; `201` with the `MessageResponse`. The consumer posts with `TICKET_REPLY`; staff post with `TICKET_RESPOND` when they are the assignee or hold `TICKET_ASSIGN` (`403` otherwise). A closed chamado or conversation is `409`. `attachmentIds` must be empty: files go up afterwards through `/api/messages/{id}/attachments`. A staff reply appends a `REPLIED` event. The other side is notified (`NEW_MESSAGE`): the consumer, or the assignee if there is one. An `Idempotency-Key` replays the first message for 24 hours (`200`), remembered in Redis per account. |
 
 Messages are immutable. Delivery is polling; there is no WebSocket channel.
+
+In the `MEDIATION` conversation the mediator of the active mediation may also
+post (with `MEDIATION_CONDUCT`) even when not the assignee, and a consumer's
+message there notifies that mediator rather than the assignee.
+
+## Mediation API
+
+`modules/mediation`. All routes need a session and `X-Company`; unsafe methods
+need CSRF. Everything is read through `canReadTicket` (`404` otherwise, for a
+mediation or agreement too), every step appends to the chamado's andamento and
+writes it version-matched (`409` on a concurrent change), and the consumer is
+notified. A chamado holds at most one active mediation (`FORWARDED`,
+`IN_PROGRESS` or `AGREEMENT_PENDING`), enforced by the partial unique index
+`mediation_one_active_per_ticket`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/mediations` | `MEDIATION_CONDUCT`. `MediationPage` of the mediations on chamados the caller may read, newest first; `?status=`, `?page=`, `?pageSize=`. |
+| `GET /api/tickets/{id}/mediations` | `MediationList`, newest first. |
+| `POST /api/tickets/{id}/mediations` | `ForwardToMediationRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while `IN_SERVICE`, `IN_NEGOTIATION` or `IN_MEDIATION`. Opens a `FORWARDED` mediation (`409` if one is active); the chamado becomes `IN_MEDIATION` with path `MEDIATION`. `201`. |
+| `POST /api/mediations/{id}/accept` | `MEDIATION_CONDUCT`. A `FORWARDED` mediation becomes `IN_PROGRESS` with the caller as mediator, who also becomes the assignee if there was none. Opens the chamado's `MEDIATION` conversation, or reopens the one a previous mediation closed. `MEDIATION_ACCEPTED`. |
+| `POST /api/mediations/{id}/refuse` | `RefuseMediationRequest`. `MEDIATION_CONDUCT`. A `FORWARDED` mediation becomes `REFUSED` with the justification; the chamado returns to `IN_SERVICE`. `MEDIATION_REFUSED`. |
+| `POST /api/mediations/{id}/close` | `CloseMediationRequest`. `MEDIATION_CONDUCT`, by the mediator, the assignee or a holder of `TICKET_ASSIGN` (`403`). An `IN_PROGRESS` or `AGREEMENT_PENDING` mediation becomes `CLOSED` and its conversation closes. `NO_AGREEMENT` expires pending agreements and returns the chamado to `IN_SERVICE` (`NO_AGREEMENT_RECORDED`); `AGREEMENT` keeps it `IN_MEDIATION` for staff to resolve (`RESULT_FORMALISED`). |
+| `GET /api/tickets/{id}/agreements` | `AgreementResponse[]`, newest first, with each party's answer. Pending agreements past their deadline are marked `EXPIRED` as they are read. |
+| `POST /api/tickets/{id}/agreements` | `CreateAgreementRequest`. `MEDIATION_FORMALIZE`, by the assignee, the active mediator or a holder of `TICKET_ASSIGN`, while `IN_SERVICE`, `IN_NEGOTIATION` or `IN_MEDIATION`. The deadline must be in the future (`400`); one pending agreement per chamado (`409`). Links the running mediation (or `mediationId`, which must belong to the chamado and be under way), which becomes `AGREEMENT_PENDING`. The company's acceptance is recorded with the terms; the consumer's is pending. `AGREEMENT_RECORDED`, `201`. |
+| `POST /api/agreements/{id}/accept` | `AcceptAgreementRequest`. The consumer answers for `CONSUMER`; staff with `MEDIATION_FORMALIZE` who work the case answer for `COMPANY`. `termsHash` must be the SHA-256 of the terms (`409`); an answer already given is `409`. Past the deadline the agreement is marked `EXPIRED` and the answer is `409`. A refusal expires it (`NO_AGREEMENT_RECORDED`, the mediation goes back to `IN_PROGRESS`); every party accepting makes it `EFFECTIVE` (`RESULT_FORMALISED`). The other side is notified. |
+| `POST /api/tickets/{id}/no-agreement` | `NoAgreementRequest`. `MEDIATION_FORMALIZE`, by the assignee, the active mediator or a holder of `TICKET_ASSIGN`, while in work. Expires pending agreements, closes any active mediation and its conversation, and returns an `IN_MEDIATION` chamado to `IN_SERVICE`. `NO_AGREEMENT_RECORDED`, `201`. |
 
 ## Administration API
 
@@ -856,7 +898,6 @@ without it, the sign-in page follows `staffSignIn` from the session: a Gov.br li
 For local development, Vite proxies `/api`, `/oauth2` and `/login/oauth2` to
 `VITE_API_PROXY_TARGET` (default `http://localhost:8080`). Configure the Gov.br
 callback and post-login redirect to return through the frontend origin.
-Conversation, mediation and survey endpoints remain backend work in progress.
 The administration screens call the [Administration API](#administration-api);
 note that its routes are gated more narrowly than the screens (see TODO.md).
 

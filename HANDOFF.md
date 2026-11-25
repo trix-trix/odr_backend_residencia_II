@@ -37,8 +37,9 @@ What exists:
 - **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
   e-mails (with log-only mailer stub), Redis cache backing `GET /api/categories`, and Redis topic
   pub/sub (PR #16; only the pub/sub topic still has no callers).
-- **Hidden:** mediation and choosing a resolution path have screens but no API; the web app hides them
-  unless built with `VITE_MEDIATION=true`.
+- **Mediation:** the ticket state machine, `resolution-path`, forwarding, accepting and refusing
+  mediations, closing them, agreements with hashed terms and per-party acceptance, and no-agreement
+  (`modules/mediation`). The web app shows mediation by default; `VITE_MEDIATION=false` hides it.
 
 ## Run the demo
 
@@ -68,9 +69,9 @@ can take the case ("Assumir atendimento") or assign it directly to a mediator vi
 1. Frontend wiring for the satisfaction survey and reports dashboard.
 2. Multi-tenant company branding and configuration (logos, UI colors, terms, custom domains).
 3. Real SMTP/SES mailer transport replacing the log-only notification mailer stub.
-4. Final ticket state machine, replacing the provisional order (TODO.md, section on transitions).
-5. Mediation API (`resolution-path` route, accept and refuse, agreements) + un-gating `VITE_MEDIATION`.
-6. Tracking-code lookup for anonymous consumers: decide what the code is paired with first.
+4. Mediation follow-ups: response deadlines, automatic agreement expiry, whether an effective
+   agreement should resolve the chamado (TODO.md, section 7).
+5. Tracking-code lookup for anonymous consumers: decide what the code is paired with first.
 
 ## Known open items
 

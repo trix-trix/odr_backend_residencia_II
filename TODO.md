@@ -59,9 +59,12 @@ WebSocket signaling later, using separate keys/channels.
   `Conversation`, one per ticket per `ConversationType`.
 - [ ] Define the differing workflow and access rules for the two ticket types.
   They share the model; the diagram shows no denúncia submission path.
-- [ ] Decide whether mediation needs its own aggregate after all. It is event
-  kinds on the ticket today, which holds while the mediator is the assignee;
-  a mediation with its own participants or its own lifecycle would earn a table.
+- [x] Decide whether mediation needs its own aggregate after all. The ticket
+  stays the aggregate (status `IN_MEDIATION`, each step an event kind), and a
+  `mediation` table holds what the phase needs beyond that: its mediator (who
+  may differ from the assignee), refusal, conversation and timestamps, at most
+  one active per chamado. `agreement` and `agreement_acceptance` hold the terms
+  put to the parties and each party's answer.
 - [x] Define auth roles as rows in `role` with a `Permission` bitmask and an
   `AccessScope`. Roles describe staff only and are seeded as `MEDIATOR`,
   `MANAGER` and `ADMIN`, each with an immutable `RoleCode`; `EMPLOYEE` merged
@@ -83,18 +86,19 @@ WebSocket signaling later, using separate keys/channels.
   and whether anything of the Java scaffolding's `Collaborator` (id, CPF, name;
   not ported) is needed beyond `Employee`. An employee belongs to exactly one
   company; a person staffing two has two `employee` rows.
-- [ ] Define allowed transitions between `TicketStatus` values, including
+- [x] Define allowed transitions between `TicketStatus` values, including
   assignment, negotiation, mediation referral, resolution, survey and closure.
-  The enum lists the states the diagram draws and nothing guards the moves
-  between them; the guard belongs in the service that owns it. Clarify “outra
-  solução” and what happens to a case after refused or unsuccessful mediation —
-  `MEDIATION_REFUSED` and `NO_AGREEMENT_RECORDED` are recorded distinctly, but
-  neither implies an outcome for the parent ticket.
-  **Provisional, for the demo only:** the staff action routes
-  (`modules/tickets/actions.ts`) enforce `SUBMITTED → (ROUTED) → IN_SERVICE →
-  RESOLVED → CLOSED`: routing and assignment while open, resolving while in
-  service, closing once resolved, nothing once closed. This is a stand-in, not
-  the agreed machine; replace it when this item is decided.
+  The state machine is documented in `modules/tickets/actions.ts` and the
+  README's Tickets API: route and assign up to `IN_SERVICE`; `resolution-path`
+  between `IN_SERVICE`, `IN_NEGOTIATION` and `IN_MEDIATION`; a refused mediation,
+  or one ending without agreement, returns the chamado to `IN_SERVICE`; one
+  closed with agreement leaves it `IN_MEDIATION` for staff to resolve; resolving
+  needs no mediation open; closing follows resolution; nothing follows closure.
+- [ ] Clarify “outra solução” beyond recording it: `OTHER` returns the chamado
+  to `IN_SERVICE` with the path noted and nothing else.
+- [ ] Decide whether an agreement that takes effect should resolve the chamado
+  by itself. Today staff close the mediation with `AGREEMENT` and then resolve,
+  which opens the survey; nothing enforces the agreement's terms afterwards.
 - [ ] Confirm whether satisfaction responses are optional and whether an
   unanswered survey can prevent closure; the diagram specifies sequence only.
   **Provisionally modelled for the demo:** `satisfaction_survey` with a 1–5 score
@@ -295,8 +299,9 @@ WebSocket signaling later, using separate keys/channels.
   access rules that do not exist yet.
 - [ ] Provide company denúncia lists/details, analysis, sector routing, treatment,
   result recording, and closure, with the separately agreed access rules.
-- [ ] Implement negotiation, referral to mediation, and the agreed alternative
-  resolution path with validated transitions.
+- [x] Implement negotiation, referral to mediation, and the agreed alternative
+  resolution path with validated transitions (`POST /api/tickets/{id}/resolution-path`,
+  `POST /api/tickets/{id}/mediations`).
 
 ## 6. Conversations and messages
 
@@ -312,7 +317,8 @@ WebSocket signaling later, using separate keys/channels.
   for the attendance conversation (`modules/conversations/routes.ts`): the
   consumer, the assignee and holders of `TICKET_ASSIGN` post; anyone who may
   read the chamado reads; each side is notified. Delivery is HTTP polling.
-  Mediation conversations still have no flow.
+  The `MEDIATION` conversation opens when a mediation is accepted, closes when
+  it ends, and reopens for the next one; its mediator may post there.
 - [ ] Decide the delivery mechanism; if using the declared WebSocket dependency,
   authorize subscriptions and publishing as well as HTTP access. Use Redis for
   signaling, with keys/channels separate from auth sessions.
@@ -322,13 +328,24 @@ WebSocket signaling later, using separate keys/channels.
 
 ## 7. Mediation, resolution, and satisfaction
 
-- [ ] Provide mediator lists/details for available cases and ongoing mediations.
-- [ ] Implement acceptance/start and recorded refusal of mediation, preserving
+- [x] Provide mediator lists/details for available cases and ongoing mediations
+  (`GET /api/mediations`, `GET /api/tickets/{id}/mediations`), bounded by
+  `readableTicketsCondition`.
+- [x] Implement acceptance/start and recorded refusal of mediation, preserving
   the distinction from a mediation ending without agreement.
-- [ ] Support mediation conversations, agreement recording, formalized results,
-  absence-of-agreement recording, and mediation closure.
-- [ ] Apply the agreed case outcome after mediation ends; do not equate closing
-  a mediation with resolving its parent case without a defined rule.
+- [x] Support mediation conversations, agreement recording, formalized results,
+  absence-of-agreement recording, and mediation closure (`modules/mediation`).
+  Agreements carry the SHA-256 of their terms, which a party echoes to accept,
+  and expire at their deadline when read or answered.
+- [x] Apply the agreed case outcome after mediation ends: refusal and no
+  agreement return the chamado to `IN_SERVICE`; agreement leaves it
+  `IN_MEDIATION` until staff resolve it. Closing a mediation never resolves it.
+- [ ] Decide the mediation response deadline (`response_deadline_at` exists and
+  is never set) and whether an unanswered agreement should expire by a job
+  rather than when next read. `NoAgreementReason.DEADLINE_EXPIRED` with
+  `isAutomatic: true` has no writer yet.
+- [ ] Decide whether `COLLABORATOR` is an agreement party. The contracts list it;
+  agreements are created needing only `COMPANY` and `CONSUMER`.
 - [ ] Persist resolution outcomes and expose satisfaction survey submission
   followed by case closure according to the agreed optionality rules. Submission
   now exists (`GET`/`POST /api/tickets/{id}/satisfaction`), provisionally
@@ -382,7 +399,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Test company analysis/priority → sector/employee routing → response → negotiation
   or mediation; separately test denúncia treatment and result recording.
 - [ ] Test employee attendance and conversation access against assignment rules.
-- [ ] Test mediator acceptance, refusal, agreement, no agreement, and closure.
+- [x] Test mediator acceptance, refusal, agreement, no agreement, and closure
+  (`test/mediation.integration.test.ts`).
 - [ ] Test administrator user deactivation, permission changes, case
   filtering, report exports, and supported settings.
 - [ ] Test unauthorized access across users, sectors, tracking codes, messages,

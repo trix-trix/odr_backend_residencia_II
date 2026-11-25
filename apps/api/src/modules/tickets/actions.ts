@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { httpErrors } from '@fastify/sensible';
 import {
   AssignTicketRequest,
+  ChooseResolutionPathRequest,
   CloseTicketRequest,
   IdParam,
   PrioritizeTicketRequest,
@@ -28,20 +29,35 @@ import {
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
+import { activeMediation, openMediation } from '../mediation/mediations';
 import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
 import { queryTickets, readable, response } from './routes';
 
 /**
- * PROVISIONAL state machine, agreed for the demo only (see TODO.md):
- * SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED → CLOSED. Nothing here is the settled product rule.
+ * The chamado state machine. Every transition is one of these actions; anything else is 409.
+ *
+ *   SUBMITTED      → ROUTED (route), IN_SERVICE (assign)
+ *   ROUTED         → ROUTED (route to another sector), IN_SERVICE (assign)
+ *   IN_SERVICE     → IN_SERVICE (route keeps it, assign reassigns), IN_NEGOTIATION (resolution-path
+ *                    NEGOTIATION), IN_MEDIATION (resolution-path MEDIATION, or forwarding to
+ *                    mediation), RESOLVED (resolve)
+ *   IN_NEGOTIATION → IN_SERVICE (resolution-path OTHER), IN_MEDIATION (as above), RESOLVED (resolve)
+ *   IN_MEDIATION   → IN_SERVICE (the mediation is refused, or ends without agreement),
+ *                    RESOLVED (resolve, once no mediation is open)
+ *   RESOLVED       → CLOSED (close)
+ *   CLOSED         → nothing
+ *
+ * Mediation moves live in modules/mediation; route, assign and resolve are here.
  */
-const OPEN: readonly TicketStatus[] = ['SUBMITTED', 'ROUTED', 'IN_SERVICE'];
-const IN_WORK: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION'];
+export const OPEN: readonly TicketStatus[] = ['SUBMITTED', 'ROUTED', 'IN_SERVICE'];
+export const IN_WORK: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION'];
 
 /** What the consumer is told when their chamado changes status. No details: they open the ticket. */
-const STATUS_NOTICE: Partial<Record<TicketStatus, string>> = {
+export const STATUS_NOTICE: Partial<Record<TicketStatus, string>> = {
   ROUTED: 'Seu chamado foi encaminhado ao setor responsável.',
   IN_SERVICE: 'Seu chamado está em atendimento.',
+  IN_NEGOTIATION: 'Seu chamado entrou em negociação.',
+  IN_MEDIATION: 'Seu chamado foi encaminhado para mediação.',
   RESOLVED: 'Seu chamado foi resolvido. Confira a resposta da empresa.',
   CLOSED: 'Seu chamado foi encerrado.',
 };
@@ -55,14 +71,14 @@ interface Change {
   notify?: NotifyInput[];
 }
 
-function requireStatus(current: Ticket, allowed: readonly TicketStatus[]) {
+export function requireStatus(current: Ticket, allowed: readonly TicketStatus[]) {
   if (!allowed.includes(current.status)) {
     throw httpErrors.conflict('Ticket is not in a state that allows this action');
   }
 }
 
 /** Resolving and closing belong to whoever works the case, or to someone who routes work. */
-function requireOwnerOrSupervisor(account: Account, current: Ticket) {
+export function requireOwnerOrSupervisor(account: Account, current: Ticket) {
   if (current.assigneeId !== account.id && !can(account, 'TICKET_ASSIGN')) {
     throw httpErrors.forbidden('Only the assigned employee may do this');
   }
@@ -221,6 +237,36 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
   );
 
   app.post(
+    '/api/tickets/:id/resolution-path',
+    {
+      config: { access: { permission: 'TICKET_RESPOND' } },
+      schema: schemaFor(ChooseResolutionPathRequest),
+    },
+    async (request) =>
+      act(app, request, async (tx, current, account, now) => {
+        requireStatus(current, ['IN_SERVICE', 'IN_NEGOTIATION']);
+        requireOwnerOrSupervisor(account, current);
+        const { path } = request.body;
+        const status: TicketStatus =
+          path === 'NEGOTIATION'
+            ? 'IN_NEGOTIATION'
+            : path === 'MEDIATION'
+              ? 'IN_MEDIATION'
+              : 'IN_SERVICE';
+        if (status === current.status && current.resolutionPath === path) {
+          throw httpErrors.conflict('This resolution path is already chosen');
+        }
+        // A chamado in mediation always has the mediation it is in.
+        if (path === 'MEDIATION') await openMediation(tx, current.companyId, current.id, now);
+        return {
+          set: { resolutionPath: path, status },
+          event: 'RESOLUTION_PATH_CHOSEN',
+          note: request.body.note ?? null,
+        };
+      }),
+  );
+
+  app.post(
     '/api/tickets/:id/resolve',
     {
       config: { access: { permission: 'TICKET_RESPOND' } },
@@ -230,6 +276,10 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
       act(app, request, async (tx, current, account, now) => {
         requireStatus(current, IN_WORK);
         requireOwnerOrSupervisor(account, current);
+        // A mediation still under way must end (closed or refused) before the chamado is resolved.
+        if (await activeMediation(tx, current.id)) {
+          throw httpErrors.conflict('Ticket has an open mediation');
+        }
         // Open the satisfaction survey for the consumer. It does not gate closure (see TODO.md);
         // onConflictDoNothing keeps it idempotent if a chamado is resolved more than once.
         await tx

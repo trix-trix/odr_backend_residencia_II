@@ -1,0 +1,836 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import { httpErrors } from '@fastify/sensible';
+import {
+  AcceptAgreementRequest,
+  AcceptAgreementResponse,
+  type AgreementParty,
+  AgreementResponse,
+  CloseMediationRequest,
+  CreateAgreementRequest,
+  ForwardToMediationRequest,
+  IdParam,
+  MediationList,
+  MediationListQuery,
+  MediationPage,
+  MediationResponse,
+  NoAgreementRequest,
+  NoAgreementResponse,
+  RefuseMediationRequest,
+  type TicketEventKind,
+} from '@residencia/contracts';
+import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+
+import { type Executor, isUniqueViolation, withCompany } from '../../db';
+import {
+  type Agreement,
+  type AgreementAcceptance,
+  type Mediation,
+  type Ticket,
+  agreement,
+  agreementAcceptance,
+  conversation,
+  mediation,
+  ticket,
+  ticketEvent,
+} from '../../db/schema';
+import { accountOf } from '../../plugins/auth';
+import { companyOf } from '../../plugins/company';
+import { type Account, can } from '../auth/account';
+import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
+import { canReadTicket, readableTicketsCondition } from '../tickets/access';
+import {
+  IN_WORK,
+  STATUS_NOTICE,
+  requireOwnerOrSupervisor,
+  requireStatus,
+} from '../tickets/actions';
+import { readable } from '../tickets/routes';
+import {
+  activeMediation,
+  expireAgreements,
+  mediationResponse,
+  openMediation,
+  releaseWaitingMediations,
+  updateMediation,
+} from './mediations';
+
+// Mediation is a phase of the chamado, so everything here is read through `canReadTicket` (404
+// otherwise) and every step lands in the chamado's andamento. Each step that appends to it also
+// writes the chamado version-matched, so two staff steps on one chamado cannot interleave.
+
+type TicketChange = Partial<Pick<Ticket, 'status' | 'assigneeId' | 'resolutionPath'>>;
+
+interface Step {
+  companyId: string;
+  account: Account;
+  now: Date;
+}
+
+/** Writes the chamado if it is still the version that was read, then appends `event`. */
+async function recordStep(
+  tx: Executor,
+  current: Ticket,
+  step: Step,
+  event: TicketEventKind,
+  note: string | null,
+  set: TicketChange = {},
+): Promise<void> {
+  const updated = await tx
+    .update(ticket)
+    .set({ ...set, version: current.version + 1, updatedAt: step.now })
+    .where(and(eq(ticket.id, current.id), eq(ticket.version, current.version)))
+    .returning({ id: ticket.id });
+  if (updated.length === 0) throw httpErrors.conflict('Ticket changed; reload and try again');
+  await tx.insert(ticketEvent).values({
+    id: randomUUID(),
+    version: 0,
+    companyId: step.companyId,
+    ticketId: current.id,
+    kind: event,
+    actorKind: step.account.kind,
+    actorId: step.account.id,
+    note,
+    occurredAt: step.now,
+  });
+}
+
+function notifyConsumer(
+  tx: Executor,
+  current: Ticket,
+  step: Step,
+  content: string,
+  type: NotifyInput['type'] = 'STATUS_CHANGED',
+) {
+  return enqueueNotification(tx, step.companyId, step.now, {
+    recipient: { kind: 'CONSUMER', id: current.consumerId },
+    ticketId: current.id,
+    type,
+    content,
+  });
+}
+
+async function readableMediation(tx: Executor, account: Account, id: string) {
+  const [found] = await tx
+    .select({ mediation, ticket })
+    .from(mediation)
+    .innerJoin(ticket, eq(ticket.id, mediation.ticketId))
+    .where(eq(mediation.id, id));
+  if (!found || !canReadTicket(account, found.ticket)) {
+    throw httpErrors.notFound('Mediation not found');
+  }
+  return found;
+}
+
+/** Whoever works the case, its mediator, or someone who routes work may formalise its outcome. */
+function requireCaseworker(account: Account, current: Ticket, active: Mediation | undefined) {
+  if (
+    current.assigneeId !== account.id &&
+    active?.mediatorId !== account.id &&
+    !can(account, 'TICKET_ASSIGN')
+  ) {
+    throw httpErrors.forbidden('Only the assigned employee or the mediator may do this');
+  }
+}
+
+/** Closes the chamado's mediation conversation, if one is open. */
+async function closeMediationConversation(tx: Executor, ticketId: string, now: Date) {
+  await tx
+    .update(conversation)
+    .set({ closedAt: now })
+    .where(
+      and(
+        eq(conversation.ticketId, ticketId),
+        eq(conversation.type, 'MEDIATION'),
+        isNull(conversation.closedAt),
+      ),
+    );
+}
+
+/** The chamado's MEDIATION conversation, opened or reopened for a mediation being taken. */
+async function openMediationConversation(
+  tx: Executor,
+  companyId: string,
+  ticketId: string,
+  now: Date,
+) {
+  // The unique (ticket, type) makes a concurrent accept wait here, then lose on the version check.
+  const [inserted] = await tx
+    .insert(conversation)
+    .values({
+      id: randomUUID(),
+      version: 0,
+      companyId,
+      ticketId,
+      type: 'MEDIATION',
+      openedAt: now,
+      closedAt: null,
+    })
+    .onConflictDoNothing({ target: [conversation.ticketId, conversation.type] })
+    .returning();
+  if (inserted) return inserted;
+  const [existing] = await tx
+    .select()
+    .from(conversation)
+    .where(and(eq(conversation.ticketId, ticketId), eq(conversation.type, 'MEDIATION')));
+  if (!existing) throw new Error('Mediation conversation vanished');
+  if (existing.closedAt === null) return existing;
+  // A previous mediation closed it; a new one carries on in the same thread.
+  const [reopened] = await tx
+    .update(conversation)
+    .set({ closedAt: null, version: existing.version + 1 })
+    .where(and(eq(conversation.id, existing.id), eq(conversation.version, existing.version)))
+    .returning();
+  if (!reopened) throw httpErrors.conflict('Conversation changed; reload and try again');
+  return reopened;
+}
+
+const termsHashOf = (terms: string) => createHash('sha256').update(terms, 'utf8').digest('hex');
+
+function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): AgreementResponse {
+  // The company states its position first, so it is listed first.
+  const order: AgreementParty[] = ['COMPANY', 'COLLABORATOR', 'CONSUMER'];
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    mediationId: row.mediationId,
+    terms: row.terms,
+    termsHash: row.termsHash,
+    status: row.status,
+    acceptanceDeadlineAt: row.acceptanceDeadlineAt.toISOString(),
+    acceptances: acceptances
+      .filter((a) => a.agreementId === row.id)
+      .sort((a, b) => order.indexOf(a.party) - order.indexOf(b.party))
+      .map((a) => ({
+        party: a.party,
+        accepted: a.accepted,
+        acceptedAt: a.acceptedAt?.toISOString() ?? null,
+      })),
+    createdAt: row.createdAt.toISOString(),
+    effectiveAt: row.effectiveAt?.toISOString() ?? null,
+  };
+}
+
+const AgreementList = z.array(AgreementResponse);
+
+export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.get(
+    '/api/mediations',
+    {
+      config: { access: { permission: 'MEDIATION_CONDUCT' } },
+      schema: { querystring: MediationListQuery, response: { 200: MediationPage } },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const q = request.query;
+      return withCompany(app.db, companyOf(request).id, async (tx) => {
+        const where = and(
+          readableTicketsCondition(account),
+          q.status ? eq(mediation.status, q.status) : undefined,
+        );
+        const [total] = await tx
+          .select({ value: count() })
+          .from(mediation)
+          .innerJoin(ticket, eq(ticket.id, mediation.ticketId))
+          .where(where);
+        const rows = await tx
+          .select({ mediation })
+          .from(mediation)
+          .innerJoin(ticket, eq(ticket.id, mediation.ticketId))
+          .where(where)
+          .orderBy(desc(mediation.createdAt), asc(mediation.id))
+          .limit(q.pageSize)
+          .offset((q.page - 1) * q.pageSize);
+        const matching = total?.value ?? 0;
+        return {
+          data: rows.map((row) => mediationResponse(row.mediation)),
+          pagination: {
+            page: q.page,
+            pageSize: q.pageSize,
+            total: matching,
+            totalPages: Math.ceil(matching / q.pageSize),
+          },
+        };
+      });
+    },
+  );
+
+  app.get(
+    '/api/tickets/:id/mediations',
+    { schema: { params: IdParam, response: { 200: MediationList } } },
+    async (request) =>
+      withCompany(app.db, companyOf(request).id, async (tx) => {
+        await readable(tx, request.params.id, accountOf(request));
+        const rows = await tx
+          .select()
+          .from(mediation)
+          .where(eq(mediation.ticketId, request.params.id))
+          .orderBy(desc(mediation.createdAt), asc(mediation.id));
+        return rows.map(mediationResponse);
+      }),
+  );
+
+  app.post(
+    '/api/tickets/:id/mediations',
+    {
+      config: { access: { permission: 'TICKET_RESPOND' } },
+      schema: {
+        params: IdParam,
+        body: ForwardToMediationRequest,
+        response: { 201: MediationResponse },
+      },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const created = await withCompany(app.db, companyId, async (tx) => {
+        const current = (await readable(tx, request.params.id, account)).ticket;
+        requireStatus(current, IN_WORK);
+        requireOwnerOrSupervisor(account, current);
+        const step = { companyId, account, now: new Date() };
+        const row = await openMediation(tx, companyId, current.id, step.now);
+        await recordStep(tx, current, step, 'RESOLUTION_PATH_CHOSEN', request.body.note ?? null, {
+          status: 'IN_MEDIATION',
+          resolutionPath: 'MEDIATION',
+        });
+        if (current.status !== 'IN_MEDIATION' && STATUS_NOTICE.IN_MEDIATION) {
+          await notifyConsumer(tx, current, step, STATUS_NOTICE.IN_MEDIATION);
+        }
+        return row;
+      });
+      return reply.code(201).send(mediationResponse(created));
+    },
+  );
+
+  app.post(
+    '/api/mediations/:id/accept',
+    {
+      config: { access: { permission: 'MEDIATION_CONDUCT' } },
+      schema: { params: IdParam, response: { 200: MediationResponse } },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      return withCompany(app.db, companyId, async (tx) => {
+        const found = await readableMediation(tx, account, request.params.id);
+        if (found.mediation.status !== 'FORWARDED') {
+          throw httpErrors.conflict('Mediation is not awaiting a mediator');
+        }
+        if (found.ticket.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
+        const step = { companyId, account, now: new Date() };
+        const thread = await openMediationConversation(tx, companyId, found.ticket.id, step.now);
+        const updated = await updateMediation(
+          tx,
+          found.mediation,
+          {
+            status: 'IN_PROGRESS',
+            mediatorId: account.id,
+            startedAt: step.now,
+            conversationId: thread.id,
+          },
+          step.now,
+        );
+        // One cargo: the staff member who mediates a chamado also works it if nobody did.
+        await recordStep(tx, found.ticket, step, 'MEDIATION_ACCEPTED', null, {
+          assigneeId: found.ticket.assigneeId ?? account.id,
+        });
+        await notifyConsumer(
+          tx,
+          found.ticket,
+          step,
+          'Um mediador aceitou a mediação do seu chamado.',
+          'MEDIATION_STARTED',
+        );
+        return mediationResponse(updated);
+      });
+    },
+  );
+
+  app.post(
+    '/api/mediations/:id/refuse',
+    {
+      config: { access: { permission: 'MEDIATION_CONDUCT' } },
+      schema: {
+        params: IdParam,
+        body: RefuseMediationRequest,
+        response: { 200: MediationResponse },
+      },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      return withCompany(app.db, companyId, async (tx) => {
+        const found = await readableMediation(tx, account, request.params.id);
+        if (found.mediation.status !== 'FORWARDED') {
+          throw httpErrors.conflict('Mediation is not awaiting a mediator');
+        }
+        if (found.ticket.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
+        const step = { companyId, account, now: new Date() };
+        const { justification } = request.body;
+        const updated = await updateMediation(
+          tx,
+          found.mediation,
+          {
+            status: 'REFUSED',
+            mediatorId: account.id,
+            refusalJustification: justification,
+            closedAt: step.now,
+          },
+          step.now,
+        );
+        await recordStep(tx, found.ticket, step, 'MEDIATION_REFUSED', justification.slice(0, 500), {
+          status: 'IN_SERVICE',
+        });
+        await notifyConsumer(
+          tx,
+          found.ticket,
+          step,
+          'A mediação do seu chamado foi recusada. O atendimento continua.',
+        );
+        return mediationResponse(updated);
+      });
+    },
+  );
+
+  app.post(
+    '/api/mediations/:id/close',
+    {
+      config: { access: { permission: 'MEDIATION_CONDUCT' } },
+      schema: {
+        params: IdParam,
+        body: CloseMediationRequest,
+        response: { 200: MediationResponse },
+      },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      return withCompany(app.db, companyId, async (tx) => {
+        const found = await readableMediation(tx, account, request.params.id);
+        requireCaseworker(account, found.ticket, found.mediation);
+        if (
+          found.mediation.status !== 'IN_PROGRESS' &&
+          found.mediation.status !== 'AGREEMENT_PENDING'
+        ) {
+          throw httpErrors.conflict('Mediation is not under way');
+        }
+        const step = { companyId, account, now: new Date() };
+        await expireAgreements(tx, found.ticket.id, step.now, { all: false });
+        const [fresh] = await tx
+          .select()
+          .from(mediation)
+          .where(eq(mediation.id, found.mediation.id));
+        if (!fresh || (fresh.status !== 'IN_PROGRESS' && fresh.status !== 'AGREEMENT_PENDING')) {
+          throw httpErrors.conflict('Mediation is not under way');
+        }
+        const [effective] = await tx
+          .select({ id: agreement.id })
+          .from(agreement)
+          .where(
+            and(
+              eq(agreement.ticketId, found.ticket.id),
+              eq(agreement.status, 'EFFECTIVE'),
+              or(eq(agreement.mediationId, fresh.id), isNull(agreement.mediationId)),
+            ),
+          )
+          .limit(1);
+        if (request.body.outcome === 'AGREEMENT' && !effective) {
+          throw httpErrors.conflict('An effective agreement is required to close with agreement');
+        }
+        if (request.body.outcome === 'NO_AGREEMENT' && effective) {
+          throw httpErrors.conflict(
+            'Cannot close without agreement after an agreement took effect',
+          );
+        }
+        const updated = await updateMediation(
+          tx,
+          fresh,
+          { status: 'CLOSED', closedAt: step.now },
+          step.now,
+        );
+        await closeMediationConversation(tx, found.ticket.id, step.now);
+        if (request.body.outcome === 'NO_AGREEMENT') {
+          await expireAgreements(tx, found.ticket.id, step.now, { all: true });
+          await recordStep(tx, found.ticket, step, 'NO_AGREEMENT_RECORDED', null, {
+            status: 'IN_SERVICE',
+          });
+          await notifyConsumer(
+            tx,
+            found.ticket,
+            step,
+            'A mediação do seu chamado terminou sem acordo. O atendimento continua.',
+          );
+        } else {
+          // The chamado stays IN_MEDIATION until staff resolve it, which opens the survey.
+          await recordStep(
+            tx,
+            found.ticket,
+            step,
+            'RESULT_FORMALISED',
+            'Mediação encerrada com acordo.',
+          );
+          await notifyConsumer(
+            tx,
+            found.ticket,
+            step,
+            'A mediação do seu chamado terminou com acordo.',
+          );
+        }
+        return mediationResponse(updated);
+      });
+    },
+  );
+
+  app.get(
+    '/api/tickets/:id/agreements',
+    { schema: { params: IdParam, response: { 200: AgreementList } } },
+    async (request) =>
+      withCompany(app.db, companyOf(request).id, async (tx) => {
+        const current = (await readable(tx, request.params.id, accountOf(request))).ticket;
+        // Expiry is applied when read, so every reader sees the same status the accept route would.
+        await expireAgreements(tx, current.id, new Date(), { all: false });
+        const rows = await tx
+          .select()
+          .from(agreement)
+          .where(eq(agreement.ticketId, current.id))
+          .orderBy(desc(agreement.createdAt), asc(agreement.id));
+        const acceptances =
+          rows.length === 0
+            ? []
+            : await tx
+                .select()
+                .from(agreementAcceptance)
+                .where(
+                  inArray(
+                    agreementAcceptance.agreementId,
+                    rows.map((row) => row.id),
+                  ),
+                );
+        return rows.map((row) => agreementResponse(row, acceptances));
+      }),
+  );
+
+  app.post(
+    '/api/tickets/:id/agreements',
+    {
+      config: { access: { permission: 'MEDIATION_FORMALIZE' } },
+      schema: {
+        params: IdParam,
+        body: CreateAgreementRequest,
+        response: { 201: AgreementResponse },
+      },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const body = request.body;
+      const created = await withCompany(app.db, companyId, async (tx) => {
+        const current = (await readable(tx, request.params.id, account)).ticket;
+        const running = await activeMediation(tx, current.id, ['IN_PROGRESS', 'AGREEMENT_PENDING']);
+        requireCaseworker(account, current, running);
+        requireStatus(current, IN_WORK);
+        const step = { companyId, account, now: new Date() };
+        const deadline = new Date(body.acceptanceDeadlineAt);
+        if (deadline <= step.now) {
+          throw httpErrors.badRequest('Acceptance deadline must be in the future');
+        }
+        if (body.mediationId !== undefined) {
+          const [named] = await tx
+            .select()
+            .from(mediation)
+            .where(and(eq(mediation.id, body.mediationId), eq(mediation.ticketId, current.id)));
+          if (!named) throw httpErrors.badRequest('Mediation is not part of this ticket');
+          if (named.status !== 'IN_PROGRESS' && named.status !== 'AGREEMENT_PENDING') {
+            throw httpErrors.conflict('Mediation is not under way');
+          }
+        }
+        await expireAgreements(tx, current.id, step.now, { all: false });
+        const [pending] = await tx
+          .select({ id: agreement.id })
+          .from(agreement)
+          .where(and(eq(agreement.ticketId, current.id), eq(agreement.status, 'PENDING')))
+          .limit(1);
+        if (pending) throw httpErrors.conflict('An agreement is already awaiting acceptance');
+
+        // Re-read after expiring overdue agreements: expiry may have bumped the mediation's
+        // version and returned its status from AGREEMENT_PENDING to IN_PROGRESS.
+        const linked =
+          body.mediationId !== undefined
+            ? (
+                await tx
+                  .select()
+                  .from(mediation)
+                  .where(
+                    and(eq(mediation.id, body.mediationId), eq(mediation.ticketId, current.id)),
+                  )
+              )[0]
+            : await activeMediation(tx, current.id, ['IN_PROGRESS', 'AGREEMENT_PENDING']);
+
+        let row: Agreement | undefined;
+        try {
+          [row] = await tx
+            .insert(agreement)
+            .values({
+              id: randomUUID(),
+              version: 0,
+              companyId,
+              ticketId: current.id,
+              mediationId: linked?.id ?? null,
+              terms: body.terms,
+              termsHash: termsHashOf(body.terms),
+              status: 'PENDING',
+              acceptanceDeadlineAt: deadline,
+              createdAt: step.now,
+              effectiveAt: null,
+            })
+            .returning();
+        } catch (error) {
+          if (isUniqueViolation(error, 'agreement_one_pending_per_ticket')) {
+            throw httpErrors.conflict('An agreement is already awaiting acceptance');
+          }
+          throw error;
+        }
+        if (!row) throw new Error('Agreement insert returned nothing');
+        // The company proposes the terms, so its acceptance is recorded with them.
+        const acceptances = await tx
+          .insert(agreementAcceptance)
+          .values([
+            {
+              id: randomUUID(),
+              version: 0,
+              companyId,
+              agreementId: row.id,
+              party: 'COMPANY' as const,
+              accepted: true,
+              acceptedAt: step.now,
+            },
+            {
+              id: randomUUID(),
+              version: 0,
+              companyId,
+              agreementId: row.id,
+              party: 'CONSUMER' as const,
+              accepted: null,
+              acceptedAt: null,
+            },
+          ])
+          .returning();
+        if (linked?.status === 'IN_PROGRESS') {
+          await updateMediation(tx, linked, { status: 'AGREEMENT_PENDING' }, step.now);
+        }
+        await recordStep(tx, current, step, 'AGREEMENT_RECORDED', body.terms.slice(0, 500));
+        await notifyConsumer(
+          tx,
+          current,
+          step,
+          'Um termo de acordo foi registrado no seu chamado.',
+          'AGREEMENT_PENDING',
+        );
+        return agreementResponse(row, acceptances);
+      });
+      return reply.code(201).send(created);
+    },
+  );
+
+  app.post(
+    '/api/agreements/:id/accept',
+    {
+      schema: {
+        params: IdParam,
+        body: AcceptAgreementRequest,
+        response: { 200: AcceptAgreementResponse },
+      },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const body = request.body;
+      const outcome = await withCompany(app.db, companyId, async (tx) => {
+        const [found] = await tx
+          .select({ agreement, ticket })
+          .from(agreement)
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(eq(agreement.id, request.params.id));
+        if (!found || !canReadTicket(account, found.ticket)) {
+          throw httpErrors.notFound('Agreement not found');
+        }
+        const current = found.ticket;
+        const [linked] = found.agreement.mediationId
+          ? await tx.select().from(mediation).where(eq(mediation.id, found.agreement.mediationId))
+          : [];
+        let party: AgreementParty;
+        if (account.kind === 'CONSUMER') {
+          party = 'CONSUMER';
+        } else {
+          if (!can(account, 'MEDIATION_FORMALIZE')) throw httpErrors.forbidden('Access denied');
+          requireCaseworker(account, current, linked);
+          party = 'COMPANY';
+        }
+        if (current.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
+        if (found.agreement.status !== 'PENDING') {
+          throw httpErrors.conflict('Agreement is no longer awaiting acceptance');
+        }
+        const now = new Date();
+        if (now > found.agreement.acceptanceDeadlineAt) {
+          // Committed before the 409 goes out, so the expiry is not lost with the refusal.
+          await expireAgreements(tx, current.id, now, { all: false });
+          return { expired: true as const };
+        }
+        if (body.termsHash.toLowerCase() !== found.agreement.termsHash) {
+          throw httpErrors.conflict('Terms hash mismatch');
+        }
+        const acceptances = await tx
+          .select()
+          .from(agreementAcceptance)
+          .where(eq(agreementAcceptance.agreementId, found.agreement.id));
+        const mine = acceptances.find((a) => a.party === party);
+        if (!mine || mine.accepted !== null) {
+          throw httpErrors.conflict('Acceptance already recorded');
+        }
+        const answered = await tx
+          .update(agreementAcceptance)
+          .set({ accepted: body.accepted, acceptedAt: now, version: mine.version + 1 })
+          .where(
+            and(eq(agreementAcceptance.id, mine.id), eq(agreementAcceptance.version, mine.version)),
+          )
+          .returning({ id: agreementAcceptance.id });
+        if (answered.length === 0) throw httpErrors.conflict('Acceptance already recorded');
+
+        const after = acceptances.map((a) =>
+          a.id === mine.id ? { ...a, accepted: body.accepted, acceptedAt: now } : a,
+        );
+        const status: Agreement['status'] = !body.accepted
+          ? 'EXPIRED'
+          : after.every((a) => a.accepted === true)
+            ? 'EFFECTIVE'
+            : 'PENDING';
+        const written = await tx
+          .update(agreement)
+          .set({
+            status,
+            effectiveAt: status === 'EFFECTIVE' ? now : null,
+            version: found.agreement.version + 1,
+          })
+          .where(
+            and(
+              eq(agreement.id, found.agreement.id),
+              eq(agreement.version, found.agreement.version),
+            ),
+          )
+          .returning({ id: agreement.id });
+        if (written.length === 0)
+          throw httpErrors.conflict('Agreement changed; reload and try again');
+
+        if (status !== 'PENDING') {
+          const step = { companyId, account, now };
+          if (status === 'EXPIRED')
+            await releaseWaitingMediations(tx, linked ? [linked.id] : [], now);
+          await recordStep(
+            tx,
+            current,
+            step,
+            status === 'EFFECTIVE' ? 'RESULT_FORMALISED' : 'NO_AGREEMENT_RECORDED',
+            status === 'EFFECTIVE' ? 'Acordo aceito pelas partes.' : 'Acordo recusado.',
+          );
+          // Tell the other side: staff hear from the consumer, the consumer from staff.
+          const staff = linked?.mediatorId ?? current.assigneeId;
+          const recipient: NotifyInput['recipient'] | null =
+            party === 'CONSUMER'
+              ? staff
+                ? { kind: 'EMPLOYEE', id: staff }
+                : null
+              : { kind: 'CONSUMER', id: current.consumerId };
+          if (recipient) {
+            await enqueueNotification(tx, companyId, now, {
+              recipient,
+              ticketId: current.id,
+              type: 'STATUS_CHANGED',
+              content:
+                status === 'EFFECTIVE'
+                  ? 'O acordo do chamado foi aceito e está em vigor.'
+                  : 'O acordo do chamado foi recusado.',
+            });
+          }
+        }
+        return {
+          expired: false as const,
+          response: {
+            agreementId: found.agreement.id,
+            party,
+            accepted: body.accepted,
+            acceptedAt: now.toISOString(),
+            agreementStatus: status,
+            pendingParties:
+              status === 'PENDING'
+                ? after.flatMap((a) => (a.accepted === null ? [a.party] : []))
+                : [],
+          },
+        };
+      });
+      if (outcome.expired) throw httpErrors.conflict('Agreement deadline has expired');
+      return outcome.response;
+    },
+  );
+
+  app.post(
+    '/api/tickets/:id/no-agreement',
+    {
+      config: { access: { permission: 'MEDIATION_FORMALIZE' } },
+      schema: { params: IdParam, body: NoAgreementRequest, response: { 201: NoAgreementResponse } },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const recorded = await withCompany(app.db, companyId, async (tx) => {
+        const current = (await readable(tx, request.params.id, account)).ticket;
+        const active = await activeMediation(tx, current.id);
+        requireCaseworker(account, current, active);
+        requireStatus(current, IN_WORK);
+        const [effective] = await tx
+          .select({ id: agreement.id })
+          .from(agreement)
+          .where(and(eq(agreement.ticketId, current.id), eq(agreement.status, 'EFFECTIVE')))
+          .limit(1);
+        if (effective) {
+          throw httpErrors.conflict('Cannot record no agreement after an agreement took effect');
+        }
+        const step = { companyId, account, now: new Date() };
+        await expireAgreements(tx, current.id, step.now, { all: true });
+        if (active) {
+          // Re-read: expiring its agreement may have moved it back to IN_PROGRESS.
+          const [fresh] = await tx.select().from(mediation).where(eq(mediation.id, active.id));
+          if (fresh) {
+            await updateMediation(tx, fresh, { status: 'CLOSED', closedAt: step.now }, step.now);
+          }
+          await closeMediationConversation(tx, current.id, step.now);
+        }
+        const backToService = current.status === 'IN_MEDIATION';
+        await recordStep(
+          tx,
+          current,
+          step,
+          'NO_AGREEMENT_RECORDED',
+          request.body.reason,
+          backToService ? { status: 'IN_SERVICE' } : {},
+        );
+        await notifyConsumer(
+          tx,
+          current,
+          step,
+          backToService
+            ? 'A mediação do seu chamado terminou sem acordo. O atendimento continua.'
+            : 'Não houve acordo no seu chamado. O atendimento continua.',
+        );
+        return step.now;
+      });
+      return reply.code(201).send({
+        ticketId: request.params.id,
+        reason: request.body.reason,
+        isAutomatic: false,
+        registeredAt: recorded.toISOString(),
+      });
+    },
+  );
+};

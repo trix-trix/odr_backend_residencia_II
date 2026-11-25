@@ -1,0 +1,2979 @@
+{
+  "id": "54e22f00-7bc4-49a7-97e0-f7d8ba9c1bc5",
+  "prevId": "6ec7990f-9e42-48e4-9097-fa0a90a6306e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.agreement": {
+      "name": "agreement",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mediation_id": {
+          "name": "mediation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms": {
+          "name": "terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terms_hash": {
+          "name": "terms_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "acceptance_deadline_at": {
+          "name": "acceptance_deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_at": {
+          "name": "effective_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "agreement_one_pending_per_ticket": {
+          "name": "agreement_one_pending_per_ticket",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"agreement\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agreement_ticket_id_index": {
+          "name": "agreement_ticket_id_index",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agreement_mediation_id_index": {
+          "name": "agreement_mediation_id_index",
+          "columns": [
+            {
+              "expression": "mediation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agreement_company_fk": {
+          "name": "agreement_company_fk",
+          "tableFrom": "agreement",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agreement_ticket_fk": {
+          "name": "agreement_ticket_fk",
+          "tableFrom": "agreement",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agreement_mediation_fk": {
+          "name": "agreement_mediation_fk",
+          "tableFrom": "agreement",
+          "tableTo": "mediation",
+          "columnsFrom": [
+            "company_id",
+            "mediation_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agreement_company_id_id_unique": {
+          "name": "agreement_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "agreement_status_valid": {
+          "name": "agreement_status_valid",
+          "value": "\"agreement\".\"status\" IN ('PENDING', 'EFFECTIVE', 'EXPIRED')"
+        },
+        "agreement_terms_hash_format": {
+          "name": "agreement_terms_hash_format",
+          "value": "\"agreement\".\"terms_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "agreement_effective_has_timestamp": {
+          "name": "agreement_effective_has_timestamp",
+          "value": "(\"agreement\".\"status\" = 'EFFECTIVE') = (\"agreement\".\"effective_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.agreement_acceptance": {
+      "name": "agreement_acceptance",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agreement_id": {
+          "name": "agreement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "party": {
+          "name": "party",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted": {
+          "name": "accepted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agreement_acceptance_company_fk": {
+          "name": "agreement_acceptance_company_fk",
+          "tableFrom": "agreement_acceptance",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agreement_acceptance_agreement_fk": {
+          "name": "agreement_acceptance_agreement_fk",
+          "tableFrom": "agreement_acceptance",
+          "tableTo": "agreement",
+          "columnsFrom": [
+            "company_id",
+            "agreement_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agreement_acceptance_unique": {
+          "name": "agreement_acceptance_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "agreement_id",
+            "party"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "agreement_acceptance_party_valid": {
+          "name": "agreement_acceptance_party_valid",
+          "value": "\"agreement_acceptance\".\"party\" IN ('CONSUMER', 'COLLABORATOR', 'COMPANY')"
+        },
+        "agreement_acceptance_answered_has_timestamp": {
+          "name": "agreement_acceptance_answered_has_timestamp",
+          "value": "(\"agreement_acceptance\".\"accepted\" IS NULL) = (\"agreement_acceptance\".\"accepted_at\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.attachment": {
+      "name": "attachment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "upload_expires_at": {
+          "name": "upload_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filename": {
+          "name": "filename",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uploaded_by_kind": {
+          "name": "uploaded_by_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_by_id": {
+          "name": "uploaded_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "attachment_ticket_id_index": {
+          "name": "attachment_ticket_id_index",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attachment_message_id_index": {
+          "name": "attachment_message_id_index",
+          "columns": [
+            {
+              "expression": "message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attachment_status_upload_expires_at_index": {
+          "name": "attachment_status_upload_expires_at_index",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "upload_expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "attachment_company_fk": {
+          "name": "attachment_company_fk",
+          "tableFrom": "attachment",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "attachment_ticket_fk": {
+          "name": "attachment_ticket_fk",
+          "tableFrom": "attachment",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "attachment_message_fk": {
+          "name": "attachment_message_fk",
+          "tableFrom": "attachment",
+          "tableTo": "message",
+          "columnsFrom": [
+            "company_id",
+            "message_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "attachment_storage_key_unique": {
+          "name": "attachment_storage_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "storage_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "attachment_has_exactly_one_owner": {
+          "name": "attachment_has_exactly_one_owner",
+          "value": "(\"attachment\".\"ticket_id\" IS NULL) <> (\"attachment\".\"message_id\" IS NULL)"
+        },
+        "attachment_status_valid": {
+          "name": "attachment_status_valid",
+          "value": "\"attachment\".\"status\" IN ('PENDING', 'READY')"
+        },
+        "attachment_pending_expires": {
+          "name": "attachment_pending_expires",
+          "value": "(\"attachment\".\"status\" = 'PENDING') = (\"attachment\".\"upload_expires_at\" IS NOT NULL)"
+        },
+        "attachment_size_positive": {
+          "name": "attachment_size_positive",
+          "value": "\"attachment\".\"size_bytes\" > 0"
+        },
+        "attachment_sha256_hex": {
+          "name": "attachment_sha256_hex",
+          "value": "\"attachment\".\"sha256\" IS NULL OR \"attachment\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "attachment_uploaded_by_kind_valid": {
+          "name": "attachment_uploaded_by_kind_valid",
+          "value": "\"attachment\".\"uploaded_by_kind\" IN ('CONSUMER', 'EMPLOYEE', 'SYSTEM')"
+        },
+        "attachment_uploaded_by_id_matches_kind": {
+          "name": "attachment_uploaded_by_id_matches_kind",
+          "value": "(\"attachment\".\"uploaded_by_kind\" = 'SYSTEM') = (\"attachment\".\"uploaded_by_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.category": {
+      "name": "category",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_sector_id": {
+          "name": "default_sector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_priority": {
+          "name": "default_priority",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "category_default_sector_id_index": {
+          "name": "category_default_sector_id_index",
+          "columns": [
+            {
+              "expression": "default_sector_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "category_company_fk": {
+          "name": "category_company_fk",
+          "tableFrom": "category",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "category_default_sector_fk": {
+          "name": "category_default_sector_fk",
+          "tableFrom": "category",
+          "tableTo": "sector",
+          "columnsFrom": [
+            "company_id",
+            "default_sector_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "category_company_id_id_unique": {
+          "name": "category_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "category_name_unique": {
+          "name": "category_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "category_default_priority_valid": {
+          "name": "category_default_priority_valid",
+          "value": "\"category\".\"default_priority\" IS NULL OR \"category\".\"default_priority\" IN ('LOW', 'MEDIUM', 'HIGH')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.company": {
+      "name": "company",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trade_name": {
+          "name": "trade_name",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cpf_cnpj": {
+          "name": "cpf_cnpj",
+          "type": "varchar(14)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "company_slug_unique": {
+          "name": "company_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "company_slug_valid": {
+          "name": "company_slug_valid",
+          "value": "\"company\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'"
+        },
+        "company_cpf_cnpj_digits": {
+          "name": "company_cpf_cnpj_digits",
+          "value": "\"company\".\"cpf_cnpj\" ~ '^([0-9]{11}|[0-9]{14})$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.company_branding": {
+      "name": "company_branding",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "logo_url": {
+          "name": "logo_url",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "primary_color": {
+          "name": "primary_color",
+          "type": "varchar(7)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "secondary_color": {
+          "name": "secondary_color",
+          "type": "varchar(7)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "background_color": {
+          "name": "background_color",
+          "type": "varchar(7)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms_of_use": {
+          "name": "terms_of_use",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "support_channels": {
+          "name": "support_channels",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "company_branding_company_fk": {
+          "name": "company_branding_company_fk",
+          "tableFrom": "company_branding",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "company_branding_company_unique": {
+          "name": "company_branding_company_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "company_branding_primary_color_hex": {
+          "name": "company_branding_primary_color_hex",
+          "value": "\"company_branding\".\"primary_color\" IS NULL OR \"company_branding\".\"primary_color\" ~ '^#[0-9a-fA-F]{6}$'"
+        },
+        "company_branding_secondary_color_hex": {
+          "name": "company_branding_secondary_color_hex",
+          "value": "\"company_branding\".\"secondary_color\" IS NULL OR \"company_branding\".\"secondary_color\" ~ '^#[0-9a-fA-F]{6}$'"
+        },
+        "company_branding_background_color_hex": {
+          "name": "company_branding_background_color_hex",
+          "value": "\"company_branding\".\"background_color\" IS NULL OR \"company_branding\".\"background_color\" ~ '^#[0-9a-fA-F]{6}$'"
+        },
+        "company_branding_logo_url_http": {
+          "name": "company_branding_logo_url_http",
+          "value": "\"company_branding\".\"logo_url\" IS NULL OR \"company_branding\".\"logo_url\" ~ '^https?://'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.consumer": {
+      "name": "consumer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpf": {
+          "name": "cpf",
+          "type": "varchar(11)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "key_selector": {
+          "name": "key_selector",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "key_verifier_hash": {
+          "name": "key_verifier_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "consumer_company_fk": {
+          "name": "consumer_company_fk",
+          "tableFrom": "consumer",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "consumer_company_id_id_unique": {
+          "name": "consumer_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "consumer_email_unique": {
+          "name": "consumer_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "email"
+          ]
+        },
+        "consumer_cpf_unique": {
+          "name": "consumer_cpf_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "cpf"
+          ]
+        },
+        "consumer_key_selector_unique": {
+          "name": "consumer_key_selector_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "key_selector"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "consumer_email_normalized": {
+          "name": "consumer_email_normalized",
+          "value": "\"consumer\".\"email\" IS NULL OR \"consumer\".\"email\" = LOWER(TRIM(\"consumer\".\"email\"))"
+        },
+        "consumer_password_credential_complete": {
+          "name": "consumer_password_credential_complete",
+          "value": "(\"consumer\".\"email\" IS NULL AND \"consumer\".\"password_hash\" IS NULL) OR (\"consumer\".\"email\" IS NOT NULL AND \"consumer\".\"password_hash\" IS NOT NULL)"
+        },
+        "consumer_key_credential_complete": {
+          "name": "consumer_key_credential_complete",
+          "value": "(\"consumer\".\"key_selector\" IS NULL AND \"consumer\".\"key_verifier_hash\" IS NULL) OR (\"consumer\".\"key_selector\" IS NOT NULL AND \"consumer\".\"key_verifier_hash\" IS NOT NULL)"
+        },
+        "consumer_has_a_credential": {
+          "name": "consumer_has_a_credential",
+          "value": "\"consumer\".\"password_hash\" IS NOT NULL OR \"consumer\".\"key_verifier_hash\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.conversation": {
+      "name": "conversation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "conversation_company_fk": {
+          "name": "conversation_company_fk",
+          "tableFrom": "conversation",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversation_ticket_fk": {
+          "name": "conversation_ticket_fk",
+          "tableFrom": "conversation",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "conversation_company_id_id_unique": {
+          "name": "conversation_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "conversation_ticket_type_unique": {
+          "name": "conversation_ticket_type_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ticket_id",
+            "type"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "conversation_type_valid": {
+          "name": "conversation_type_valid",
+          "value": "\"conversation\".\"type\" IN ('ATTENDANCE', 'MEDIATION')"
+        },
+        "conversation_closed_after_opened": {
+          "name": "conversation_closed_after_opened",
+          "value": "\"conversation\".\"closed_at\" IS NULL OR \"conversation\".\"closed_at\" >= \"conversation\".\"opened_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.employee": {
+      "name": "employee",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cpf": {
+          "name": "cpf",
+          "type": "varchar(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "varchar(254)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gov_sub": {
+          "name": "gov_sub",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector_id": {
+          "name": "sector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "employee_role_id_index": {
+          "name": "employee_role_id_index",
+          "columns": [
+            {
+              "expression": "role_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "employee_sector_id_index": {
+          "name": "employee_sector_id_index",
+          "columns": [
+            {
+              "expression": "sector_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "employee_company_fk": {
+          "name": "employee_company_fk",
+          "tableFrom": "employee",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "employee_role_fk": {
+          "name": "employee_role_fk",
+          "tableFrom": "employee",
+          "tableTo": "role",
+          "columnsFrom": [
+            "company_id",
+            "role_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "employee_sector_fk": {
+          "name": "employee_sector_fk",
+          "tableFrom": "employee",
+          "tableTo": "sector",
+          "columnsFrom": [
+            "company_id",
+            "sector_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "employee_company_id_id_unique": {
+          "name": "employee_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "employee_cpf_unique": {
+          "name": "employee_cpf_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "cpf"
+          ]
+        },
+        "employee_gov_sub_unique": {
+          "name": "employee_gov_sub_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "gov_sub"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "employee_cpf_digits": {
+          "name": "employee_cpf_digits",
+          "value": "\"employee\".\"cpf\" ~ '^[0-9]{11}$'"
+        },
+        "employee_email_normalized": {
+          "name": "employee_email_normalized",
+          "value": "\"employee\".\"email\" IS NULL OR \"employee\".\"email\" = LOWER(TRIM(\"employee\".\"email\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.mediation": {
+      "name": "mediation",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mediator_id": {
+          "name": "mediator_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refusal_justification": {
+          "name": "refusal_justification",
+          "type": "varchar(1000)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "response_deadline_at": {
+          "name": "response_deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "mediation_one_active_per_ticket": {
+          "name": "mediation_one_active_per_ticket",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"mediation\".\"status\" IN ('FORWARDED', 'IN_PROGRESS', 'AGREEMENT_PENDING')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mediation_company_id_status_index": {
+          "name": "mediation_company_id_status_index",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mediation_ticket_id_index": {
+          "name": "mediation_ticket_id_index",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mediation_mediator_id_index": {
+          "name": "mediation_mediator_id_index",
+          "columns": [
+            {
+              "expression": "mediator_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mediation_company_fk": {
+          "name": "mediation_company_fk",
+          "tableFrom": "mediation",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "mediation_ticket_fk": {
+          "name": "mediation_ticket_fk",
+          "tableFrom": "mediation",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "mediation_mediator_fk": {
+          "name": "mediation_mediator_fk",
+          "tableFrom": "mediation",
+          "tableTo": "employee",
+          "columnsFrom": [
+            "company_id",
+            "mediator_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "mediation_conversation_fk": {
+          "name": "mediation_conversation_fk",
+          "tableFrom": "mediation",
+          "tableTo": "conversation",
+          "columnsFrom": [
+            "company_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "mediation_company_id_id_unique": {
+          "name": "mediation_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "mediation_status_valid": {
+          "name": "mediation_status_valid",
+          "value": "\"mediation\".\"status\" IN ('FORWARDED', 'REFUSED', 'IN_PROGRESS', 'AGREEMENT_PENDING', 'CLOSED')"
+        },
+        "mediation_refused_has_justification": {
+          "name": "mediation_refused_has_justification",
+          "value": "(\"mediation\".\"status\" = 'REFUSED') = (\"mediation\".\"refusal_justification\" IS NOT NULL)"
+        },
+        "mediation_closed_has_timestamp": {
+          "name": "mediation_closed_has_timestamp",
+          "value": "(\"mediation\".\"status\" IN ('CLOSED', 'REFUSED')) = (\"mediation\".\"closed_at\" IS NOT NULL)"
+        },
+        "mediation_started_before_closed": {
+          "name": "mediation_started_before_closed",
+          "value": "\"mediation\".\"started_at\" IS NULL OR \"mediation\".\"closed_at\" IS NULL OR \"mediation\".\"started_at\" <= \"mediation\".\"closed_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.message": {
+      "name": "message",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_kind": {
+          "name": "author_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "message_conversation_id_sent_at_index": {
+          "name": "message_conversation_id_sent_at_index",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sent_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "message_company_fk": {
+          "name": "message_company_fk",
+          "tableFrom": "message",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "message_conversation_fk": {
+          "name": "message_conversation_fk",
+          "tableFrom": "message",
+          "tableTo": "conversation",
+          "columnsFrom": [
+            "company_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "message_company_id_id_unique": {
+          "name": "message_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "message_author_kind_valid": {
+          "name": "message_author_kind_valid",
+          "value": "\"message\".\"author_kind\" IN ('CONSUMER', 'EMPLOYEE', 'SYSTEM')"
+        },
+        "message_author_id_matches_kind": {
+          "name": "message_author_id_matches_kind",
+          "value": "(\"message\".\"author_kind\" = 'SYSTEM') = (\"message\".\"author_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification": {
+      "name": "notification",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumer_id": {
+          "name": "consumer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "employee_id": {
+          "name": "employee_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "notification_consumer_index": {
+          "name": "notification_consumer_index",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "consumer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "notification_employee_index": {
+          "name": "notification_employee_index",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notification_company_fk": {
+          "name": "notification_company_fk",
+          "tableFrom": "notification",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notification_consumer_fk": {
+          "name": "notification_consumer_fk",
+          "tableFrom": "notification",
+          "tableTo": "consumer",
+          "columnsFrom": [
+            "company_id",
+            "consumer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notification_employee_fk": {
+          "name": "notification_employee_fk",
+          "tableFrom": "notification",
+          "tableTo": "employee",
+          "columnsFrom": [
+            "company_id",
+            "employee_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notification_ticket_fk": {
+          "name": "notification_ticket_fk",
+          "tableFrom": "notification",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "notification_recipient_valid": {
+          "name": "notification_recipient_valid",
+          "value": "(\"notification\".\"consumer_id\" IS NOT NULL)::int + (\"notification\".\"employee_id\" IS NOT NULL)::int = 1"
+        },
+        "notification_type_valid": {
+          "name": "notification_type_valid",
+          "value": "\"notification\".\"type\" IN ('STATUS_CHANGED', 'MEDIATION_STARTED', 'AGREEMENT_PENDING', 'NEW_MESSAGE', 'MISSING_TOP_LEVEL_ALERT', 'EMAIL_DELIVERY_FAILED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification_outbox": {
+      "name": "notification_outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_kind": {
+          "name": "recipient_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_id": {
+          "name": "recipient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "notification_outbox_status_index": {
+          "name": "notification_outbox_status_index",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notification_outbox_company_fk": {
+          "name": "notification_outbox_company_fk",
+          "tableFrom": "notification_outbox",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notification_outbox_ticket_fk": {
+          "name": "notification_outbox_ticket_fk",
+          "tableFrom": "notification_outbox",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "notification_outbox_channel_valid": {
+          "name": "notification_outbox_channel_valid",
+          "value": "\"notification_outbox\".\"channel\" IN ('EMAIL')"
+        },
+        "notification_outbox_type_valid": {
+          "name": "notification_outbox_type_valid",
+          "value": "\"notification_outbox\".\"type\" IN ('STATUS_CHANGED', 'MEDIATION_STARTED', 'AGREEMENT_PENDING', 'NEW_MESSAGE', 'MISSING_TOP_LEVEL_ALERT', 'EMAIL_DELIVERY_FAILED')"
+        },
+        "notification_outbox_status_valid": {
+          "name": "notification_outbox_status_valid",
+          "value": "\"notification_outbox\".\"status\" IN ('PENDING', 'QUEUED', 'SENT', 'FAILED', 'SKIPPED')"
+        },
+        "notification_outbox_recipient_kind_valid": {
+          "name": "notification_outbox_recipient_kind_valid",
+          "value": "\"notification_outbox\".\"recipient_kind\" IN ('CONSUMER', 'EMPLOYEE')"
+        },
+        "notification_outbox_recipient_present": {
+          "name": "notification_outbox_recipient_present",
+          "value": "\"notification_outbox\".\"recipient_id\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.role": {
+      "name": "role",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "permission_mask": {
+          "name": "permission_mask",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "scope": {
+          "name": "scope",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "system_role": {
+          "name": "system_role",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "role_company_fk": {
+          "name": "role_company_fk",
+          "tableFrom": "role",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "role_company_id_id_unique": {
+          "name": "role_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "role_code_unique": {
+          "name": "role_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "code"
+          ]
+        },
+        "role_name_unique": {
+          "name": "role_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "role_code_valid": {
+          "name": "role_code_valid",
+          "value": "\"role\".\"code\" IS NULL OR \"role\".\"code\" IN ('MEDIATOR', 'MANAGER', 'ADMIN')"
+        },
+        "role_scope_valid": {
+          "name": "role_scope_valid",
+          "value": "\"role\".\"scope\" IN ('SELF', 'SECTOR', 'FILIAL', 'INSTALLATION')"
+        },
+        "role_permission_mask_non_negative": {
+          "name": "role_permission_mask_non_negative",
+          "value": "\"role\".\"permission_mask\" >= 0"
+        },
+        "role_configure_needs_installation_scope": {
+          "name": "role_configure_needs_installation_scope",
+          "value": "\"role\".\"scope\" = 'INSTALLATION' OR (\"role\".\"permission_mask\" & 131072) = 0"
+        },
+        "role_system_has_code": {
+          "name": "role_system_has_code",
+          "value": "\"role\".\"system_role\" = FALSE OR \"role\".\"code\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.satisfaction_survey": {
+      "name": "satisfaction_survey",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumer_id": {
+          "name": "consumer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "score": {
+          "name": "score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "comment": {
+          "name": "comment",
+          "type": "varchar(2000)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answered_at": {
+          "name": "answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "satisfaction_survey_status_index": {
+          "name": "satisfaction_survey_status_index",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "satisfaction_survey_company_fk": {
+          "name": "satisfaction_survey_company_fk",
+          "tableFrom": "satisfaction_survey",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "satisfaction_survey_ticket_fk": {
+          "name": "satisfaction_survey_ticket_fk",
+          "tableFrom": "satisfaction_survey",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "satisfaction_survey_consumer_fk": {
+          "name": "satisfaction_survey_consumer_fk",
+          "tableFrom": "satisfaction_survey",
+          "tableTo": "consumer",
+          "columnsFrom": [
+            "company_id",
+            "consumer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "satisfaction_survey_ticket_unique": {
+          "name": "satisfaction_survey_ticket_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "ticket_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "satisfaction_survey_status_valid": {
+          "name": "satisfaction_survey_status_valid",
+          "value": "\"satisfaction_survey\".\"status\" IN ('PENDING', 'ANSWERED')"
+        },
+        "satisfaction_survey_score_range": {
+          "name": "satisfaction_survey_score_range",
+          "value": "\"satisfaction_survey\".\"score\" IS NULL OR \"satisfaction_survey\".\"score\" BETWEEN 1 AND 5"
+        },
+        "satisfaction_survey_answered_complete": {
+          "name": "satisfaction_survey_answered_complete",
+          "value": "(\"satisfaction_survey\".\"status\" = 'ANSWERED') = (\"satisfaction_survey\".\"score\" IS NOT NULL AND \"satisfaction_survey\".\"answered_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sector": {
+      "name": "sector",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sector_company_fk": {
+          "name": "sector_company_fk",
+          "tableFrom": "sector",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sector_company_id_id_unique": {
+          "name": "sector_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "sector_name_unique": {
+          "name": "sector_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ticket": {
+      "name": "ticket",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "problem": {
+          "name": "problem",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "incident_date": {
+          "name": "incident_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "involved": {
+          "name": "involved",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proposed_solution": {
+          "name": "proposed_solution",
+          "type": "varchar(1000)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submission_key": {
+          "name": "submission_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submission_hash": {
+          "name": "submission_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "priority": {
+          "name": "priority",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumer_id": {
+          "name": "consumer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tracking_code": {
+          "name": "tracking_code",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector_id": {
+          "name": "sector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignee_id": {
+          "name": "assignee_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_path": {
+          "name": "resolution_path",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution": {
+          "name": "resolution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ticket_consumer_id_index": {
+          "name": "ticket_consumer_id_index",
+          "columns": [
+            {
+              "expression": "consumer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ticket_assignee_id_index": {
+          "name": "ticket_assignee_id_index",
+          "columns": [
+            {
+              "expression": "assignee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ticket_sector_id_status_index": {
+          "name": "ticket_sector_id_status_index",
+          "columns": [
+            {
+              "expression": "sector_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ticket_category_id_index": {
+          "name": "ticket_category_id_index",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ticket_company_fk": {
+          "name": "ticket_company_fk",
+          "tableFrom": "ticket",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ticket_category_fk": {
+          "name": "ticket_category_fk",
+          "tableFrom": "ticket",
+          "tableTo": "category",
+          "columnsFrom": [
+            "company_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ticket_consumer_fk": {
+          "name": "ticket_consumer_fk",
+          "tableFrom": "ticket",
+          "tableTo": "consumer",
+          "columnsFrom": [
+            "company_id",
+            "consumer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ticket_sector_fk": {
+          "name": "ticket_sector_fk",
+          "tableFrom": "ticket",
+          "tableTo": "sector",
+          "columnsFrom": [
+            "company_id",
+            "sector_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ticket_assignee_fk": {
+          "name": "ticket_assignee_fk",
+          "tableFrom": "ticket",
+          "tableTo": "employee",
+          "columnsFrom": [
+            "company_id",
+            "assignee_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ticket_company_id_id_unique": {
+          "name": "ticket_company_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        "ticket_tracking_code_unique": {
+          "name": "ticket_tracking_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tracking_code"
+          ]
+        },
+        "ticket_submission_unique": {
+          "name": "ticket_submission_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "consumer_id",
+            "submission_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ticket_type_valid": {
+          "name": "ticket_type_valid",
+          "value": "\"ticket\".\"type\" IN ('RECLAMACAO', 'DENUNCIA')"
+        },
+        "ticket_status_valid": {
+          "name": "ticket_status_valid",
+          "value": "\"ticket\".\"status\" IN ('SUBMITTED', 'ROUTED', 'IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION', 'RESOLVED', 'CLOSED')"
+        },
+        "ticket_priority_valid": {
+          "name": "ticket_priority_valid",
+          "value": "\"ticket\".\"priority\" IS NULL OR \"ticket\".\"priority\" IN ('LOW', 'MEDIUM', 'HIGH')"
+        },
+        "ticket_resolution_path_valid": {
+          "name": "ticket_resolution_path_valid",
+          "value": "\"ticket\".\"resolution_path\" IS NULL OR \"ticket\".\"resolution_path\" IN ('NEGOTIATION', 'MEDIATION', 'OTHER')"
+        },
+        "ticket_submission_complete": {
+          "name": "ticket_submission_complete",
+          "value": "(\"ticket\".\"submission_key\" IS NULL) = (\"ticket\".\"submission_hash\" IS NULL)"
+        },
+        "ticket_submission_hash_format": {
+          "name": "ticket_submission_hash_format",
+          "value": "\"ticket\".\"submission_hash\" IS NULL OR \"ticket\".\"submission_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "ticket_incident_date_in_range": {
+          "name": "ticket_incident_date_in_range",
+          "value": "\"ticket\".\"incident_date\" IS NULL OR \"ticket\".\"incident_date\" BETWEEN '0001-01-01' AND '9999-12-31'"
+        },
+        "ticket_closed_has_timestamp": {
+          "name": "ticket_closed_has_timestamp",
+          "value": "(\"ticket\".\"status\" = 'CLOSED') = (\"ticket\".\"closed_at\" IS NOT NULL)"
+        },
+        "ticket_resolved_before_closed": {
+          "name": "ticket_resolved_before_closed",
+          "value": "\"ticket\".\"resolved_at\" IS NULL OR \"ticket\".\"closed_at\" IS NULL OR \"ticket\".\"resolved_at\" <= \"ticket\".\"closed_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ticket_event": {
+      "name": "ticket_event",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ticket_event_ticket_id_occurred_at_index": {
+          "name": "ticket_event_ticket_id_occurred_at_index",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ticket_event_company_fk": {
+          "name": "ticket_event_company_fk",
+          "tableFrom": "ticket_event",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ticket_event_ticket_fk": {
+          "name": "ticket_event_ticket_fk",
+          "tableFrom": "ticket_event",
+          "tableTo": "ticket",
+          "columnsFrom": [
+            "company_id",
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ticket_event_actor_kind_valid": {
+          "name": "ticket_event_actor_kind_valid",
+          "value": "\"ticket_event\".\"actor_kind\" IN ('CONSUMER', 'EMPLOYEE', 'SYSTEM')"
+        },
+        "ticket_event_actor_id_matches_kind": {
+          "name": "ticket_event_actor_id_matches_kind",
+          "value": "(\"ticket_event\".\"actor_kind\" = 'SYSTEM') = (\"ticket_event\".\"actor_id\" IS NULL)"
+        },
+        "ticket_event_kind_valid": {
+          "name": "ticket_event_kind_valid",
+          "value": "\"ticket_event\".\"kind\" IN ('SUBMITTED', 'ROUTED', 'ASSIGNED', 'PRIORITISED', 'REPLIED', 'STATUS_CHANGED', 'RESOLUTION_PATH_CHOSEN', 'MEDIATION_ACCEPTED', 'MEDIATION_REFUSED', 'AGREEMENT_RECORDED', 'NO_AGREEMENT_RECORDED', 'RESULT_FORMALISED', 'RESOLVED', 'CLOSED')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

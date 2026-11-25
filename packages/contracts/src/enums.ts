@@ -72,8 +72,9 @@ export const TicketType = z.enum(['RECLAMACAO', 'DENUNCIA']);
 export type TicketType = z.infer<typeof TicketType>;
 
 /**
- * The states the user flows draw. Not a validated state machine: which
- * transitions are legal is still an open product decision.
+ * The states the user flows draw. The API allows only the transitions its staff
+ * actions define (see `modules/tickets/actions.ts`); clients should not infer
+ * an action from a state alone.
  */
 export const TicketStatus = z.enum([
   'SUBMITTED',
