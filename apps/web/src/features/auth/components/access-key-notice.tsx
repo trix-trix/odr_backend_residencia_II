@@ -36,20 +36,22 @@ export function AccessKeyNotice({
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-medium">Chave Secreta de Acesso</h2>
         <p className="text-sm text-muted-foreground">
-          Esta chave funciona como sua senha de retorno para consultar e responder aos seus chamados.
+          Esta chave funciona como sua senha de retorno para consultar e responder aos seus
+          chamados.
         </p>
       </div>
 
       <Alert variant="destructive">
         <AlertTitle>Atenção</AlertTitle>
         <AlertDescription>
-          Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.
+          Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas
+          uma vez e não pode ser recuperada.
         </AlertDescription>
       </Alert>
 
       <p
         data-testid="access-key"
-        className="rounded-lg border bg-muted p-3 font-mono text-base break-all select-all"
+        className="rounded-lg border bg-muted px-4 py-3 text-center font-mono text-2xl font-semibold tracking-[0.25em] tabular-nums select-all"
       >
         {accessKey}
       </p>

@@ -84,6 +84,9 @@ export function KeyLoginForm({
         <Input
           id="key-login-key"
           name="key"
+          inputMode="numeric"
+          placeholder="Ex.: 48291037"
+          className="font-mono tracking-widest tabular-nums"
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="off"

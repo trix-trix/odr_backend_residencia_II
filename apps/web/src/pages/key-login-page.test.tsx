@@ -136,13 +136,13 @@ describe('KeyLoginPage', () => {
     const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
     const router = renderAt('/chave');
 
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/key',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: 'abc.def' }) }),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: '48291037' }) }),
     );
   });
 
@@ -161,7 +161,7 @@ describe('KeyLoginPage', () => {
   it('looks up the optional tracking code after validating the key', async () => {
     const fetchMock = stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
     const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(
       screen.getByLabelText('Código de acompanhamento (opcional)'),
       ' k7qm-4txp-92hd ',
@@ -181,7 +181,7 @@ describe('KeyLoginPage', () => {
   it('sends a signed-in consumer to their list when the optional code is unreadable', async () => {
     stubApi(() => json(ANONYMOUS_ACCOUNT, 200));
     const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(screen.getByLabelText('Código de acompanhamento (opcional)'), 'NOPE');
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
@@ -201,7 +201,7 @@ describe('KeyLoginPage', () => {
       'Para ir direto a um caso específico após validar a chave.',
     );
 
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(screen.getByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(codeInput, 'k7qm-4txp-92hd');
     await userEvent.click(screen.getByRole('button', { name: 'Acessar meu caso' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/reclamacoes'));
@@ -218,7 +218,7 @@ describe('KeyLoginPage', () => {
         }),
     );
     const router = renderAt('/chave');
-    await userEvent.type(await screen.findByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(await screen.findByLabelText('Chave de acesso'), '48291037');
     await userEvent.type(
       screen.getByLabelText('Código de acompanhamento (opcional)'),
       'K7QM-4TXP-92HD',

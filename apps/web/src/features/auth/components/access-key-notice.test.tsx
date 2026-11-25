@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AccessKeyNotice } from './access-key-notice';
 
-const KEY = 'abc.def';
-const WARNING = 'Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.';
+const KEY = '48291037';
+const WARNING =
+  'Guarde esta chave em local seguro. Ela é sua senha de retorno ao sistema, é exibida apenas uma vez e não pode ser recuperada.';
 const COPY_FAILED = 'Não foi possível copiar. Selecione a chave e copie manualmente.';
 
 function setClipboard(writeText: ReturnType<typeof vi.fn>) {

@@ -261,15 +261,16 @@ There are three ways in, and none of them can produce staff access:
   development or demos. `pnpm --filter @residencia/api seed:demo` creates the
   `demo-residencia` company with fake staff for it.
 
-The access key is split into a selector and a verifier because a stored value
-must be both hashed and findable: a per-row salted hash cannot be looked up
-without scanning the table. `consumer.key_selector` is the indexed clear half
-and `key_verifier_hash` is SHA-256 of the secret half. Do not reach for Argon2
-there — the verifier is 256 bits from `crypto.randomBytes`, so there is no offline
-guessing attack for a slow KDF to defend against, and the lookup must stay
-cheap. Only the hash is persisted, so a lost key cannot be recovered or
-reissued; say so wherever one is shown. A malformed key, an unknown selector
-and a wrong verifier must stay indistinguishable in the response.
+The access key is issued as an 8-digit numeric OTP and stored using a derived
+selector and hashed verifier (`consumer.key_selector` is a domain-separated,
+truncated SHA-256 digest for indexed O(1) lookup, and `key_verifier_hash` is
+the SHA-256 of the verifier), so neither database column stores the 8 digits
+in the clear. Do not reach for Argon2 there — the lookup needs to stay fast,
+and online brute-force against the 10^8 key space is mitigated by per-IP rate
+limiting on `POST /api/auth/key` (with collision retries in
+`registerAnonymous`). Only the hash is persisted, so a lost key cannot be
+recovered or reissued; say so wherever one is shown. A malformed key, an unknown
+selector and a wrong verifier must stay indistinguishable in the response.
 
 Gov.br authenticates but authorizes nothing: any citizen can hold an account
 there. The callback therefore fails the login unless an `employee` row

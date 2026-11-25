@@ -69,12 +69,12 @@ describe('KeyLoginForm', () => {
     vi.mocked(loginWithKey).mockResolvedValue(account);
     const { onSuccess } = renderForm();
 
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(screen.getByLabelText('Chave de acesso'), '48291037');
     await userEvent.click(submitButton());
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(account));
     // TanStack passes the mutation context as a second argument.
-    expect(loginWithKey).toHaveBeenCalledWith({ key: 'abc.def' }, expect.anything());
+    expect(loginWithKey).toHaveBeenCalledWith({ key: '48291037' }, expect.anything());
   });
 
   it('shows the same message for an unknown key and does not sign in', async () => {
@@ -110,7 +110,7 @@ describe('KeyLoginForm', () => {
     );
     const { onSuccess } = renderForm();
 
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'abc.def');
+    await userEvent.type(screen.getByLabelText('Chave de acesso'), '48291037');
     await userEvent.click(submitButton());
 
     const pending = await screen.findByRole('button', { name: 'Verificando…' });
