@@ -1,29 +1,48 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 
-// An anonymous consumer's credential, shown once as `selector.verifier`. The
-// selector is stored in the clear so it can be looked up; only a SHA-256 of
-// the verifier is stored. The verifier is 256 random bits, so a slow KDF would
-// add cost without adding protection. A lost key cannot be recovered.
+// An anonymous consumer's credential, shown once as an 8-digit numeric OTP.
+// Neither the indexed selector nor the verifier hash stores the digits in the
+// clear: both are SHA-256 digests under distinct domain prefixes, and the table
+// lookup remains O(1). Because an 8-digit code has 10^8 possibilities,
+// POST /api/auth/key is protected by per-IP rate limiting. A lost key cannot be
+// recovered.
+
+const ACCESS_KEY_LENGTH = 8;
+const ACCESS_KEY_MAX = 10 ** ACCESS_KEY_LENGTH;
+const ACCESS_KEY_PATTERN = /^\d{8}$/;
+
+const selectorForCode = (code: string) =>
+  createHash('sha256')
+    .update(`access-key-selector:${code}`, 'utf8')
+    .digest('base64url')
+    .slice(0, 32);
 
 export interface AccessKey {
   readonly selector: string;
   readonly verifier: string;
 }
 
-export const generateAccessKey = (): AccessKey => ({
-  selector: randomBytes(9).toString('base64url'),
-  verifier: randomBytes(32).toString('base64url'),
-});
+export const generateAccessKey = (): AccessKey => {
+  const code = randomInt(0, ACCESS_KEY_MAX).toString().padStart(ACCESS_KEY_LENGTH, '0');
+  return {
+    selector: selectorForCode(code),
+    verifier: code,
+  };
+};
 
-export const presentAccessKey = (key: AccessKey) => `${key.selector}.${key.verifier}`;
+export const presentAccessKey = (key: AccessKey) => key.verifier;
 
-/** Null for anything malformed, so a partial key is never treated as a selector. */
+/** Null for anything malformed, so invalid input is never treated as a selector. */
 export function parseAccessKey(presented: string | null | undefined): AccessKey | null {
-  const parts = presented?.split('.') ?? [];
-  if (parts.length !== 2 || !parts[0]?.trim() || !parts[1]?.trim()) {
+  const trimmed = presented?.trim();
+  if (!trimmed) {
     return null;
   }
-  return { selector: parts[0], verifier: parts[1] };
+  const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, '');
+  if (!ACCESS_KEY_PATTERN.test(digits)) {
+    return null;
+  }
+  return { selector: selectorForCode(digits), verifier: digits };
 }
 
 export const hashVerifier = (verifier: string) =>

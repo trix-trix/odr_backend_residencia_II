@@ -52,7 +52,7 @@ function stubApi() {
     if (url === '/api/auth/csrf') return json(CSRF);
     if (url === '/api/auth/anonymous') {
       signedIn = true;
-      return json({ account: ANONYMOUS_ACCOUNT, accessKey: 'abc.def' }, 201);
+      return json({ account: ANONYMOUS_ACCOUNT, accessKey: '48291037' }, 201);
     }
     return json({ message: 'unexpected request', fieldErrors: {} }, 404);
   });
@@ -99,7 +99,7 @@ describe('AnonymousPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Continuar sem login' }));
 
     expect(await screen.findByText(NOTICE)).toBeTruthy();
-    expect(screen.getByTestId('access-key').textContent).toBe('abc.def');
+    expect(screen.getByTestId('access-key').textContent).toBe('48291037');
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/anonymous',
       expect.objectContaining({ method: 'POST' }),

@@ -9,22 +9,28 @@ import {
 } from '../../../src/modules/auth/access-key';
 
 describe('access keys', () => {
-  it('are distinct and carry both halves', () => {
+  it('generates distinct 8-digit numeric codes', () => {
     const seen = new Set<string>();
     for (let attempt = 0; attempt < 200; attempt++) {
       const key = generateAccessKey();
-      expect(presentAccessKey(key)).toBe(`${key.selector}.${key.verifier}`);
-      seen.add(presentAccessKey(key));
+      const presented = presentAccessKey(key);
+      expect(presented).toMatch(/^\d{8}$/);
+      expect(presented).toBe(key.verifier);
+      seen.add(presented);
     }
     expect(seen.size).toBe(200);
   });
 
-  it('store a hash that is not the key and fits the columns', () => {
+  it('derives selector and verifier hashes that do not store the code in the clear and fit the columns', () => {
     const key = generateAccessKey();
+    const presented = presentAccessKey(key);
     const stored = hashVerifier(key.verifier);
 
-    expect(stored).not.toBe(key.verifier);
-    expect(presentAccessKey(key)).not.toContain(stored);
+    expect(key.selector).not.toBe(presented);
+    expect(stored).not.toBe(presented);
+    expect(key.selector).not.toBe(stored);
+    expect(presented).not.toContain(key.selector);
+    expect(presented).not.toContain(stored);
     expect(stored.length).toBeLessThanOrEqual(64);
     expect(key.selector.length).toBeLessThanOrEqual(32);
   });
@@ -36,18 +42,27 @@ describe('access keys', () => {
     expect(verifierMatches(key.verifier, stored)).toBe(true);
     expect(verifierMatches(key.verifier, null)).toBe(false);
     expect(verifierMatches('wrong', stored)).toBe(false);
-    expect(verifierMatches(generateAccessKey().verifier, stored)).toBe(false);
+    const wrongCode = key.verifier === '00000000' ? '00000001' : '00000000';
+    expect(verifierMatches(wrongCode, stored)).toBe(false);
   });
 
-  it('parse back, and reject anything partial', () => {
+  it('parse formatted 8-digit codes back and reject anything malformed', () => {
     const key = generateAccessKey();
-    expect(parseAccessKey(presentAccessKey(key))).toStrictEqual(key);
+    const code = presentAccessKey(key);
+    expect(parseAccessKey(code)).toStrictEqual(key);
+    expect(parseAccessKey(` ${code} `)).toStrictEqual(key);
+    expect(parseAccessKey(`${code.slice(0, 4)}-${code.slice(4)}`)).toStrictEqual(key);
+    expect(parseAccessKey(`${code.slice(0, 4)} ${code.slice(4)}`)).toStrictEqual(key);
+
     for (const malformed of [
-      'selector-only',
-      '.verifier',
-      'selector.',
-      'a.b.c',
+      '1234567',
+      '123456789',
+      '-12345678',
+      '12345678-',
+      '1234abcd',
+      '1234.5678',
       '',
+      '   ',
       null,
       undefined,
     ]) {

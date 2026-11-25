@@ -251,12 +251,13 @@ PostgreSQL, including concurrent registrations.
 ### Anonymous consumers and the access key
 
 An anonymous consumer is a real, persisted account whose every identity column
-is null; it holds only an access key. The key is presented as
-`selector.verifier`. The selector is stored in the clear and indexed, and only
-the verifier — 256 random bits — is hashed, with a single SHA-256 rather than a
-slow KDF: a stored credential must be both hashed and findable, and there is no
-offline guessing attack against a random 256-bit secret for Argon2 to defend
-against.
+is null; it holds only an access key. The key is issued and presented as an
+8-digit numeric OTP (spaces and hyphens between digits are ignored on login).
+Neither `key_selector` nor `key_verifier_hash` stores the 8 digits in the
+clear: both are SHA-256 digests under distinct domain prefixes, keeping indexed
+lookup O(1) without persisting the code itself. Because an 8-digit code has
+10^8 possibilities, `POST /api/auth/key` is protected by per-IP rate limiting,
+and `registerAnonymous` retries on the rare collision.
 
 Only that hash is persisted, so **a lost key cannot be recovered or reissued**,
 and no contact detail exists to reset it through. Say so wherever the key is

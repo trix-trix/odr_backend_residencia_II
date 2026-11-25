@@ -93,14 +93,15 @@ export async function insertCategory(
 }
 
 export async function insertAnonymousConsumer(db: Database, companyId: string): Promise<Consumer> {
+  const key = generateAccessKey();
   const [created] = await db
     .insert(consumer)
     .values({
       id: randomUUID(),
       version: 0,
       companyId,
-      keySelector: generateAccessKey().selector,
-      keyVerifierHash: hashVerifier(generateAccessKey().verifier),
+      keySelector: key.selector,
+      keyVerifierHash: hashVerifier(key.verifier),
       enabled: true,
       ...timestamps(),
     })

@@ -1,8 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { withCompany } from '../src/db';
 import { consumer, employee } from '../src/db/schema';
-import { registerConsumer } from '../src/modules/auth/accounts';
+import { parseAccessKey } from '../src/modules/auth/access-key';
+import { registerAnonymous, registerConsumer } from '../src/modules/auth/accounts';
 import { verifyPassword } from '../src/modules/auth/password';
 import { resolveGovLogin } from '../src/modules/auth/staff';
 import { insertEmployee } from './support/fixtures';
@@ -300,7 +302,7 @@ describe('authentication', () => {
     const body = created.json<{ account: Record<string, unknown>; accessKey: string }>();
     expect(body.account).toMatchObject({ anonymous: true, name: null, email: null });
     expect(body.account['permissions']).toContain('TICKET_SUBMIT');
-    expect(body.accessKey).not.toBe('');
+    expect(body.accessKey).toMatch(/^\d{8}$/);
 
     // Usable at once, without a second round trip.
     const me = await visitor.get('/api/auth/me');
@@ -309,8 +311,10 @@ describe('authentication', () => {
 
     const [persisted] = await harness.db.select().from(consumer);
     expect(persisted!.passwordHash).toBeNull();
-    // Neither half of the stored record is the key itself.
-    expect(body.accessKey).toContain(persisted!.keySelector);
+    // Neither stored column exposes the 8-digit code in the clear.
+    expect(persisted!.keySelector).not.toBe(body.accessKey);
+    expect(persisted!.keyVerifierHash).not.toBe(body.accessKey);
+    expect(body.accessKey).not.toContain(persisted!.keySelector);
     expect(body.accessKey).not.toContain(persisted!.keyVerifierHash);
   });
 
@@ -330,13 +334,22 @@ describe('authentication', () => {
     expect((await returning.get('/api/auth/me')).statusCode).toBe(200);
     expect((await returning.get('/api/admin/probe')).statusCode).toBe(403);
 
-    // A wrong verifier, an unknown selector and a malformed key are alike.
-    const selector = created.accessKey.slice(0, created.accessKey.indexOf('.'));
+    // Hyphenated formatting between digits is accepted as the same code.
+    const formatted = browser();
+    await formatted.csrf();
+    const formattedSignIn = await formatted.post('/api/auth/key', {
+      key: `${created.accessKey.slice(0, 4)}-${created.accessKey.slice(4)}`,
+    });
+    expect(formattedSignIn.statusCode).toBe(200);
+    expect(formattedSignIn.json()).toMatchObject({ id: created.account.id, anonymous: true });
+
+    // A wrong 8-digit code, wrong length and non-numeric input are alike.
+    const flippedDigit = created.accessKey[0] === '0' ? '1' : '0';
     for (const rejected of [
-      `${selector}.wrong-verifier`,
-      'unknown.verifier',
-      'no-separator',
-      created.accessKey.slice(0, -2),
+      `${flippedDigit}${created.accessKey.slice(1)}`,
+      created.accessKey.slice(0, -1),
+      `${created.accessKey}0`,
+      'not-a-code',
     ]) {
       const attacker = browser();
       await attacker.csrf();
@@ -344,6 +357,28 @@ describe('authentication', () => {
       expect(refused.statusCode).toBe(401);
       expect(refused.json<{ message: string }>().message).toBe('Invalid email or password');
     }
+  });
+
+  it('retries anonymous registration when the first generated key selector collides', async () => {
+    const firstKey = parseAccessKey('12345678')!;
+    const fallbackKey = parseAccessKey('87654321')!;
+
+    await withCompany(harness.db, harness.company.id, (tx) =>
+      registerAnonymous(tx, harness.company.id, () => firstKey),
+    );
+
+    const candidates = [firstKey, fallbackKey];
+    let attempts = 0;
+    const retried = await withCompany(harness.db, harness.company.id, (tx) =>
+      registerAnonymous(tx, harness.company.id, () => {
+        const next = candidates[attempts];
+        attempts += 1;
+        return next ?? fallbackKey;
+      }),
+    );
+
+    expect(attempts).toBe(2);
+    expect(retried.key).toStrictEqual(fallbackKey);
   });
 
   it('lets a Gov.br login reach only a provisioned employee, binding the subject once', async () => {

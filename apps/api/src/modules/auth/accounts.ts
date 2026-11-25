@@ -75,17 +75,35 @@ export async function registerConsumer(
   });
 }
 
+const MAX_KEY_ATTEMPTS = 5;
+
 /** The returned key is the only copy; only its hash is stored. */
 export async function registerAnonymous(
   db: Executor,
   companyId: string,
+  issueKey: () => AccessKey = generateAccessKey,
 ): Promise<{ consumer: Consumer; key: AccessKey }> {
-  const key = generateAccessKey();
-  const created = await insertConsumer(db, companyId, {
-    keySelector: key.selector,
-    keyVerifierHash: hashVerifier(key.verifier),
-  });
-  return { consumer: created, key };
+  for (let attempt = 0; attempt < MAX_KEY_ATTEMPTS; attempt++) {
+    const key = issueKey();
+    const now = new Date();
+    const [created] = await db
+      .insert(consumer)
+      .values({
+        id: randomUUID(),
+        version: 0,
+        companyId,
+        keySelector: key.selector,
+        keyVerifierHash: hashVerifier(key.verifier),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing({ target: consumer.keySelector })
+      .returning();
+    if (created) {
+      return { consumer: created, key };
+    }
+  }
+  throw httpErrors.serviceUnavailable('Could not issue an access key; please try again');
 }
 
 export async function loginWithPassword(db: Executor, email: string, password: string) {
