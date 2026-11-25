@@ -17,8 +17,10 @@ const CATEGORY = {
   description: null,
 };
 
-const aiConfig = (provider: 'gemini' | 'openai', extra: Record<string, string> = {}) =>
-  loadConfig({ ...required, AI_PROVIDER: provider, AI_API_KEY: KEY, ...extra }).ai;
+const aiConfig = (
+  provider: 'gemini' | 'openai' | 'anthropic',
+  extra: Record<string, string> = {},
+) => loadConfig({ ...required, AI_PROVIDER: provider, AI_API_KEY: KEY, ...extra }).ai;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -27,6 +29,8 @@ const gemini = (output: unknown) =>
   json({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] });
 const openai = (output: unknown) =>
   json({ choices: [{ message: { content: JSON.stringify(output) } }] });
+const anthropic = (output: unknown) =>
+  json({ content: [{ type: 'text', text: JSON.stringify(output) }] });
 
 const ASSIST_OUTPUT = {
   improvedProblem: 'Fui cobrado duas vezes pela mesma compra.',
@@ -63,8 +67,11 @@ interface SentBody {
   contents?: { parts?: { text?: string }[] }[];
   generationConfig?: { responseMimeType: string };
   model?: string;
+  max_tokens?: number;
+  system?: string;
+  output_config?: { format: { type: string; schema: unknown } };
   response_format?: { json_schema: { strict: boolean } };
-  messages?: { content: string }[];
+  messages?: { role?: string; content: string }[];
 }
 
 function callOf(fetchMock: ReturnType<typeof vi.fn>) {
@@ -227,6 +234,99 @@ describe('OpenAI-compatible', () => {
         .suggestedCategoryId,
     ).toBeNull();
   });
+});
+
+describe('Anthropic', () => {
+  it('sends x-api-key and anthropic-version headers, redacts PII, and parses structured output', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(anthropic(ASSIST_OUTPUT));
+    const { client } = guarded(createAiClient(aiConfig('anthropic'), fetchMock));
+
+    const result = await client.complaintAssist({
+      problem: 'Fui cobrado 2x, Maria Silva CPF 123.456.789-09',
+      request: undefined,
+      categories: [CATEGORY],
+      knownNames: ['Maria Silva'],
+    });
+
+    const call = callOf(fetchMock);
+    expect(call.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(call.url).not.toContain(KEY);
+    expect(call.headers.get('x-api-key')).toBe(KEY);
+    expect(call.headers.get('anthropic-version')).toBe('2023-06-01');
+    expect(call.init.signal).toBeInstanceOf(AbortSignal);
+    expect(call.body.model).toBe('claude-haiku-4-5');
+    expect(call.body.max_tokens).toBe(4096);
+    expect(call.body.system).toMatch(/consumidor/);
+    expect(call.body.messages?.[0]?.role).toBe('user');
+    expect(call.body.output_config?.format.type).toBe('json_schema');
+
+    const prompt = JSON.stringify(call.body);
+    expect(prompt).not.toContain('123.456.789-09');
+    expect(prompt).not.toContain('Maria');
+    expect(prompt).toContain('[CPF]');
+    expect(prompt).toContain('[NOME]');
+    expect(result).toMatchObject({
+      improvedProblem: ASSIST_OUTPUT.improvedProblem,
+      suggestedCategoryId: CATEGORY.id,
+      suggestedCategoryName: 'Cobrança',
+      suggestedTicketType: 'RECLAMACAO',
+    });
+  });
+
+  it('normalizes trailing /v1 on AI_BASE_URL and forwards custom AI_MODEL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      anthropic({
+        summary: 'Resumo.',
+        keyPoints: ['Ponto'],
+        suggestedNextStep: 'Responder.',
+        sentiment: 'CALM',
+      }),
+    );
+    const config = aiConfig('anthropic', {
+      AI_BASE_URL: 'http://localhost:1234/v1',
+      AI_MODEL: 'claude-haiku-4-5-20251001',
+    });
+    const { client } = guarded(createAiClient(config, fetchMock));
+
+    expect(await client.summarize(CONTEXT)).toStrictEqual({
+      summary: 'Resumo.',
+      keyPoints: ['Ponto'],
+      suggestedNextStep: 'Responder.',
+      sentiment: 'CALM',
+    });
+    const call = callOf(fetchMock);
+    expect(call.url).toBe('http://localhost:1234/v1/messages');
+    expect(call.body.model).toBe('claude-haiku-4-5-20251001');
+  });
+
+  it.each([
+    [
+      'non-text content blocks',
+      () => Promise.resolve(json({ content: [{ type: 'thinking', thinking: '...' }] })),
+      'invalid_output',
+    ],
+    [
+      'bad JSON text',
+      () => Promise.resolve(json({ content: [{ type: 'text', text: '{' }] })),
+      'invalid_output',
+    ],
+    ['an HTTP error status', () => Promise.resolve(json({ error: 'quota' }, 429)), 'http'],
+  ])(
+    'turns %s into a 503 and logs only the reason without leaking the key',
+    async (_name, respond, reason) => {
+      const fetchMock = vi.fn().mockImplementation(respond);
+      const { client, failures } = guarded(createAiClient(aiConfig('anthropic'), fetchMock));
+
+      expect(
+        await statusOf(
+          client.complaintAssist({ problem: 'x', request: undefined, categories: [CATEGORY] }),
+        ),
+      ).toBe(503);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toMatchObject({ provider: 'anthropic', reason });
+      expect(JSON.stringify(failures)).not.toContain(KEY);
+    },
+  );
 });
 
 describe('failures', () => {

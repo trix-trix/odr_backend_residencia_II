@@ -8,7 +8,7 @@ import { TICKET_PROBLEM_MAX_LENGTH } from './tickets';
 // sent or filed by the API on its own.
 
 /** The provider an installation runs; `disabled` means no assistance at all. */
-export const AiProvider = z.enum(['disabled', 'mock', 'gemini', 'openai']);
+export const AiProvider = z.enum(['disabled', 'mock', 'gemini', 'openai', 'anthropic']);
 export type AiProvider = z.infer<typeof AiProvider>;
 
 export const AiStatusResponse = z.object({

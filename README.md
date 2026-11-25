@@ -591,8 +591,9 @@ lists every setting):
 | `mock` | A deterministic Portuguese stand-in in the process (`src/ai/mock.ts`): keyword category matching, reclamação/denúncia classification, moderation, text polishing, summaries and toned drafts. For development, demos and tests. |
 | `gemini` | Gemini `generateContent` at `AI_BASE_URL` (default `https://generativelanguage.googleapis.com`), model `AI_MODEL` (default `gemini-2.5-flash`). The key goes in the `x-goog-api-key` header, never the URL. |
 | `openai` | Any OpenAI-compatible `chat/completions` at `AI_BASE_URL` (default `https://api.openai.com/v1`), model `AI_MODEL` (default `gpt-4o-mini`), with a bearer key and a strict JSON schema. |
+| `anthropic` | Anthropic Messages API at `AI_BASE_URL` (default `https://api.anthropic.com`), model `AI_MODEL` (default `claude-haiku-4-5`). Sends `x-api-key` and `anthropic-version: 2023-06-01` headers with native `output_config` JSON schema structured output. |
 
-`gemini` and `openai` need `AI_API_KEY`, and the API refuses to start without it. Both
+`gemini`, `openai` and `anthropic` need `AI_API_KEY`, and the API refuses to start without it. All three
 use Node's `fetch` with `AbortSignal.timeout(AI_TIMEOUT_MS)` (15 s) and ask for JSON
 against a schema, parsed strictly with Zod. An upstream error status, a timeout, a
 network failure or output outside the schema becomes `503 AI assistance is

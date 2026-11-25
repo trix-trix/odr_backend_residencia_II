@@ -37,6 +37,7 @@ export function createAiClient(config: AiConfig, fetchFn: typeof fetch = fetch):
       return mockAiClient();
     case 'gemini':
     case 'openai':
+    case 'anthropic':
       return remoteAiClient(config.provider, transportFor(config, fetchFn));
   }
 }

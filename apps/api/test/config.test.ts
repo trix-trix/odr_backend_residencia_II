@@ -197,7 +197,7 @@ describe('staff login simulation', () => {
       model: 'mock-local',
       apiKey: undefined,
     });
-    for (const provider of ['gemini', 'openai']) {
+    for (const provider of ['gemini', 'openai', 'anthropic']) {
       expect(() => loadConfig({ ...required, AI_PROVIDER: provider })).toThrow(
         `AI_API_KEY is required when AI_PROVIDER is ${provider}`,
       );
@@ -211,6 +211,13 @@ describe('staff login simulation', () => {
       model: 'gpt-4o-mini',
       baseUrl: 'https://api.openai.com/v1',
     });
+    expect(loadConfig({ ...required, AI_PROVIDER: 'anthropic', AI_API_KEY: 'k' }).ai).toMatchObject(
+      {
+        model: 'claude-haiku-4-5',
+        baseUrl: 'https://api.anthropic.com',
+        apiKey: 'k',
+      },
+    );
     // A key set for the mock is ignored rather than carried around.
     expect(loadConfig({ ...required, AI_PROVIDER: 'mock', AI_API_KEY: 'k' }).ai.apiKey).toBe(
       undefined,
