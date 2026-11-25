@@ -579,6 +579,57 @@ notified. A chamado holds at most one active mediation (`FORWARDED`,
 | `POST /api/agreements/{id}/accept` | `AcceptAgreementRequest`. The consumer answers for `CONSUMER`; staff with `MEDIATION_FORMALIZE` who work the case answer for `COMPANY`. `termsHash` must be the SHA-256 of the terms (`409`); an answer already given is `409`. Past the deadline the agreement is marked `EXPIRED` and the answer is `409`. A refusal expires it (`NO_AGREEMENT_RECORDED`, the mediation goes back to `IN_PROGRESS`); every party accepting makes it `EFFECTIVE` (`RESULT_FORMALISED`). The other side is notified. |
 | `POST /api/tickets/{id}/no-agreement` | `NoAgreementRequest`. `MEDIATION_FORMALIZE`, by the assignee, the active mediator or a holder of `TICKET_ASSIGN`, while in work. Expires pending agreements, closes any active mediation and its conversation, and returns an `IN_MEDIATION` chamado to `IN_SERVICE`. `NO_AGREEMENT_RECORDED`, `201`. |
 
+## AI assistance
+
+Optional and off by default. `AI_PROVIDER` picks the provider (`apps/api/.env.example`
+lists every setting):
+
+| `AI_PROVIDER` | Behavior |
+| --- | --- |
+| `disabled` (default) | `GET /api/ai/status` reports `enabled: false`, the web app hides every AI control, and the other routes answer `503`. |
+| `mock` | A deterministic Portuguese stand-in in the process (`src/ai/mock.ts`): keyword category matching, reclamação/denúncia classification, moderation, text polishing, summaries and toned drafts. For development, demos and tests. |
+| `gemini` | Gemini `generateContent` at `AI_BASE_URL` (default `https://generativelanguage.googleapis.com`), model `AI_MODEL` (default `gemini-2.5-flash`). The key goes in the `x-goog-api-key` header, never the URL. |
+| `openai` | Any OpenAI-compatible `chat/completions` at `AI_BASE_URL` (default `https://api.openai.com/v1`), model `AI_MODEL` (default `gpt-4o-mini`), with a bearer key and a strict JSON schema. |
+
+`gemini` and `openai` need `AI_API_KEY`, and the API refuses to start without it. Both
+use Node's `fetch` with `AbortSignal.timeout(AI_TIMEOUT_MS)` (15 s) and ask for JSON
+against a schema, parsed strictly with Zod. An upstream error status, a timeout, a
+network failure or output outside the schema becomes `503 AI assistance is
+unavailable`; the log records the provider and a reason code only.
+
+**LGPD.** Prompts never attach structured identity columns (names, e-mails, CPFs,
+tracking codes or keys) — authors appear only as "consumidor", "empresa" or "sistema".
+Before any text reaches a remote provider, `src/ai/redact.ts` scrubs structured PII
+patterns (CPFs, CNPJs, e-mails, Brazilian phone numbers, 13–19 digit space-, hyphen- or
+period-grouped numbers and tracking codes) as well as known account/participant names on
+the chamado from free text and category labels, replacing them with markers such as
+`[CPF]` or `[NOME]`. Arbitrary third-party names typed spontaneously into free text are not
+guaranteed to be caught by pattern matching alone, which is why remote providers are opt-in
+and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
+responses and keys are never logged.
+
+Every result is a suggestion: the API never edits a chamado, files one or sends a
+message from it, and stores nothing about the request. A local moderation pass
+(`src/ai/moderation.ts`, a placeholder word list) runs on every provider's text and
+can only raise the verdict.
+
+All routes need a session and `X-Company`; the `POST`s need the CSRF header and share
+a per-account limit of `AI_RATE_LIMIT` requests a minute (`429`). When assistance is
+off they answer `503`.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/ai/status` | `AiStatusResponse`: `{ enabled, provider }`, for any signed-in account. |
+| `POST /api/ai/complaint-assist` | `ComplaintAssistRequest` (`problem`, optional `request`, the same limits as a chamado's `problem` and `proposedSolution`). `TICKET_SUBMIT`. `ComplaintAssistResponse`: improved texts, a suggested category (only one of the company's enabled categories, else `null`), the ticket type, moderation (`NONE`, `CAUTION`, `BLOCKED` with Portuguese warnings) and tips. Blocked text is returned unrewritten. |
+| `POST /api/tickets/{id}/ai/summary` | Staff only (`403` for consumers). The chamado must be readable (`canReadTicket`), else `404`. `TicketAiSummaryResponse`: summary, key points, a suggested next step and the consumer's sentiment (`CALM`, `FRUSTRATED`, `URGENT`). |
+| `POST /api/tickets/{id}/ai/reply-draft` | `TicketAiReplyDraftRequest` (`tone`: `EMPATHETIC`, `FORMAL`, `OBJECTIVE`). Staff who may answer the consumer in the conversation: `TICKET_RESPOND` as assignee or with `TICKET_ASSIGN`, or the active mediator (`403`); unreadable is `404`, a closed chamado `409`. `TicketAiReplyDraftResponse`: the draft and its moderation. |
+
+In the web app the consumer's "Informar problema" step offers "Revisar com IA" with an
+opt-out checkbox; the suggestion is previewed and applied only through "Aplicar
+sugestão" (text) or "Usar categoria e tipo sugeridos". Staff get "Resumo assistido por
+IA" on the chamado and a tone selector on "Responder atendimento", whose draft reaches
+the reply field only through "Usar no campo de resposta" and is never sent by itself.
+
 ## Administration API
 
 Company administration. All routes need a session, `X-Company` and, on writes,

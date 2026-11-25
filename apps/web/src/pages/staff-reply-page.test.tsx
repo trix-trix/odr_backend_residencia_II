@@ -122,12 +122,22 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function renderReplyPage() {
+function renderReplyPage({ aiEnabled = false }: { aiEnabled?: boolean } = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/auth/session') return json(session);
+      if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
+      if (url === '/api/ai/status') {
+        return json({ enabled: aiEnabled, provider: aiEnabled ? 'mock' : 'disabled' });
+      }
+      if (url === `/api/tickets/${TICKET_ID}/ai/reply-draft`) {
+        return json({
+          draft: 'Prezado(a) consumidor(a), seu caso está em análise.',
+          moderation: { status: 'NONE', warnings: [] },
+        });
+      }
       if (url === `/api/tickets/${TICKET_ID}/events`) return json(events);
       if (url === `/api/tickets/${TICKET_ID}`) return json(ticket);
       return json({ message: 'nao encontrado', fieldErrors: {} }, 404);
@@ -263,6 +273,51 @@ describe('StaffReplyPage', () => {
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Voltar ao atendimento' }).getAttribute('href')).toBe(
       `/reclamacoes/${TICKET_ID}`,
+    );
+  });
+
+  it('hides the AI draft when assistance is off', async () => {
+    renderReplyPage();
+    await screen.findByLabelText('Escreva sua resposta');
+    expect(screen.queryByText('Rascunho assistido por IA')).toBeNull();
+  });
+
+  it('puts an AI draft in the reply field on request and never sends it alone', async () => {
+    const user = userEvent.setup();
+    renderReplyPage({ aiEnabled: true });
+    await user.type(await screen.findByLabelText('Escreva sua resposta'), 'Texto anterior');
+
+    await user.selectOptions(await screen.findByLabelText('Tom da resposta'), 'FORMAL');
+    await user.click(screen.getByRole('button', { name: 'Gerar rascunho' }));
+    await screen.findByLabelText('Rascunho gerado');
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty('value', 'Texto anterior');
+
+    await user.click(screen.getByRole('button', { name: 'Usar no campo de resposta' }));
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
+      'value',
+      'Prezado(a) consumidor(a), seu caso está em análise.',
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Editing and re-clicking must re-apply the draft without sending.
+    await user.type(screen.getByLabelText('Escreva sua resposta'), ' Texto editado.');
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
+      'value',
+      'Prezado(a) consumidor(a), seu caso está em análise. Texto editado.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Usar no campo de resposta' }));
+    expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
+      'value',
+      'Prezado(a) consumidor(a), seu caso está em análise.',
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Escreva sua resposta'), ' Obrigada.');
+    await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
+    await waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(CONVERSATION_ID, {
+        content: 'Prezado(a) consumidor(a), seu caso está em análise. Obrigada.',
+      }),
     );
   });
 });

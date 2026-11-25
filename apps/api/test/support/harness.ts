@@ -13,6 +13,7 @@ import type {
 import { createClient } from 'redis';
 import { z } from 'zod';
 
+import type { AiClient } from '../../src/ai';
 import { buildApp } from '../../src/app';
 import { type Config, loadConfig } from '../../src/config';
 import { type Database, connectDatabase, withCompany } from '../../src/db';
@@ -115,6 +116,7 @@ export async function startHarness(
   env: Record<string, string> = {},
   extras: {
     govBr?: GovBrClient;
+    ai?: AiClient;
     logger?: FastifyServerOptions['logger'];
     realtime?: { heartbeatIntervalMs?: number };
   } = {},
@@ -157,6 +159,7 @@ export async function startHarness(
     storage,
     mailer,
     govBr: extras.govBr ?? null,
+    ai: extras.ai,
     logger: extras.logger ?? false,
     realtime: extras.realtime,
   });

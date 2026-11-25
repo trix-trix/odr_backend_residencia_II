@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ComplaintAssistant } from '@/features/ai/components/complaint-assistant';
 import { useCategories } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { toFormFailure } from '@/lib/form-errors';
@@ -84,6 +85,8 @@ function WizardRun({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
+  // Kept for the whole run, so going back to the first step does not offer the assistant again.
+  const [aiOptOut, setAiOptOut] = useState(false);
 
   const categoriesQuery = useCategories();
   const categories = categoriesQuery.data ?? [];
@@ -181,7 +184,15 @@ function WizardRun({
 
       <div ref={stepRef} tabIndex={-1} className="outline-none">
         {step === 'problem' && (
-          <ProblemStep values={values} errors={errors} onChange={handleChange} />
+          <>
+            <ProblemStep values={values} errors={errors} onChange={handleChange} />
+            <ComplaintAssistant
+              values={values}
+              optedOut={aiOptOut}
+              onOptOutChange={setAiOptOut}
+              onApply={handleChange}
+            />
+          </>
         )}
         {step === 'category' && (
           <CategoryStep

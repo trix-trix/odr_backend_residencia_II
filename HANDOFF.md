@@ -4,8 +4,8 @@ Where the work stands and what comes next, for whoever (or whichever agent) pick
 [AGENTS.md](AGENTS.md) for the rules and [TODO.md](TODO.md) for the full backlog; this file is the
 short version. Update it when you stop, in the same commit as the work.
 
-Last updated 2026-11-25, based on `main` = `6c92e61` (after PRs #11–#26) plus presentation demo
-polish (rich showcase seed, company self-signup UI, ticket type selection, and Mailpit dev profile).
+Last updated 2026-11-25, after merging WebSockets (#27), presentation demo polish (#29), and
+optional AI assistance (#28).
 
 ## State
 
@@ -36,8 +36,10 @@ What exists:
   picker), priority, resolution-path, resolve, close, under the ticket state machine in
   `modules/tickets/actions.ts`; refreshed staff UI & dedicated staff reply screen
   (`/atendimentos/$ticketId/responder`, PR #15).
-- **Conversation:** attendance and mediation conversations and their messages; the consumer, the
-  assignee, the active mediator (in mediation), and holders of `TICKET_ASSIGN` post.
+- **Conversation & realtime:** attendance and mediation conversations and their messages; the
+  consumer, the assignee, the active mediator (in mediation), and holders of `TICKET_ASSIGN` post.
+  Live message and notification delivery via authenticated, company-scoped WebSockets backed by
+  Redis pub/sub (`modules/realtime`), with automatic polling fallback.
 - **Mediation & agreements:** `resolution-path`, forwarding, accepting and refusing mediations,
   closing them, agreements with SHA-256 hashed terms and per-party acceptance, and no-agreement
   (`modules/mediation`, PR #24). The web app shows mediation by default; `VITE_MEDIATION=false`
@@ -47,11 +49,14 @@ What exists:
   `GET /api/reports/dashboard` and web reports dashboard page (PRs #16, #22).
 - **Administration:** employees, roles and permissions, categories, sectors (sector writes gated by
   scope, PR #18), branding.
+- **AI assistance (optional):** off by default (`AI_PROVIDER=disabled`); supports `mock`, `gemini`
+  and `openai` for consumer complaint drafting/categorization/moderation, staff case summaries, and
+  toned reply drafts, with LGPD redaction before external calls (`modules/ai`, `src/ai/`).
 - **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
   e-mails via log or real SMTP transport (`MAIL_TRANSPORT=log|smtp`, PR #23), with optional local
   Mailpit Compose profile (`docker compose --profile mail up -d`); `pnpm compose:env` preserves
   custom `.env` settings and auto-wires Mailpit when running; Redis cache backing
-  `GET /api/categories`; Redis topic pub/sub (no callers yet).
+  `GET /api/categories`; Redis topic pub/sub backing live WebSocket streams.
 
 ## Run the demo
 
@@ -99,8 +104,8 @@ mediator via the assignee picker.
    agreement should resolve the chamado (TODO.md, section 7).
 2. Unauthenticated tracking-code lookup: decide what the code is paired with before exposing any
    public lookup endpoint.
-3. Optional AI assistance (case summaries, staff drafts, consumer suggestions) once the LGPD
-   decision is settled.
+3. AI follow-ups: settle the legal basis for remote providers and finalize moderation word lists and
+   opt-in wording (TODO.md, section 9).
 4. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
 5. Real Gov.br provider integration and confiability level (selo) verification.
 
@@ -112,7 +117,9 @@ mediator via the assignee picker.
 - **Focus ring:** the theme's ring colour may be too faint on white.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
 - **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
-- **AI support:** an OpenAI-based assistant is planned only; the LGPD question is open.
+- **AI support:** optional assistance exists (consumer suggestions, staff summaries and toned
+  drafts; `mock`, `gemini` or `openai`, off by default; see the README). The moderation word list
+  and the opt-in wording are placeholders, and the legal basis for a remote provider is open.
 
 ## Working notes for agents
 

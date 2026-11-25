@@ -10,6 +10,7 @@ import { SkeletonGroup } from '@/components/loading';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ReplyDraftAssistant } from '@/features/ai/components/reply-draft-assistant';
 import { MessageComposer } from '@/features/conversations/components/message-composer';
 import { conversationReadOnlyReason } from '@/features/conversations/can-write';
 import { useConversations } from '@/features/conversations/queries';
@@ -45,6 +46,8 @@ export function StaffReplyPage() {
   const conversations = useConversations(ticketId);
   const { data: session } = useSession();
   const [sent, setSent] = useState(false);
+  // A new object each time staff choose to use a draft, so using the same draft twice still works.
+  const [insertedDraft, setInsertedDraft] = useState<{ text: string } | null>(null);
   const account = session?.account ?? null;
   const attendance = conversations.data?.find((conversation) => conversation.type === 'ATTENDANCE');
   const name = consumerName(events.data);
@@ -198,16 +201,23 @@ export function StaffReplyPage() {
                   {readOnlyReason}
                 </p>
               ) : (
-                <MessageComposer
-                  conversationId={attendance.id}
-                  fieldLabel="Escreva sua resposta"
-                  submitLabel="Enviar resposta"
-                  rows={8}
-                  dropzone
-                  className="rounded-none border-0 bg-transparent p-0 sm:p-0"
-                  onCancel={backToTicket}
-                  onSent={() => setSent(true)}
-                />
+                <div className="flex flex-col gap-4">
+                  <ReplyDraftAssistant
+                    ticketId={ticketId}
+                    onInsert={(text) => setInsertedDraft({ text })}
+                  />
+                  <MessageComposer
+                    conversationId={attendance.id}
+                    fieldLabel="Escreva sua resposta"
+                    submitLabel="Enviar resposta"
+                    rows={8}
+                    dropzone
+                    className="rounded-none border-0 bg-transparent p-0 sm:p-0"
+                    onCancel={backToTicket}
+                    onSent={() => setSent(true)}
+                    insertedDraft={insertedDraft}
+                  />
+                </div>
               )}
             </section>
           )}

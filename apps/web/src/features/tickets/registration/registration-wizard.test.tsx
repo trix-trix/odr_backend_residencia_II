@@ -5,6 +5,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { AttachmentResponse, TicketResponse } from '@residencia/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getAiStatus, requestComplaintAssist } from '@/features/ai/api';
 import { listCategories } from '@/features/catalog/api';
 import { uploadTicketAttachment } from '@/features/attachments/api';
 import { createTicket } from '@/features/tickets/api';
@@ -31,6 +32,13 @@ vi.mock('@/features/catalog/api', () => ({
   listSectors: vi.fn(),
   createSector: vi.fn(),
   updateSector: vi.fn(),
+}));
+
+vi.mock('@/features/ai/api', () => ({
+  getAiStatus: vi.fn(),
+  requestComplaintAssist: vi.fn(),
+  requestTicketSummary: vi.fn(),
+  requestReplyDraft: vi.fn(),
 }));
 
 vi.mock('@/features/attachments/api', async (importOriginal) => ({
@@ -95,6 +103,7 @@ beforeEach(() => {
     trackingCodeNotice: NOTICE,
   });
   uploadMock.mockResolvedValue({} as AttachmentResponse);
+  vi.mocked(getAiStatus).mockResolvedValue({ enabled: false, provider: 'disabled' });
 });
 
 afterEach(cleanup);
@@ -345,5 +354,75 @@ describe('RegistrationWizard', () => {
     expect(problem).toHaveProperty('value', '');
     expect(currentStepText()).toBe('1. Informar problema');
     expect(screen.queryByText('Reclamação registrada')).toBeNull();
+  });
+
+  describe('with AI assistance on', () => {
+    beforeEach(() => {
+      vi.mocked(getAiStatus).mockResolvedValue({ enabled: true, provider: 'mock' });
+      vi.mocked(requestComplaintAssist).mockResolvedValue({
+        improvedProblem: 'Fui cobrado duas vezes pela mesma compra em agosto.',
+        improvedRequest: null,
+        suggestedCategoryId: CATEGORY_ID,
+        suggestedCategoryName: 'Cobrança indevida',
+        suggestedTicketType: 'DENUNCIA',
+        moderation: { status: 'NONE', warnings: [] },
+        notes: [],
+      });
+    });
+
+    it('fills the form only with what the consumer applies, and files it', async () => {
+      const user = userEvent.setup();
+      renderWizard();
+      await user.type(screen.getByLabelText('Descreva o problema'), PROBLEM);
+      await user.click(await screen.findByRole('button', { name: 'Revisar com IA' }));
+      await screen.findByText('Fui cobrado duas vezes pela mesma compra em agosto.');
+      expect(screen.getByLabelText('Descreva o problema')).toHaveProperty('value', PROBLEM);
+
+      await user.click(screen.getByRole('button', { name: 'Aplicar sugestão' }));
+      expect(screen.getByLabelText('Descreva o problema')).toHaveProperty(
+        'value',
+        'Fui cobrado duas vezes pela mesma compra em agosto.',
+      );
+      await user.click(screen.getByRole('button', { name: 'Usar categoria e tipo sugeridos' }));
+
+      await user.click(continueButton());
+      const radio = await screen.findByRole('radio', { name: /Cobrança indevida/ });
+      expect(radio).toHaveProperty('checked', true);
+      for (let i = 0; i < 3; i++) {
+        await user.click(continueButton());
+      }
+      await user.click(submitButton());
+
+      await waitFor(() =>
+        expect(createTicketMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'DENUNCIA',
+            categoryId: CATEGORY_ID,
+            problem: 'Fui cobrado duas vezes pela mesma compra em agosto.',
+          }),
+          expect.any(String),
+        ),
+      );
+    });
+
+    it('keeps the opt-out when the consumer comes back to the first step', async () => {
+      const user = userEvent.setup();
+      renderWizard();
+      await user.click(
+        await screen.findByRole('checkbox', {
+          name: 'Não quero usar o assistente de IA neste registro',
+        }),
+      );
+      expect(screen.queryByRole('button', { name: 'Revisar com IA' })).toBeNull();
+
+      await user.type(screen.getByLabelText('Descreva o problema'), PROBLEM);
+      await user.click(continueButton());
+      await screen.findByRole('radio', { name: /Cobrança indevida/ });
+      await user.click(screen.getByRole('button', { name: 'Voltar' }));
+
+      await screen.findByLabelText('Descreva o problema');
+      expect(screen.queryByRole('button', { name: 'Revisar com IA' })).toBeNull();
+      expect(requestComplaintAssist).not.toHaveBeenCalled();
+    });
   });
 });

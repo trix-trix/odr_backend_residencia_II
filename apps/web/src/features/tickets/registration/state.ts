@@ -8,7 +8,7 @@ import {
 import { errorMessages } from '@/lib/error-messages';
 import { validate, type FieldErrors } from '@/lib/validate';
 
-/** The screens of "Nova reclamação", in order. The AI review slots in after `problem` later. */
+/** The screens of "Nova reclamação", in order. The optional AI assistant sits on `problem`. */
 export const REGISTRATION_STEPS = ['problem', 'category', 'details', 'media', 'review'] as const;
 export type RegistrationStep = (typeof REGISTRATION_STEPS)[number];
 

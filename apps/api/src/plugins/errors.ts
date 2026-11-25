@@ -13,7 +13,8 @@ export const apiError = (message: string, fieldErrors: Record<string, string> = 
 
 /**
  * Every error leaves as an ApiError. Errors carrying a 4xx status (httpErrors,
- * Fastify's own body errors) keep their message; anything else is logged and
+ * Fastify's own body errors) keep their message, as does a 503 created with `expose: true`
+ * (the AI routes' "unavailable", logged where it is raised); anything else is logged and
  * reported without detail, since messages may name paths or buckets. A database error is logged
  * without its parameters or query text (see `databaseErrorLog`), whatever module raised it.
  */
@@ -31,7 +32,8 @@ export default fp(
         return reply.code(400).send(apiError('Request validation failed', fieldErrors));
       }
       const status = error.statusCode ?? 500;
-      if (status >= 400 && status < 500) {
+      const exposed = status === 503 && (error as { expose?: unknown }).expose === true;
+      if ((status >= 400 && status < 500) || exposed) {
         return reply.code(status).send(apiError(error.message));
       }
       // A failed query's error carries its bound parameters and a storage error its key or path,
