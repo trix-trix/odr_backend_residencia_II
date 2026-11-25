@@ -9,6 +9,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TicketAiSummary } from '@/features/ai/components/ticket-ai-summary';
 import { useSession } from '@/features/auth/queries';
 import { BackLink } from '@/components/back-link';
 import { conversationReadOnlyReason } from '@/features/conversations/can-write';
@@ -280,6 +281,7 @@ function StaffTicketDetail({
       </section>
 
       <aside className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-3">
+        <TicketAiSummary ticketId={ticketId} />
         <TicketSatisfactionPanel ticket={ticket} account={account} />
         {canTriage ? (
           <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">

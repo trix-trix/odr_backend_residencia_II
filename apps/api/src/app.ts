@@ -4,10 +4,12 @@ import Fastify, { type FastifyRequest, type FastifyServerOptions } from 'fastify
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import secureJson from 'secure-json-parse';
 
+import { type AiClient, createAiClient, guardAiClient } from './ai';
 import type { Config } from './config';
 import type { Database } from './db';
 import type { RedisClient } from './lib/redis/client';
 import type { Mailer } from './mail/types';
+import { aiRoutes } from './modules/ai/routes';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
@@ -72,6 +74,8 @@ export interface AppOptions {
   storage: Storage;
   /** Overrides the default log mailer; tests pass a fake that records what was sent. */
   mailer?: Mailer;
+  /** Overrides the client `config.ai` names; tests pass fakes. */
+  ai?: AiClient;
   /** Null without a Gov.br client; staff login is then not installed. */
   govBr: GovBrClient | null;
   logger?: FastifyServerOptions['logger'];
@@ -141,6 +145,12 @@ export async function buildApp(options: AppOptions) {
   await app.register(analyticsRoutes);
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
+  await app.register(aiRoutes, {
+    // Failures log a reason code only: prompts, responses and keys stay out of the logs.
+    ai: guardAiClient(options.ai ?? createAiClient(config.ai), (failure) =>
+      app.log.warn({ ai: failure }, 'AI provider request failed'),
+    ),
+  });
 
   // Background delivery of outbox notifications (poller + queue worker); no-op when intervals are 0.
   scheduleNotificationDispatch(app);

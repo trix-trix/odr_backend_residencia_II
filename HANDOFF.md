@@ -82,8 +82,9 @@ can take the case ("Assumir atendimento") or assign it directly to a mediator vi
 - **Focus ring:** the theme's ring colour may be too faint on white.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
 - **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
-- **AI support:** an OpenAI-based assistant (case summaries, staff drafts, consumer suggestions) is
-  planned only; the LGPD question is open.
+- **AI support:** optional assistance exists (consumer suggestions, staff summaries and toned
+  drafts; `mock`, `gemini` or `openai`, off by default; see the README). The moderation word list
+  and the opt-in wording are placeholders, and the legal basis for a remote provider is open.
 
 ## Working notes for agents
 

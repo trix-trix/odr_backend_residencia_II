@@ -1,3 +1,4 @@
+import { AiProvider } from '@residencia/contracts';
 import { z } from 'zod';
 
 import { MEDIA_TYPES, mediaTypeFor } from './modules/attachments/media-type';
@@ -105,6 +106,16 @@ const Environment = z.object({
   COMPANY_SIGNUP_RATE_LIMIT: z.coerce.number().int().positive().default(3),
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
   ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
+
+  // Optional AI assistance. `mock` is deterministic and local; `gemini` and `openai` send redacted
+  // text to the provider and need AI_API_KEY.
+  AI_PROVIDER: AiProvider.default('disabled'),
+  AI_API_KEY: optional,
+  AI_MODEL: optional,
+  AI_BASE_URL: optional.pipe(z.url({ protocol: /^https?$/ }).optional()),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  // Requests per minute per account, shared by every AI endpoint.
+  AI_RATE_LIMIT: z.coerce.number().int().positive().default(15),
 });
 
 type Env = z.infer<typeof Environment>;
@@ -173,6 +184,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       register: e.AUTH_REGISTER_RATE_LIMIT,
       anonymous: e.AUTH_ANONYMOUS_RATE_LIMIT,
     },
+    ai: aiConfig(e),
   };
 }
 
@@ -180,6 +192,33 @@ export type Config = ReturnType<typeof loadConfig>;
 export type GovBrConfig = NonNullable<Config['govBr']>;
 export type StorageConfig = Config['storage'];
 export type MailConfig = Config['mail'];
+export type AiConfig = Config['ai'];
+
+const AI_DEFAULTS = {
+  disabled: { model: '', baseUrl: '' },
+  mock: { model: 'mock-local', baseUrl: '' },
+  gemini: { model: 'gemini-2.5-flash', baseUrl: 'https://generativelanguage.googleapis.com' },
+  openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
+} as const;
+
+function aiConfig(e: Env) {
+  const provider = e.AI_PROVIDER;
+  const remote = provider === 'gemini' || provider === 'openai';
+  if (remote && !e.AI_API_KEY) {
+    throw new Error(`AI_API_KEY is required when AI_PROVIDER is ${provider}`);
+  }
+  const defaults = AI_DEFAULTS[provider];
+  return {
+    provider,
+    enabled: provider !== 'disabled',
+    // Only remote providers use a key; it never leaves this object except as a request header.
+    apiKey: remote ? e.AI_API_KEY : undefined,
+    model: e.AI_MODEL ?? defaults.model,
+    baseUrl: (e.AI_BASE_URL ?? defaults.baseUrl).replace(/\/+$/, ''),
+    timeoutMs: e.AI_TIMEOUT_MS,
+    rateLimit: e.AI_RATE_LIMIT,
+  };
+}
 
 function mailConfig(e: Env) {
   if (e.MAIL_TRANSPORT === 'log') {

@@ -140,7 +140,8 @@ WebSocket signaling later, using separate keys/channels.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
 - [ ] Confirm AI opt-in/opt-out wording and moderation behavior from the sticky
-  note; define the manual path and failure behavior before integrating a model.
+  note. The manual path and failure behavior are implemented (section 9); the
+  wording and the moderation rules are placeholders.
 - [ ] Define report indicators, filters, export formats, notification triggers
   and channels, and the scope of configurable service flows.
 
@@ -381,15 +382,34 @@ WebSocket signaling later, using separate keys/channels.
 
 ## 9. Optional AI assistance
 
-- [ ] Implement the logged-in consumer suggestion loop: describe problem,
-  receive moderated suggestion, reject/revise or accept and continue to category.
-- [ ] Implement the agreed consent/opt-out behavior and keep manual complaint
-  submission available when assistance is declined or the provider fails.
-- [ ] Choose and configure a model provider when this feature is enabled. The
-  Java build declared Google GenAI with chat disabled; the Node port carries no
-  AI dependency at all. Define which data may be sent.
-- [ ] Test acceptance, rejection, moderation, opt-out, and provider failure without
-  requiring live model calls in the normal test suite.
+- [x] Implement the consumer suggestion loop: describe the problem, ask the
+  assistant (opt-in), review a moderated suggestion, then apply or discard the
+  text and, separately, the suggested category and type before continuing
+  (`POST /api/ai/complaint-assist`, `features/ai` in the web app). Works for
+  anonymous and identified consumers alike.
+- [x] Keep manual submission available: the assistant is off unless
+  `AI_PROVIDER` is set, hidden when `GET /api/ai/status` says so, can be turned
+  off for the whole registration, and a provider failure (`503`) only shows a
+  notice.
+- [x] Provider configuration: `disabled` (default), a deterministic `mock`,
+  Gemini and OpenAI-compatible endpoints over `fetch`. Free text is redacted
+  (CPF, CNPJ, e-mail, phone, card and account numbers, tracking codes) before it
+  reaches a remote provider, and prompts carry no names, e-mails, CPFs, tracking
+  codes or keys.
+- [x] Staff assistance: an on-demand case summary and toned reply drafts that
+  staff insert into the reply field themselves (`POST /api/tickets/:id/ai/summary`,
+  `.../ai/reply-draft`), never sent or stored automatically.
+- [x] Test acceptance, rejection, moderation, opt-out, provider failure,
+  redaction, access, tenancy, CSRF and rate limiting without live model calls
+  (`test/ai/`, `test/ai.integration.test.ts`, web tests).
+- [ ] Confirm the opt-in/opt-out wording and the moderation rules with the
+  product owners: `ai/moderation.ts` is a placeholder word list, and whether
+  blocked text may still be filed manually is undecided (today it may).
+- [ ] Decide the legal basis and the provider agreement (data processing, region,
+  retention) before enabling `gemini` or `openai` with real consumers; record
+  whether consent must be stored per chamado.
+- [ ] Decide whether AI suggestions should be audited (who asked, when, what was
+  applied); nothing about them is persisted today.
 
 ## 10. Verify complete flows
 

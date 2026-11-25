@@ -1,11 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  useId,
-  useState,
-  type ChangeEvent,
-  type DragEvent,
-  type FormEvent,
-} from 'react';
+import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { PaperclipIcon, UploadIcon } from 'lucide-react';
 
 import { MESSAGE_MAX_LENGTH, type MessageResponse } from '@residencia/contracts';
@@ -57,6 +51,7 @@ export function MessageComposer({
   className,
   onCancel,
   onSent,
+  insertedDraft = null,
 }: {
   conversationId: string;
   closed?: boolean;
@@ -71,6 +66,11 @@ export function MessageComposer({
   onCancel?: () => void;
   /** Runs only after the message and every selected attachment finish successfully. */
   onSent?: () => void;
+  /**
+   * Text the person chose to put in the field, such as an AI draft. Each new object replaces the
+   * field's text once; it is never sent without the person submitting the form.
+   */
+  insertedDraft?: { text: string } | null;
 }) {
   if (closed) {
     return <p className="text-sm text-muted-foreground">Esta conversa foi encerrada.</p>;
@@ -88,6 +88,7 @@ export function MessageComposer({
       className={className}
       onCancel={onCancel}
       onSent={onSent}
+      insertedDraft={insertedDraft}
     />
   );
 }
@@ -101,6 +102,7 @@ function ComposerForm({
   className,
   onCancel,
   onSent,
+  insertedDraft,
 }: {
   conversationId: string;
   fieldLabel: string;
@@ -110,6 +112,7 @@ function ComposerForm({
   className?: string;
   onCancel?: () => void;
   onSent?: () => void;
+  insertedDraft: { text: string } | null;
 }) {
   const textId = useId();
   const fileInputId = useId();
@@ -129,6 +132,16 @@ function ComposerForm({
   // Set before the message is sent, so a second submit cannot start while one is running.
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Adjusted while rendering rather than in an effect, so the field never shows the old text.
+  const [appliedDraft, setAppliedDraft] = useState(insertedDraft);
+  if (insertedDraft !== appliedDraft) {
+    setAppliedDraft(insertedDraft);
+    if (insertedDraft) {
+      setText(insertedDraft.text.slice(0, MESSAGE_MAX_LENGTH));
+      setTextError(null);
+      setFeedback(null);
+    }
+  }
 
   function addFiles(chosen: File[]) {
     setFeedback(null);
@@ -270,10 +283,7 @@ function ComposerForm({
   return (
     <form
       onSubmit={(event) => void handleSubmit(event)}
-      className={cn(
-        'flex flex-col gap-4 rounded-xl border bg-muted/20 p-3 sm:p-4',
-        className,
-      )}
+      className={cn('flex flex-col gap-4 rounded-xl border bg-muted/20 p-3 sm:p-4', className)}
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor={textId}>{fieldLabel}</Label>
@@ -368,7 +378,10 @@ function ComposerForm({
         <ul className="flex flex-col gap-2">
           {selected.map((file, index) => (
             // Removal is by position, so the index is the only stable key for a File.
-            <li key={index} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm">
+            <li
+              key={index}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm"
+            >
               <span className="min-w-0 flex-1 break-all">{file.name}</span>
               <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
               <Button
@@ -389,7 +402,10 @@ function ComposerForm({
       {uploads.length > 0 && (
         <ul className="flex flex-col gap-2">
           {uploads.map((item, index) => (
-            <li key={index} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm">
+            <li
+              key={index}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm"
+            >
               <span className="min-w-0 flex-1 break-all">{item.file.name}</span>
               {item.status === 'error' ? (
                 <span className="min-w-0 break-words text-destructive">{item.error}</span>

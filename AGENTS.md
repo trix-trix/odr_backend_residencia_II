@@ -19,7 +19,7 @@ authoritative. Dependency presence does not mean a feature
 is implemented: the HTTP surface is authentication, attachments, ticket
 submission, list, detail and andamento, the staff ticket actions (route, assign,
 priority, resolution-path, resolve, close), mediation and agreements, conversations and
-messages, notifications, the category list and
+messages, notifications, the category list, optional AI assistance and
 the administration of employees, roles, categories and sectors; the rest of the
 chamado model is schema only.
 
@@ -150,9 +150,10 @@ than silently inventing rules. Backlog order is proposed, not an agreed release 
 - `modules/<feature>/`: a feature's routes plus plain functions holding its
   logic: `auth`, `companies`, `permissions` (bits, and the lockout guard in
   `lockout.ts`), `tickets`, `categories` (the public list and its admin routes),
-  `sectors`, `employees`, `roles`, `notifications`, `attachments`, `mediation`.
-  Functions take what they need (an `Executor`, or `Pick<FastifyInstance, …>`
-  plus a `companyId`) and an `Account`; no service
+  `sectors`, `employees`, `roles`, `notifications`, `attachments`, `mediation`,
+  `ai` (the assistance routes; providers, redaction and the mock live in
+  `src/ai/`). Functions take what they need (an `Executor`, or
+  `Pick<FastifyInstance, …>` plus a `companyId`) and an `Account`; no service
   classes, no single-implementation interfaces. `canReadTicket` in
   `modules/tickets/access.ts` is the only place scope is enforced so far: reuse
   it for ticket reads rather than writing a second rule. Lists use its SQL form,
@@ -384,9 +385,15 @@ build's `mydatabase` holds the old Flyway schema and is not used. Database
 credentials in Compose are local development values; keep real ones out of
 source control.
 
-The API migrates at startup by default (`DATABASE_MIGRATE_ON_START`). There is
-no AI model integration: the Java build declared Google GenAI with chat
-disabled, and the port carries no such dependency.
+The API migrates at startup by default (`DATABASE_MIGRATE_ON_START`). AI
+assistance is optional and off by default (`AI_PROVIDER=disabled`): `src/ai/`
+holds a deterministic `mock` provider and Gemini and OpenAI-compatible clients
+over plain `fetch`, with no SDK dependency. Free text is redacted
+(`ai/redact.ts`) before it reaches a remote provider, prompts never carry
+names, e-mails, CPFs, tracking codes or keys, and neither prompts, responses
+nor keys are logged. Every result is a suggestion a person applies; the API
+never changes a chamado or sends a message from one. See the README's AI
+assistance section.
 
 ## Validation and working-tree care
 

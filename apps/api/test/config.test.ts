@@ -177,4 +177,68 @@ describe('staff login simulation', () => {
       staffLoginSimulation: false,
     });
   });
+
+  it('leaves AI assistance off by default', () => {
+    expect(loadConfig(required).ai).toStrictEqual({
+      provider: 'disabled',
+      enabled: false,
+      apiKey: undefined,
+      model: '',
+      baseUrl: '',
+      timeoutMs: 15_000,
+      rateLimit: 15,
+    });
+  });
+
+  it('defaults each AI provider and requires a key for the remote ones', () => {
+    expect(loadConfig({ ...required, AI_PROVIDER: 'mock' }).ai).toMatchObject({
+      provider: 'mock',
+      enabled: true,
+      model: 'mock-local',
+      apiKey: undefined,
+    });
+    for (const provider of ['gemini', 'openai']) {
+      expect(() => loadConfig({ ...required, AI_PROVIDER: provider })).toThrow(
+        `AI_API_KEY is required when AI_PROVIDER is ${provider}`,
+      );
+    }
+    expect(loadConfig({ ...required, AI_PROVIDER: 'gemini', AI_API_KEY: 'k' }).ai).toMatchObject({
+      model: 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      apiKey: 'k',
+    });
+    expect(loadConfig({ ...required, AI_PROVIDER: 'openai', AI_API_KEY: 'k' }).ai).toMatchObject({
+      model: 'gpt-4o-mini',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+    // A key set for the mock is ignored rather than carried around.
+    expect(loadConfig({ ...required, AI_PROVIDER: 'mock', AI_API_KEY: 'k' }).ai.apiKey).toBe(
+      undefined,
+    );
+  });
+
+  it('takes AI overrides and refuses bad ones', () => {
+    expect(
+      loadConfig({
+        ...required,
+        AI_PROVIDER: 'openai',
+        AI_API_KEY: 'k',
+        AI_MODEL: 'local-model',
+        AI_BASE_URL: 'http://localhost:11434/v1/',
+        AI_TIMEOUT_MS: '2500',
+        AI_RATE_LIMIT: '3',
+      }).ai,
+    ).toMatchObject({
+      model: 'local-model',
+      baseUrl: 'http://localhost:11434/v1',
+      timeoutMs: 2500,
+      rateLimit: 3,
+    });
+    expect(() => loadConfig({ ...required, AI_PROVIDER: 'claude' })).toThrow('AI_PROVIDER');
+    expect(() => loadConfig({ ...required, AI_BASE_URL: 'ftp://example.com' })).toThrow(
+      'AI_BASE_URL',
+    );
+    expect(() => loadConfig({ ...required, AI_TIMEOUT_MS: '0' })).toThrow('AI_TIMEOUT_MS');
+    expect(() => loadConfig({ ...required, AI_RATE_LIMIT: '-1' })).toThrow('AI_RATE_LIMIT');
+  });
 });

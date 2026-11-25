@@ -412,4 +412,51 @@ describe('TicketDetailPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
   });
+
+  it('offers staff an on-demand AI summary when assistance is on, and never to the consumer', async () => {
+    const equipe: AccountResponse = {
+      ...conta,
+      id: '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32',
+      name: 'Marina Lopes',
+      email: null,
+      kind: 'EMPLOYEE',
+      scope: 'SECTOR',
+      permissions: ['TICKET_RESPOND'],
+    };
+    const rotas = {
+      '/api/ai/status': () => json({ enabled: true, provider: 'mock' }),
+      '/api/auth/csrf': () => json({ headerName: 'X-CSRF-TOKEN', token: 't' }),
+      [`${TICKET_PATH}/ai/summary`]: () =>
+        json({
+          summary: 'Reclamação sobre cobrança duplicada, em atendimento.',
+          keyPoints: ['Problema relatado: Cobrança duplicada'],
+          suggestedNextStep: 'Enviar a primeira resposta ao consumidor.',
+          sentiment: 'CALM',
+        }),
+    };
+    const fetchMock = stubServer({
+      sessao: {
+        authenticated: true,
+        account: equipe,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+      },
+      rotas,
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Gerar resumo' }));
+    expect(
+      await screen.findByText('Reclamação sobre cobrança duplicada, em atendimento.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Enviar a primeira resposta ao consumidor.')).toBeTruthy();
+    expect(screen.getByText(/revise antes de usar/)).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/ai/summary'))).toBe(true);
+
+    cleanup();
+    stubServer({ rotas });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
+    expect(screen.queryByText('Resumo assistido por IA')).toBeNull();
+  });
 });
