@@ -4,7 +4,7 @@ Where the work stands and what comes next, for whoever (or whichever agent) pick
 [AGENTS.md](AGENTS.md) for the rules and [TODO.md](TODO.md) for the full backlog; this file is the
 short version. Update it when you stop, in the same commit as the work.
 
-Last updated 2026-11-11, at `main` = `0fff5ed` (merge of PR #9).
+Last updated 2026-11-25, at `main` = `da844a1` (after PRs #11, #13, #15, and #16).
 
 ## State
 
@@ -18,17 +18,25 @@ reply, the consumer answers, staff resolve and close it, and the consumer is not
 What exists:
 
 - **Companies:** self-signup (`POST /api/companies`), isolation by `company_id` and row-level security.
-- **Consumers:** register and login, anonymous access with an access key.
+- **Consumers:** register and login, anonymous access with an access key (with UX clarity
+  distinguishing access key vs. tracking code, PR #11 / AD-001).
 - **Staff sign-in:** Gov.br (never run against the real provider) or, in development only, the
   simulated sign-in (`STAFF_LOGIN_SIMULATION=true`, refused when `NODE_ENV=production`).
-- **Chamados:** submission with attachments, list, detail, andamento, notifications.
-- **Staff actions:** route, assign, priority, resolve, close, under a **provisional** status order
-  `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED → CLOSED` agreed only for the demo (TODO.md).
+- **Chamados:** submission with attachments, list, detail, andamento, direct ticket assignment /
+  assignee picker (`GET /api/company/assignees`, PR #13 / AD-002), notifications.
+- **Staff actions & UI:** route, assign (self-assignment or directly to a mediator via assignee
+  picker), priority, resolve, close, under a **provisional** status order
+  `SUBMITTED → (ROUTED) → IN_SERVICE → RESOLVED → CLOSED` agreed only for the demo (TODO.md);
+  refreshed staff UI & dedicated staff reply screen (`/atendimentos/$ticketId/responder`, PR #15).
 - **Conversation:** the attendance conversation and its messages; the consumer, the assignee and
   holders of `TICKET_ASSIGN` post.
+- **Surveys & Analytics:** provisional `satisfaction_survey` API
+  (`GET/POST /api/tickets/:id/satisfaction`, opened on resolve, non-blocking) and scope-bounded
+  `GET /api/reports/dashboard` analytics (PR #16).
 - **Administration:** employees, roles and permissions, categories, sectors.
-- **Infrastructure:** attachment audit log; Redis queue, topic and cache in `apps/api/src/lib/redis/`
-  with no callers yet.
+- **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
+  e-mails (with log-only mailer stub), Redis cache backing `GET /api/categories`, and Redis topic
+  pub/sub (PR #16; only the pub/sub topic still has no callers).
 - **Hidden:** mediation and choosing a resolution path have screens but no API; the web app hides them
   unless built with `VITE_MEDIATION=true`.
 
@@ -52,16 +60,17 @@ seed (all fake):
 | Mediador Demo Dois | Mediador | 168.995.350-09 |
 
 Consumers register or use "Continuar sem login". Use two browser profiles for the two sides: one
-cookie holds one session. A mediator only sees cases assigned to them, and there is no screen yet to
-assign a case to someone else, so an administrator or Gerente takes the case ("Assumir atendimento").
+cookie holds one session. A mediator only sees cases assigned to them; an administrator or Gerente
+can take the case ("Assumir atendimento") or assign it directly to a mediator via the assignee picker.
 
 ## Next steps (proposed, not agreed)
 
-1. An "assign to" picker for administrators and Gerentes, so a case can go to a specific mediator.
-2. The ticket state machine, replacing the provisional order (TODO.md, section on transitions).
-3. Mediation: the `resolution-path` route, accept and refuse, agreements; then show the screens.
-4. Tracking-code lookup for anonymous consumers: decide what the code is paired with first.
-5. The satisfaction survey: settle its scale before modelling it.
+1. Frontend wiring for the satisfaction survey and reports dashboard.
+2. Multi-tenant company branding and configuration (logos, UI colors, terms, custom domains).
+3. Real SMTP/SES mailer transport replacing the log-only notification mailer stub.
+4. Final ticket state machine, replacing the provisional order (TODO.md, section on transitions).
+5. Mediation API (`resolution-path` route, accept and refuse, agreements) + un-gating `VITE_MEDIATION`.
+6. Tracking-code lookup for anonymous consumers: decide what the code is paired with first.
 
 ## Known open items
 
@@ -88,8 +97,8 @@ assign a case to someone else, so an administrator or Gerente takes the case ("A
 ## Checks
 
 ```sh
-pnpm --filter @residencia/api test   # 323 passed, 7 skipped (S3 needs MinIO) at 0fff5ed
-pnpm --filter @residencia/web test   # 664 passed at 0fff5ed
+pnpm --filter @residencia/api test   # unit suite: 106 passed, 7 skipped (S3 needs MinIO); full integration runs in CI
+pnpm --filter @residencia/web test   # 685 passed across 83 files
 pnpm typecheck && pnpm lint
 pnpm --filter @residencia/api db:check
 ```

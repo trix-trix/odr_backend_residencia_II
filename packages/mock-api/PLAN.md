@@ -1,5 +1,10 @@
 # Plano: `@residencia/mock-api`
 
+> [!NOTE]
+> O pacote `@residencia/mock-api` nunca foi implementado porque `apps/web` passou a rodar
+> diretamente contra `apps/api` (`pnpm dev` com `STAFF_LOGIN_SIMULATION=true`). Este
+> documento é mantido apenas como especificação histórica não implementada.
+
 Um servidor HTTP de mock, em um novo pacote `packages/mock-api`, que responde com
 dados fictícios o que o frontend espera da API e que hoje não existe. Ele deixa o
 `apps/web` evoluir à frente do backend. **Este arquivo é a especificação para o agente
