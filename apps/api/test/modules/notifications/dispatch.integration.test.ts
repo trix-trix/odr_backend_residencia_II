@@ -1,6 +1,6 @@
 import { SubmitTicketResponse } from '@residencia/contracts';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { employee, notification, notificationOutbox } from '../../../src/db/schema';
 import {
@@ -137,6 +137,28 @@ describe('notification outbox dispatch', () => {
       );
     expect(mediatorRow?.status).toBe('SENT');
     expect(mediatorRow?.sentAt).not.toBeNull();
+  });
+
+  it('retries polling after enqueue fails and delivers the e-mail', async () => {
+    const { ticketId, adminBrowser, mediator } = await setup();
+    await adminBrowser.post(`/api/tickets/${ticketId}/assign`, { assigneeId: mediator.id });
+    const enqueue = vi
+      .spyOn(harness.app.queue, 'enqueue')
+      .mockRejectedValueOnce(new Error('redis'));
+    await expect(pollOutbox(harness.app, 50)).rejects.toThrow('redis');
+    enqueue.mockRestore();
+    const [row] = await harness.db
+      .select()
+      .from(notificationOutbox)
+      .where(eq(notificationOutbox.recipientId, mediator.id));
+    expect(row?.status).toBe('PENDING');
+    await pollOutbox(harness.app, 50);
+    await drain();
+    const [delivered] = await harness.db
+      .select()
+      .from(notificationOutbox)
+      .where(eq(notificationOutbox.recipientId, mediator.id));
+    expect(delivered?.status).toBe('SENT');
   });
 
   it('skips a recipient that has no e-mail address', async () => {

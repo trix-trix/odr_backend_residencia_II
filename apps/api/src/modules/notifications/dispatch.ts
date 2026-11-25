@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -124,12 +124,14 @@ export async function pollOutbox(
     })
     .from(notificationOutbox)
     .where(eq(notificationOutbox.status, 'PENDING'))
+    .orderBy(asc(notificationOutbox.createdAt), asc(notificationOutbox.id))
     .limit(batchSize);
   let queued = 0;
   for (const candidate of candidates) {
+    const nextVersion = candidate.version + 1;
     const claimed = await app.db
       .update(notificationOutbox)
-      .set({ status: 'QUEUED', version: candidate.version + 1 })
+      .set({ status: 'QUEUED', version: nextVersion })
       .where(
         and(
           eq(notificationOutbox.id, candidate.id),
@@ -139,10 +141,31 @@ export async function pollOutbox(
       )
       .returning({ id: notificationOutbox.id });
     if (claimed.length > 0) {
-      await app.queue.enqueue(NOTIFICATION_QUEUE, {
-        outboxId: candidate.id,
-        companyId: candidate.companyId,
-      } satisfies NotificationJob);
+      try {
+        await app.queue.enqueue(NOTIFICATION_QUEUE, {
+          outboxId: candidate.id,
+          companyId: candidate.companyId,
+        } satisfies NotificationJob);
+      } catch (error) {
+        try {
+          await app.db
+            .update(notificationOutbox)
+            .set({ status: 'PENDING', version: nextVersion + 1 })
+            .where(
+              and(
+                eq(notificationOutbox.id, candidate.id),
+                eq(notificationOutbox.version, nextVersion),
+                eq(notificationOutbox.status, 'QUEUED'),
+              ),
+            );
+        } catch (revertError) {
+          app.log.error(
+            { err: revertError, outboxId: candidate.id },
+            'Failed to revert outbox row after enqueue error',
+          );
+        }
+        throw error;
+      }
       queued++;
     }
   }
