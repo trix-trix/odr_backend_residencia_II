@@ -18,6 +18,8 @@ import { mediationEnabled } from '@/lib/features';
 import { AgreementPanel } from '@/features/mediation/components/agreement-panel';
 import { MediationPanel } from '@/features/mediation/components/mediation-panel';
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
+import { ReopenTicketPanel } from '@/features/tickets/components/reopen-ticket-panel';
+import { SlaBadge } from '@/features/tickets/components/sla-badge';
 import { TicketDetail } from '@/features/tickets/components/ticket-detail';
 import { TicketResolutionActions } from '@/features/tickets/components/ticket-resolution-actions';
 import { TicketSatisfactionPanel } from '@/features/tickets/components/ticket-satisfaction-panel';
@@ -78,6 +80,7 @@ export function TicketDetailPage() {
               <TicketDetail ticket={ticket.data} />
               {account ? (
                 <>
+                  <ReopenTicketPanel ticket={ticket.data} account={account} />
                   <TicketSatisfactionPanel ticket={ticket.data} account={account} />
                   <TicketTriageActions ticket={ticket.data} account={account} />
                   <TicketResolutionActions ticket={ticket.data} account={account} />
@@ -159,6 +162,7 @@ function StaffTicketDetail({
                 status={ticket.status}
                 className="border-primary/20 bg-primary/10 text-primary"
               />
+              <SlaBadge status={ticket.slaStatus} />
               {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
               {conversationReadOnlyReason(ticket, account) === null ? (
                 <Link
@@ -282,6 +286,7 @@ function StaffTicketDetail({
 
       <aside className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-3">
         <TicketAiSummary ticketId={ticketId} />
+        <ReopenTicketPanel ticket={ticket} account={account} />
         <TicketSatisfactionPanel ticket={ticket} account={account} />
         {canTriage ? (
           <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">

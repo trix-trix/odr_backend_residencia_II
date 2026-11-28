@@ -21,6 +21,7 @@ import {
   listTicketEvents,
   listTickets,
   prioritizeTicket,
+  reopenTicket,
   resolveTicket,
   routeTicket,
   saveDraft,
@@ -129,6 +130,7 @@ export const useChooseResolutionPath = (ticketId: string) =>
     conversationKeys.forTicket(ticketId),
   ]);
 export const useResolveTicket = (ticketId: string) => useTicketAction(ticketId, resolveTicket);
+export const useReopenTicket = (ticketId: string) => useTicketAction(ticketId, reopenTicket);
 export const useCloseTicket = (ticketId: string) => useTicketAction(ticketId, closeTicket);
 
 export function useDraft() {

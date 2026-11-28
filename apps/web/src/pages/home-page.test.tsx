@@ -44,6 +44,10 @@ const recentTickets: TicketSummary[] = [
     assigneeId: EMPLOYEE_ID,
     createdAt: '2026-11-17T10:00:00.000Z',
     updatedAt: '2026-11-18T09:00:00.000Z',
+    firstResponseDueAt: '2026-11-27T10:00:00.000Z',
+    firstRespondedAt: null,
+    consumerReplyDueAt: null,
+    slaStatus: 'ON_TRACK',
   },
   {
     id: '64cad4af-0609-4a7c-aaef-2a397edbf3f2',
@@ -58,6 +62,10 @@ const recentTickets: TicketSummary[] = [
     assigneeId: EMPLOYEE_ID,
     createdAt: '2026-11-16T10:00:00.000Z',
     updatedAt: '2026-11-18T08:00:00.000Z',
+    firstResponseDueAt: '2026-11-26T10:00:00.000Z',
+    firstRespondedAt: null,
+    consumerReplyDueAt: null,
+    slaStatus: 'ON_TRACK',
   },
 ];
 

@@ -27,6 +27,7 @@ import { type Account } from '../auth/account';
 import { type EnqueuedNotification, enqueueNotification } from '../notifications/outbox';
 import { publishNotification } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from './access';
+import { DEFAULT_FIRST_RESPONSE_DAYS, addCalendarDays, computeSlaStatus } from './sla';
 import { generateTrackingCode, normalizeTrackingCode } from './tracking-code';
 
 const selection = {
@@ -55,6 +56,10 @@ export function response(row: Row): TicketResponse {
     updatedAt: t.updatedAt.toISOString(),
     resolvedAt: t.resolvedAt?.toISOString() ?? null,
     closedAt: t.closedAt?.toISOString() ?? null,
+    firstResponseDueAt: t.firstResponseDueAt.toISOString(),
+    firstRespondedAt: t.firstRespondedAt?.toISOString() ?? null,
+    consumerReplyDueAt: t.consumerReplyDueAt?.toISOString() ?? null,
+    slaStatus: computeSlaStatus(t),
   };
 }
 export async function readable(tx: Executor, id: string, account: Account) {
@@ -151,6 +156,7 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             submissionHash: key ? hash : null,
             createdAt: now,
             updatedAt: now,
+            firstResponseDueAt: addCalendarDays(now, DEFAULT_FIRST_RESPONSE_DAYS),
           });
           if (account.anonymous) {
             // Bind the anonymous consumer's return credential to the ticket's single code.

@@ -11,7 +11,7 @@ import {
   MessageResponse,
   SendMessageRequest,
 } from '@residencia/contracts';
-import { and, asc, desc, eq, inArray, lt, max, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, max, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { type Executor, withCompany } from '../../db';
@@ -298,6 +298,12 @@ export const conversationRoutes: FastifyPluginAsyncZod = async (app) => {
             actorId: account.id,
             occurredAt: now,
           });
+          if (found.ticket.firstRespondedAt === null) {
+            await tx
+              .update(ticket)
+              .set({ firstRespondedAt: now, updatedAt: now })
+              .where(and(eq(ticket.id, ticketId), isNull(ticket.firstRespondedAt)));
+          }
         }
         // Tell the other side: in a mediation that is its mediator. The text carries nothing from
         // the message itself.

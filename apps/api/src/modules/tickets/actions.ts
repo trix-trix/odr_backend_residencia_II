@@ -7,6 +7,7 @@ import {
   CloseTicketRequest,
   IdParam,
   PrioritizeTicketRequest,
+  ReopenTicketRequest,
   ResolveTicketRequest,
   RouteTicketRequest,
   TicketResponse,
@@ -39,6 +40,8 @@ import {
 } from '../notifications/outbox';
 import { publishNotification } from '../realtime/publish';
 import { queryTickets, readable, response } from './routes';
+import { DEFAULT_CONSUMER_REPLY_DAYS, addCalendarDays } from './sla';
+import { type TicketAction, assertTransitionAllowed, nextStatusFor } from './state-machine';
 
 /**
  * The chamado state machine. Every transition is one of these actions; anything else is 409.
@@ -71,7 +74,17 @@ export const STATUS_NOTICE: Partial<Record<TicketStatus, string>> = {
 
 interface Change {
   set: Partial<Pick<Ticket, 'status' | 'sectorId' | 'assigneeId' | 'priority'>> &
-    Partial<Pick<Ticket, 'resolution' | 'resolutionPath' | 'resolvedAt' | 'closedAt'>>;
+    Partial<
+      Pick<
+        Ticket,
+        | 'resolution'
+        | 'resolutionPath'
+        | 'resolvedAt'
+        | 'closedAt'
+        | 'firstRespondedAt'
+        | 'consumerReplyDueAt'
+      >
+    >;
   event: TicketEventKind;
   note?: string | null;
   /** Extra notifications beyond the consumer's status notice (e.g. telling a new assignee). */
@@ -121,13 +134,16 @@ async function act(
       companyId,
       ticketId: current.id,
       kind: change.event,
-      actorKind: 'EMPLOYEE',
+      actorKind: account.kind,
       actorId: account.id,
       note: change.note ?? null,
       occurredAt: now,
     });
     const status = change.set.status;
-    const notice = status && status !== current.status ? STATUS_NOTICE[status] : undefined;
+    const notice =
+      account.kind !== 'CONSUMER' && status && status !== current.status
+        ? STATUS_NOTICE[status]
+        : undefined;
     if (notice) {
       notices.push(
         await enqueueNotification(tx, companyId, now, {
@@ -165,7 +181,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       act(app, request, async (tx, current) => {
-        requireStatus(current, OPEN);
+        const status = nextStatusFor(current.status, 'ROUTE');
         const [target] = await tx
           .select()
           .from(sector)
@@ -175,7 +191,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         return {
           set: {
             sectorId: target.id,
-            status: current.status === 'SUBMITTED' ? 'ROUTED' : current.status,
+            status,
           },
           event: 'ROUTED',
           note: target.name,
@@ -192,7 +208,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           ? can(account, 'TICKET_RESPOND') || can(account, 'TICKET_ASSIGN')
           : can(account, 'TICKET_ASSIGN');
       if (account.kind !== 'EMPLOYEE' || !allowed) throw httpErrors.forbidden('Access denied');
-      requireStatus(current, OPEN);
+      const status = nextStatusFor(current.status, 'ASSIGN');
       if (current.assigneeId === assigneeId) throw httpErrors.conflict('Already assigned');
       const [assigneeRow] = await tx
         .select({ employee, permissionMask: role.permissionMask })
@@ -221,7 +237,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         set: {
           assigneeId,
           sectorId: current.sectorId ?? assignee.sectorId,
-          status: 'IN_SERVICE',
+          status,
         },
         event: 'ASSIGNED',
         // The actor line already names whoever took the case; a note only for a hand-off.
@@ -249,6 +265,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       act(app, request, async (_tx, current) => {
+        assertTransitionAllowed(current.status, 'PRIORITIZE');
         if (current.priority === request.body.priority) {
           throw httpErrors.conflict('Priority unchanged');
         }
@@ -264,15 +281,15 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       act(app, request, async (tx, current, account, now) => {
-        requireStatus(current, ['IN_SERVICE', 'IN_NEGOTIATION']);
-        requireOwnerOrSupervisor(account, current);
         const { path } = request.body;
-        const status: TicketStatus =
+        const action: TicketAction =
           path === 'NEGOTIATION'
-            ? 'IN_NEGOTIATION'
+            ? 'START_NEGOTIATION'
             : path === 'MEDIATION'
-              ? 'IN_MEDIATION'
-              : 'IN_SERVICE';
+              ? 'START_MEDIATION'
+              : 'CHOOSE_OTHER_PATH';
+        const status = nextStatusFor(current.status, action);
+        requireOwnerOrSupervisor(account, current);
         if (status === current.status && current.resolutionPath === path) {
           throw httpErrors.conflict('This resolution path is already chosen');
         }
@@ -294,7 +311,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       act(app, request, async (tx, current, account, now) => {
-        requireStatus(current, IN_WORK);
+        const status = nextStatusFor(current.status, 'RESOLVE');
         requireOwnerOrSupervisor(account, current);
         // A mediation still under way must end (closed or refused) before the chamado is resolved.
         if (await activeMediation(tx, current.id)) {
@@ -318,15 +335,51 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           });
         return {
           set: {
-            status: 'RESOLVED',
+            status,
             resolution: request.body.resolution,
             resolutionPath: request.body.resolutionPath,
             resolvedAt: now,
+            firstRespondedAt: current.firstRespondedAt ?? now,
+            consumerReplyDueAt: addCalendarDays(now, DEFAULT_CONSUMER_REPLY_DAYS),
           },
           event: 'RESOLVED',
           note: request.body.resolution,
         };
       }),
+  );
+
+  app.post('/api/tickets/:id/reopen', { schema: schemaFor(ReopenTicketRequest) }, async (request) =>
+    act(app, request, async (_tx, current, account) => {
+      const allowed =
+        account.kind === 'CONSUMER'
+          ? current.consumerId === account.id && can(account, 'TICKET_REPLY')
+          : can(account, 'TICKET_ASSIGN');
+      if (!allowed) {
+        throw httpErrors.forbidden('Only the consumer or a supervisor may reopen this ticket');
+      }
+      const status = nextStatusFor(current.status, 'REOPEN');
+      return {
+        set: {
+          status,
+          resolvedAt: null,
+          consumerReplyDueAt: null,
+        },
+        event: 'STATUS_CHANGED',
+        note: request.body.reason,
+        notify:
+          account.kind === 'CONSUMER' && current.assigneeId
+            ? [
+                {
+                  recipient: { kind: 'EMPLOYEE', id: current.assigneeId },
+                  ticketId: current.id,
+                  type: 'STATUS_CHANGED',
+                  content: 'O consumidor reabriu um chamado atribuído a você.',
+                  subject: 'Chamado reaberto',
+                },
+              ]
+            : undefined,
+      };
+    }),
   );
 
   app.post(
@@ -337,10 +390,10 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       act(app, request, async (_tx, current, account, now) => {
-        requireStatus(current, ['RESOLVED']);
+        const status = nextStatusFor(current.status, 'CLOSE');
         requireOwnerOrSupervisor(account, current);
         return {
-          set: { status: 'CLOSED', closedAt: now },
+          set: { status, closedAt: now },
           event: 'CLOSED',
           note: request.body.note || null,
         };

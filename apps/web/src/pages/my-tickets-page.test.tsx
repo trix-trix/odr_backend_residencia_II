@@ -52,6 +52,10 @@ const chamado: TicketSummary = {
   assigneeId: null,
   createdAt: new Date(2026, 9, 5, 14, 30).toISOString(),
   updatedAt: new Date(2026, 9, 5, 14, 30).toISOString(),
+  firstResponseDueAt: new Date(2026, 9, 15, 14, 30).toISOString(),
+  firstRespondedAt: null,
+  consumerReplyDueAt: null,
+  slaStatus: 'ON_TRACK',
 };
 
 function json(corpo: unknown, status = 200): Response {

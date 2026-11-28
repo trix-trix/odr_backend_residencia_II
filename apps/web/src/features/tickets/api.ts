@@ -10,6 +10,7 @@ import {
   type CloseTicketRequest,
   type CreateTicketRequest,
   type PrioritizeTicketRequest,
+  type ReopenTicketRequest,
   type ResolveTicketRequest,
   type RouteTicketRequest,
   type SaveDraftRequest,
@@ -98,6 +99,10 @@ export function chooseResolutionPath(ticketId: string, body: ChooseResolutionPat
 
 export function resolveTicket(ticketId: string, body: ResolveTicketRequest) {
   return postAction(ticketId, 'resolve', body);
+}
+
+export function reopenTicket(ticketId: string, body: ReopenTicketRequest) {
+  return postAction(ticketId, 'reopen', body);
 }
 
 export function closeTicket(ticketId: string, body: CloseTicketRequest) {

@@ -8,6 +8,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ticket } from '../src/db/schema';
+import { checkOverdueTicketSlas } from '../src/modules/tickets/sla';
 import { requestMeetingAConcurrentEdit, signInConsumer, signInEmployee } from './support/admin';
 import {
   insertCategory,
@@ -262,5 +263,145 @@ describe('staff ticket actions', () => {
     });
     expect(assigned.statusCode).toBe(200);
     expect(TicketResponse.parse(assigned.json()).assignee?.id).toBe(investigator.id);
+  });
+
+  it('allows re-routing and re-assigning during IN_NEGOTIATION while preserving status', async () => {
+    const w = await world();
+    await act(w.admin.browser, w.ticketId, 'assign', { assigneeId: w.mediatorA.row.id });
+    const neg = await act(w.mediatorA.browser, w.ticketId, 'resolution-path', {
+      path: 'NEGOTIATION',
+      note: 'Negociação direta',
+    });
+    expect(neg.statusCode).toBe(200);
+    expect(TicketResponse.parse(neg.json()).status).toBe('IN_NEGOTIATION');
+
+    const rerouted = await act(w.admin.browser, w.ticketId, 'route', { sectorId: w.sectorB.id });
+    expect(rerouted.statusCode).toBe(200);
+    expect(TicketResponse.parse(rerouted.json()).status).toBe('IN_NEGOTIATION');
+
+    const reassigned = await act(w.admin.browser, w.ticketId, 'assign', {
+      assigneeId: w.mediatorB.row.id,
+    });
+    expect(reassigned.statusCode).toBe(200);
+    const body = TicketResponse.parse(reassigned.json());
+    expect(body.status).toBe('IN_NEGOTIATION');
+    expect(body.assignee?.id).toBe(w.mediatorB.row.id);
+  });
+
+  it('reopens RESOLVED tickets for consumer or supervisor, resets reply SLA, and preserves firstRespondedAt', async () => {
+    const w = await world();
+    await act(w.admin.browser, w.ticketId, 'assign', { assigneeId: w.mediatorA.row.id });
+
+    // Reopen before RESOLVED -> 409
+    expect(
+      (await act(w.consumer, w.ticketId, 'reopen', { reason: 'Ainda não resolvido' })).statusCode,
+    ).toBe(409);
+
+    const firstResolve = await act(w.mediatorA.browser, w.ticketId, 'resolve', {
+      resolutionPath: 'NEGOTIATION',
+      resolution: 'Estorno parcial aplicado',
+    });
+    expect(firstResolve.statusCode).toBe(200);
+    const resolved = TicketResponse.parse(firstResolve.json());
+    expect(resolved.slaStatus).toBe('MET');
+    expect(resolved.firstRespondedAt).not.toBeNull();
+    expect(resolved.consumerReplyDueAt).not.toBeNull();
+    const originalFirstRespondedAt = resolved.firstRespondedAt;
+
+    // Mediator without TICKET_ASSIGN cannot reopen -> 403
+    expect(
+      (await act(w.mediatorA.browser, w.ticketId, 'reopen', { reason: 'Tentativa' })).statusCode,
+    ).toBe(403);
+
+    // Unrelated consumer cannot see/reopen -> 404
+    const stranger = await signInConsumer(harness);
+    expect((await act(stranger, w.ticketId, 'reopen', { reason: 'Intruso' })).statusCode).toBe(404);
+
+    // Consumer owner reopens -> IN_SERVICE, clears resolvedAt & consumerReplyDueAt, preserves firstRespondedAt
+    const reopened = await act(w.consumer, w.ticketId, 'reopen', {
+      reason: 'O estorno não caiu na fatura',
+    });
+    expect(reopened.statusCode).toBe(200);
+    const reopenedBody = TicketResponse.parse(reopened.json());
+    expect(reopenedBody.status).toBe('IN_SERVICE');
+    expect(reopenedBody.resolvedAt).toBeNull();
+    expect(reopenedBody.consumerReplyDueAt).toBeNull();
+    expect(reopenedBody.firstRespondedAt).toBe(originalFirstRespondedAt);
+    expect(reopenedBody.slaStatus).toBe('MET');
+
+    const events = TicketEventList.parse(
+      (await w.consumer.get(`/api/tickets/${w.ticketId}/events`)).json(),
+    );
+    const reopenEvent = events.at(-1);
+    expect(reopenEvent?.kind).toBe('STATUS_CHANGED');
+    expect(reopenEvent?.actor.kind).toBe('CONSUMER');
+    expect(reopenEvent?.note).toBe('O estorno não caiu na fatura');
+
+    const staffNotices = NotificationPage.parse(
+      (await w.mediatorA.browser.get('/api/notifications')).json(),
+    );
+    expect(staffNotices.data.some((n) => n.content.includes('reabriu'))).toBe(true);
+
+    // Second resolve preserves original firstRespondedAt and recalculates consumerReplyDueAt
+    const secondResolve = await act(w.mediatorA.browser, w.ticketId, 'resolve', {
+      resolutionPath: 'NEGOTIATION',
+      resolution: 'Estorno confirmado com comprovante',
+    });
+    expect(secondResolve.statusCode).toBe(200);
+    const resolvedAgain = TicketResponse.parse(secondResolve.json());
+    expect(resolvedAgain.firstRespondedAt).toBe(originalFirstRespondedAt);
+    expect(resolvedAgain.consumerReplyDueAt).not.toBeNull();
+
+    // Supervisor (TICKET_ASSIGN) can also reopen
+    const supervisorReopen = await act(w.admin.browser, w.ticketId, 'reopen', {
+      reason: 'Revisão interna necessária',
+    });
+    expect(supervisorReopen.statusCode).toBe(200);
+    expect(TicketResponse.parse(supervisorReopen.json()).status).toBe('IN_SERVICE');
+
+    // Resolve and close -> reopen on CLOSED is 409
+    await act(w.mediatorA.browser, w.ticketId, 'resolve', {
+      resolutionPath: 'NEGOTIATION',
+      resolution: 'Finalizado',
+    });
+    await act(w.mediatorA.browser, w.ticketId, 'close', {});
+    expect(
+      (await act(w.consumer, w.ticketId, 'reopen', { reason: 'Tarde demais' })).statusCode,
+    ).toBe(409);
+  });
+
+  it('computes OVERDUE slaStatus and sweeps overdue tickets idempotently', async () => {
+    const w = await world();
+    await act(w.admin.browser, w.ticketId, 'assign', { assigneeId: w.mediatorA.row.id });
+
+    // Backdate firstResponseDueAt to 2 hours ago
+    const past = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await harness.db
+      .update(ticket)
+      .set({ firstResponseDueAt: past })
+      .where(eq(ticket.id, w.ticketId));
+
+    const detail = TicketResponse.parse((await w.admin.browser.get(`/api/tickets/${w.ticketId}`)).json());
+    expect(detail.slaStatus).toBe('OVERDUE');
+
+    // First sweep marks breach, appends SYSTEM event, notifies assignee
+    expect(await checkOverdueTicketSlas(harness.db)).toBe(1);
+    // Second sweep is strictly idempotent
+    expect(await checkOverdueTicketSlas(harness.db)).toBe(0);
+
+    const events = TicketEventList.parse(
+      (await w.admin.browser.get(`/api/tickets/${w.ticketId}/events`)).json(),
+    );
+    const slaEvents = events.filter(
+      (e) => e.kind === 'STATUS_CHANGED' && e.actor.kind === 'SYSTEM',
+    );
+    expect(slaEvents).toHaveLength(1);
+
+    const notices = NotificationPage.parse(
+      (await w.mediatorA.browser.get('/api/notifications')).json(),
+    );
+    expect(notices.data.filter((n) => n.content.includes('prazo de primeira resposta'))).toHaveLength(
+      1,
+    );
   });
 });

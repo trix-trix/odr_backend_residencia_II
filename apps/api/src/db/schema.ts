@@ -301,6 +301,10 @@ export const ticket = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
     resolvedAt: timestamptz('resolved_at'),
     closedAt: timestamptz('closed_at'),
+    firstResponseDueAt: timestamptz('first_response_due_at').notNull(),
+    firstRespondedAt: timestamptz('first_responded_at'),
+    consumerReplyDueAt: timestamptz('consumer_reply_due_at'),
+    slaBreachedAt: timestamptz('sla_breached_at'),
   },
   (t) => [
     unique('ticket_company_id_id_unique').on(t.companyId, t.id),
@@ -357,6 +361,9 @@ export const ticket = pgTable(
     index('ticket_assignee_id_index').on(t.assigneeId),
     index('ticket_sector_id_status_index').on(t.sectorId, t.status),
     index('ticket_category_id_index').on(t.categoryId),
+    index('ticket_sla_overdue_index')
+      .on(t.companyId, t.firstResponseDueAt)
+      .where(sql`${t.firstRespondedAt} IS NULL AND ${t.slaBreachedAt} IS NULL`),
   ],
 );
 
