@@ -5,9 +5,12 @@ import type { DashboardResponse, TicketStatus } from '@residencia/contracts';
 import { SkeletonGroup } from '@/components/loading';
 import { PageHeading } from '@/components/page-heading';
 import { QueryError } from '@/components/query-error';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
+import { exportTicketsCsv } from '@/features/reports/api';
 import { BreakdownCard, type BreakdownItem } from '@/features/reports/components/breakdown-card';
 import { KpiSummaryGrid } from '@/features/reports/components/kpi-summary-grid';
 import { ReportDateFilter } from '@/features/reports/components/report-date-filter';
@@ -135,10 +138,39 @@ export function ReportsPage() {
 
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const invalidRange = fromDate !== '' && toDate !== '' && fromDate > toDate;
   const query = useMemo(() => dateInputToRange(fromDate, toDate), [fromDate, toDate]);
   const report = useDashboardReport(query, !invalidRange);
+  const canExport = account?.permissions.includes('REPORT_EXPORT') ?? false;
+
+  async function handleExportCsv() {
+    if (invalidRange || exporting) return;
+    setExportError(null);
+    setExporting(true);
+    try {
+      const blob = await exportTicketsCsv(query);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'relatorio-chamados.csv';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(
+        messageForError(
+          error,
+          'Não foi possível exportar o relatório CSV. Tente novamente.',
+        ),
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const description =
     account?.scope === 'INSTALLATION'
@@ -152,7 +184,29 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading title="Relatórios" description={description} />
+      <PageHeading
+        title="Relatórios"
+        description={description}
+        actions={
+          canExport ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleExportCsv()}
+              disabled={exporting || invalidRange}
+            >
+              {exporting ? 'Exportando…' : 'Exportar CSV'}
+            </Button>
+          ) : null
+        }
+      />
+
+      {exportError ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{exportError}</AlertDescription>
+        </Alert>
+      ) : null}
 
       <ReportDateFilter
         fromDate={fromDate}

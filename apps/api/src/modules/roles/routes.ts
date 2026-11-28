@@ -11,7 +11,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { isUniqueViolation, withCompany } from '../../db';
 import { type Role, role } from '../../db/schema';
+import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
+import { recordAuditEvent } from '../reports/audit';
 import {
   CONFIGURE_SCOPE,
   assertAdministratorRemains,
@@ -89,6 +91,17 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
             if (!updated) {
               throw httpErrors.conflict('The role changed meanwhile; reload and try again');
             }
+            await recordAuditEvent(tx, companyId, {
+              employeeId: accountOf(request).id,
+              action: 'ROLE_UPDATED',
+              targetType: 'ROLE',
+              targetId: updated.id,
+              metadata: {
+                name: updated.name,
+                description: updated.description,
+                scope: updated.scope,
+              },
+            });
             return updated;
           }),
         );
@@ -144,6 +157,15 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
           if (dropsConfigure) {
             await assertAdministratorRemains(tx, companyId);
           }
+          await recordAuditEvent(tx, companyId, {
+            employeeId: accountOf(request).id,
+            action: 'ROLE_PERMISSIONS_UPDATED',
+            targetType: 'ROLE',
+            targetId: updated.id,
+            metadata: {
+              permissions: fromMask(updated.permissionMask),
+            },
+          });
           return updated;
         }),
       );

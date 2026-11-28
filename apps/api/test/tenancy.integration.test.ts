@@ -46,6 +46,7 @@ const COMPANY_OWNED = [
   'mediation',
   'agreement',
   'agreement_acceptance',
+  'audit_log',
 ];
 
 /**

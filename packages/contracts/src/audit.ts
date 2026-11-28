@@ -56,3 +56,35 @@ export type ConfigAuditQuery = z.infer<typeof ConfigAuditQuery>;
 
 export const ConfigAuditPage = pageOf(ConfigAuditEntry);
 export type ConfigAuditPage = z.infer<typeof ConfigAuditPage>;
+
+/** Actions recorded in the append-only LGPD audit trail (`audit_log`). */
+export const AuditAction = z.enum([
+  'REPORT_EXPORTED',
+  'ROLE_UPDATED',
+  'ROLE_PERMISSIONS_UPDATED',
+  'EMPLOYEE_CREATED',
+  'EMPLOYEE_UPDATED',
+]);
+export type AuditAction = z.infer<typeof AuditAction>;
+
+/** One immutable LGPD audit entry. Never carries CPFs, passwords or access keys. */
+export const AuditLogEntry = z.object({
+  id: z.uuid(),
+  employeeId: z.uuid(),
+  employeeName: z.string().nullable(),
+  action: AuditAction,
+  targetType: z.string(),
+  targetId: z.uuid().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  createdAt: z.iso.datetime(),
+});
+export type AuditLogEntry = z.infer<typeof AuditLogEntry>;
+
+export const AuditLogQuery = PageQuery.extend(DateRangeQuery.shape).extend({
+  action: AuditAction.optional(),
+  employeeId: z.uuid().optional(),
+});
+export type AuditLogQuery = z.infer<typeof AuditLogQuery>;
+
+export const AuditLogPage = pageOf(AuditLogEntry);
+export type AuditLogPage = z.infer<typeof AuditLogPage>;

@@ -17,6 +17,7 @@ import {
   AgreementParty,
   AgreementStatus,
   AttachmentStatus,
+  AuditAction,
   ConversationType,
   MediationStatus,
   ResolutionPath,
@@ -39,6 +40,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -820,3 +822,32 @@ export const agreementAcceptance = pgTable(
 export type Mediation = typeof mediation.$inferSelect;
 export type Agreement = typeof agreement.$inferSelect;
 export type AgreementAcceptance = typeof agreementAcceptance.$inferSelect;
+
+// Append-only LGPD audit trail recording sensitive exports and administrative role/employee changes.
+// Never stores CPFs, passwords, or access keys in metadata.
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    employeeId: uuid('employee_id').notNull(),
+    action: varchar('action', { length: 48, enum: values(AuditAction) }).notNull(),
+    targetType: varchar('target_type', { length: 32 }).notNull(),
+    targetId: uuid('target_id'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [
+    companyOwner('audit_log_company_fk', t.companyId),
+    foreignKey({
+      name: 'audit_log_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employee.companyId, employee.id],
+    }),
+    check('audit_log_action_valid', oneOf(t.action, AuditAction.options)),
+    index('audit_log_company_created_index').on(t.companyId, t.createdAt, t.id),
+  ],
+);
+
+export type AuditLog = typeof auditLog.$inferSelect;
