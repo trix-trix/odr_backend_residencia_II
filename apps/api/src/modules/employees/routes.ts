@@ -14,6 +14,7 @@ import { isUniqueViolation, withCompany } from '../../db';
 import { accountOf } from '../../plugins/auth';
 import { can } from '../auth/account';
 import { companyOf } from '../../plugins/company';
+import { recordAuditEvent } from '../reports/audit';
 import { createEmployee, listAssignees, listEmployees, updateEmployee } from './employees';
 
 // Everything under /api/admin/ needs INSTALLATION_CONFIGURE; the access hook enforces it on the
@@ -65,9 +66,22 @@ export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const companyId = companyOf(request).id;
       try {
-        const created = await withCompany(app.db, companyId, (tx) =>
-          createEmployee(tx, companyId, request.body),
-        );
+        const created = await withCompany(app.db, companyId, async (tx) => {
+          const employee = await createEmployee(tx, companyId, request.body);
+          await recordAuditEvent(tx, companyId, {
+            employeeId: accountOf(request).id,
+            action: 'EMPLOYEE_CREATED',
+            targetType: 'EMPLOYEE',
+            targetId: employee.id,
+            metadata: {
+              name: employee.name,
+              roleId: employee.roleId,
+              sectorId: employee.sectorId,
+              enabled: employee.enabled,
+            },
+          });
+          return employee;
+        });
         return await reply.code(201).send(created);
       } catch (error) {
         if (isUniqueViolation(error, 'employee_cpf_unique')) {
@@ -86,9 +100,22 @@ export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const companyId = companyOf(request).id;
-      return withCompany(app.db, companyId, (tx) =>
-        updateEmployee(tx, companyId, request.params.id, request.body),
-      );
+      return withCompany(app.db, companyId, async (tx) => {
+        const updated = await updateEmployee(tx, companyId, request.params.id, request.body);
+        await recordAuditEvent(tx, companyId, {
+          employeeId: accountOf(request).id,
+          action: 'EMPLOYEE_UPDATED',
+          targetType: 'EMPLOYEE',
+          targetId: updated.id,
+          metadata: {
+            name: updated.name,
+            roleId: updated.roleId,
+            sectorId: updated.sectorId,
+            enabled: updated.enabled,
+          },
+        });
+        return updated;
+      });
     },
   );
 };

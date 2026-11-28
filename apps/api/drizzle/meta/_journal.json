@@ -113,6 +113,34 @@
       "when": 1795894081707,
       "tag": "0015_denunciation_view_admin_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795894950018,
+      "tag": "0016_audit_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795894951836,
+      "tag": "0017_audit_log_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795895989044,
+      "tag": "0018_ticket_sla_deadlines",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795898908065,
+      "tag": "0019_agreement_signatures",
+      "breakpoints": true
     }
   ]
 }

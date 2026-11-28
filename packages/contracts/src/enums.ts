@@ -92,6 +92,10 @@ export type TicketStatus = z.infer<typeof TicketStatus>;
 export const TicketPriority = z.enum(['LOW', 'MEDIUM', 'HIGH']);
 export type TicketPriority = z.infer<typeof TicketPriority>;
 
+/** Computed first-response SLA indicator for a chamado. */
+export const SlaStatus = z.enum(['ON_TRACK', 'DUE_TODAY', 'OVERDUE', 'MET']);
+export type SlaStatus = z.infer<typeof SlaStatus>;
+
 /** The route taken at "Como será resolvido?". OTHER is recorded, deliberately undefined. */
 export const ResolutionPath = z.enum(['NEGOTIATION', 'MEDIATION', 'OTHER']);
 export type ResolutionPath = z.infer<typeof ResolutionPath>;

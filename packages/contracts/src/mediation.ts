@@ -24,6 +24,20 @@ export type AgreementParty = z.infer<typeof AgreementParty>;
 export const NoAgreementReason = z.enum(['PARTY_REFUSAL', 'NO_AGREEMENT', 'DEADLINE_EXPIRED']);
 export type NoAgreementReason = z.infer<typeof NoAgreementReason>;
 
+/** Electronic signature provider backing an agreement. `INTERNAL` uses built-in cryptographic evidence. */
+export const SignatureProvider = z.enum(['INTERNAL', 'GOVBR', 'CLICKSIGN', 'DOCUSIGN']);
+export type SignatureProvider = z.infer<typeof SignatureProvider>;
+
+/** Lifecycle of an external signature envelope when an external provider is enabled. */
+export const ExternalSignatureStatus = z.enum(['NONE', 'PENDING', 'SIGNED', 'DECLINED', 'EXPIRED']);
+export type ExternalSignatureStatus = z.infer<typeof ExternalSignatureStatus>;
+
+export const SignatureProviderStatusResponse = z.object({
+  provider: SignatureProvider,
+  externalEnabled: z.boolean(),
+});
+export type SignatureProviderStatusResponse = z.infer<typeof SignatureProviderStatusResponse>;
+
 export const MediationResponse = z.object({
   id: z.uuid(),
   ticketId: z.uuid(),
@@ -63,11 +77,26 @@ export const CloseMediationRequest = z.object({
 });
 export type CloseMediationRequest = z.infer<typeof CloseMediationRequest>;
 
+/** Cryptographic audit evidence recorded when a party electronically signs an agreement. */
+export const AgreementSignatureEvidence = z.object({
+  signerName: z.string(),
+  /** Masked document (e.g. ***.456.789-**) or identifier for LGPD-safe display. */
+  signerIdentifier: z.string().nullable(),
+  ipAddress: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  signatureHash: z.string().length(64),
+  provider: SignatureProvider,
+  externalSignatureId: z.string().nullable(),
+  signedAt: z.iso.datetime(),
+});
+export type AgreementSignatureEvidence = z.infer<typeof AgreementSignatureEvidence>;
+
 /** `accepted` is null while the party has not answered yet. */
 export const AgreementAcceptance = z.object({
   party: AgreementParty,
   accepted: z.boolean().nullable(),
   acceptedAt: z.iso.datetime().nullable(),
+  signature: AgreementSignatureEvidence.nullable(),
 });
 export type AgreementAcceptance = z.infer<typeof AgreementAcceptance>;
 
@@ -83,6 +112,10 @@ export const AgreementResponse = z.object({
   acceptances: z.array(AgreementAcceptance),
   createdAt: z.iso.datetime(),
   effectiveAt: z.iso.datetime().nullable(),
+  signatureProvider: SignatureProvider,
+  externalEnvelopeId: z.string().nullable(),
+  externalSigningUrl: z.string().nullable(),
+  externalStatus: ExternalSignatureStatus,
 });
 export type AgreementResponse = z.infer<typeof AgreementResponse>;
 
@@ -96,6 +129,12 @@ export type CreateAgreementRequest = z.infer<typeof CreateAgreementRequest>;
 export const AcceptAgreementRequest = z.object({
   accepted: z.boolean(),
   termsHash: z.string().length(64),
+  /** Full name declared by the signer in the signature modal. */
+  signerName: z.string().trim().min(2).max(160).optional(),
+  /** Optional CPF/CNPJ or identifier (stored hashed + masked for LGPD safety). */
+  signerDocument: z.string().trim().min(4).max(32).optional(),
+  /** Explicit declaration confirming the signer read and agrees to the terms. */
+  consentConfirmed: z.boolean().optional(),
 });
 export type AcceptAgreementRequest = z.infer<typeof AcceptAgreementRequest>;
 
@@ -106,8 +145,29 @@ export const AcceptAgreementResponse = z.object({
   acceptedAt: z.iso.datetime(),
   agreementStatus: AgreementStatus,
   pendingParties: z.array(AgreementParty),
+  signature: AgreementSignatureEvidence.nullable(),
 });
 export type AcceptAgreementResponse = z.infer<typeof AcceptAgreementResponse>;
+
+export const ExternalEnvelopeResponse = z.object({
+  agreementId: z.uuid(),
+  provider: SignatureProvider,
+  externalEnvelopeId: z.string(),
+  externalSigningUrl: z.string(),
+  externalStatus: ExternalSignatureStatus,
+});
+export type ExternalEnvelopeResponse = z.infer<typeof ExternalEnvelopeResponse>;
+
+export const ExternalSignatureWebhookRequest = z.object({
+  envelopeId: z.string().min(1).max(160),
+  party: AgreementParty,
+  status: z.enum(['SIGNED', 'DECLINED', 'EXPIRED']),
+  signerName: z.string().trim().min(1).max(160).optional(),
+  signerDocument: z.string().trim().min(4).max(32).optional(),
+  externalSignatureId: z.string().min(1).max(160).optional(),
+  signedAt: z.iso.datetime().optional(),
+});
+export type ExternalSignatureWebhookRequest = z.infer<typeof ExternalSignatureWebhookRequest>;
 
 export const NoAgreementRequest = z.object({
   reason: NoAgreementReason,

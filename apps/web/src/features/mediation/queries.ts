@@ -10,7 +10,9 @@ import {
   answerAgreement,
   closeMediation,
   createAgreement,
+  createExternalEnvelope,
   forwardToMediation,
+  getSignatureProviderStatus,
   listMediations,
   listTicketAgreements,
   listTicketMediations,
@@ -137,6 +139,23 @@ export function useRecordNoAgreement(ticketId: string) {
   return useMutation({
     mutationFn: (body: Parameters<typeof recordNoAgreement>[1]) =>
       recordNoAgreement(ticketId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useSignatureProviderStatus() {
+  return useQuery({
+    queryKey: ['signatures', 'status'] as const,
+    queryFn: getSignatureProviderStatus,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function useCreateExternalEnvelope(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: (agreementId: string) => createExternalEnvelope(agreementId),
     onSuccess: refresh,
   });
 }

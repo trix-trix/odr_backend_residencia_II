@@ -1,4 +1,4 @@
-import { AiProvider } from '@residencia/contracts';
+import { AiProvider, SignatureProvider } from '@residencia/contracts';
 import { z } from 'zod';
 
 import { MEDIA_TYPES, mediaTypeFor } from './modules/attachments/media-type';
@@ -116,6 +116,14 @@ const Environment = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   // Requests per minute per account, shared by every AI endpoint.
   AI_RATE_LIMIT: z.coerce.number().int().positive().default(15),
+
+  // Electronic signature provider for settlement agreements.
+  // INTERNAL uses built-in cryptographic evidence; GOVBR | CLICKSIGN | DOCUSIGN enable external envelopes.
+  SIGNATURE_PROVIDER: SignatureProvider.default('INTERNAL'),
+  SIGNATURE_API_BASE_URL: optional.pipe(z.url({ protocol: /^https?$/ }).optional()),
+  SIGNATURE_API_KEY: optional,
+  SIGNATURE_WEBHOOK_SECRET: optional,
+  SIGNATURE_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
 });
 
 type Env = z.infer<typeof Environment>;
@@ -185,6 +193,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       anonymous: e.AUTH_ANONYMOUS_RATE_LIMIT,
     },
     ai: aiConfig(e),
+    signatures: {
+      provider: e.SIGNATURE_PROVIDER,
+      apiBaseUrl: e.SIGNATURE_API_BASE_URL,
+      apiKey: e.SIGNATURE_API_KEY,
+      webhookSecret: e.SIGNATURE_WEBHOOK_SECRET,
+      timeoutMs: e.SIGNATURE_TIMEOUT_MS,
+    },
   };
 }
 

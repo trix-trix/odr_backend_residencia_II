@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { detectOffensiveLanguage } from '@residencia/contracts';
 
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -87,6 +89,11 @@ function WizardRun({
   const [created, setCreated] = useState<Created | null>(null);
   // Kept for the whole run, so going back to the first step does not offer the assistant again.
   const [aiOptOut, setAiOptOut] = useState(false);
+  const [aiTriggerKey, setAiTriggerKey] = useState(0);
+  const [aiModerationBlocked, setAiModerationBlocked] = useState(false);
+  const handleModerationBlockChange = useCallback((blocked: boolean) => {
+    setAiModerationBlocked(blocked);
+  }, []);
 
   const categoriesQuery = useCategories();
   const categories = categoriesQuery.data ?? [];
@@ -128,8 +135,32 @@ function WizardRun({
     if (previous) setStep(previous);
   }
 
+  const OFFENSE_BLOCK_MESSAGE =
+    'O relato contém linguagem ofensiva ou ameaças. Aprove a sugestão da IA ou reescreva o texto sem ofensas para continuar.';
+
   function goNext() {
     const stepErrors = validateStep(step, values);
+    if (step === 'problem' && !stepErrors.problem) {
+      const offense = detectOffensiveLanguage(values.problem);
+      if (offense.hasOffense || aiModerationBlocked) {
+        stepErrors.problem = offense.warnings[0]
+          ? `${offense.warnings[0]} Aprove a sugestão da IA ou reescreva o texto sem ofensas para continuar.`
+          : OFFENSE_BLOCK_MESSAGE;
+        if (aiOptOut) setAiOptOut(false);
+        setAiTriggerKey((count) => count + 1);
+      }
+    }
+    if (step === 'details') {
+      if (!stepErrors.details && detectOffensiveLanguage(values.details).hasOffense) {
+        stepErrors.details = OFFENSE_BLOCK_MESSAGE;
+      }
+      if (
+        !stepErrors.proposedSolution &&
+        detectOffensiveLanguage(values.proposedSolution).hasOffense
+      ) {
+        stepErrors.proposedSolution = OFFENSE_BLOCK_MESSAGE;
+      }
+    }
     setErrors(stepErrors);
     const next = REGISTRATION_STEPS[stepIndex + 1];
     if (Object.keys(stepErrors).length > 0) setInvalidAttempt((count) => count + 1);
@@ -191,6 +222,8 @@ function WizardRun({
               optedOut={aiOptOut}
               onOptOutChange={setAiOptOut}
               onApply={handleChange}
+              autoTriggerKey={aiTriggerKey}
+              onModerationBlockChange={handleModerationBlockChange}
             />
           </>
         )}

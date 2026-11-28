@@ -12,10 +12,13 @@ import {
   OriginalAccessRequest,
   PageQuery,
   RefuseMediationRequest,
+  ReopenTicketRequest,
   SendMessageRequest,
+  SlaStatus,
   SuggestionDecisionRequest,
   SurveyAnswerItem,
   UpdateTicketRequest,
+  UpgradeAnonymousRequest,
 } from '@residencia/contracts';
 
 const ROLE_ID = '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10';
@@ -241,5 +244,61 @@ describe('SendMessageRequest', () => {
 
   it('rejects empty content', () => {
     expect(SendMessageRequest.safeParse({ content: '' }).success).toBe(false);
+  });
+});
+
+describe('ReopenTicketRequest and SlaStatus', () => {
+  it('accepts a valid reopen reason and rejects empty or oversized reasons', () => {
+    expect(ReopenTicketRequest.safeParse({ reason: 'Problema voltou a ocorrer' }).success).toBe(
+      true,
+    );
+    expect(ReopenTicketRequest.safeParse({ reason: '   ' }).success).toBe(false);
+    expect(ReopenTicketRequest.safeParse({ reason: 'a'.repeat(501) }).success).toBe(false);
+  });
+
+  it('accepts all SlaStatus values and rejects unknown ones', () => {
+    for (const status of ['ON_TRACK', 'DUE_TODAY', 'OVERDUE', 'MET']) {
+      expect(SlaStatus.safeParse(status).success).toBe(true);
+    }
+    expect(SlaStatus.safeParse('LATE').success).toBe(false);
+  });
+});
+
+describe('UpgradeAnonymousRequest', () => {
+  it('trims name and email and accepts a valid password', () => {
+    const parsed = UpgradeAnonymousRequest.parse({
+      name: '  Maria Silva  ',
+      email: '  Maria@Example.com  ',
+      password: 'a-strong-password-123',
+    });
+    expect(parsed).toStrictEqual({
+      name: 'Maria Silva',
+      email: 'Maria@Example.com',
+      password: 'a-strong-password-123',
+    });
+  });
+
+  it('rejects short passwords, blank names and invalid emails', () => {
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: 'Maria',
+        email: 'maria@example.com',
+        password: 'short',
+      }).success,
+    ).toBe(false);
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: '   ',
+        email: 'maria@example.com',
+        password: 'a-strong-password-123',
+      }).success,
+    ).toBe(false);
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: 'Maria',
+        email: 'not-an-email',
+        password: 'a-strong-password-123',
+      }).success,
+    ).toBe(false);
   });
 });

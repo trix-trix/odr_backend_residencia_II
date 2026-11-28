@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { UpgradeAccountForm } from '@/features/auth/components/upgrade-account-form';
 import { useSession } from '@/features/auth/queries';
 import { TicketList } from '@/features/tickets/components/ticket-list';
 import { TrackingCodeLookupForm } from '@/features/tickets/components/tracking-code-lookup';
@@ -17,6 +18,7 @@ export function MyTicketsPage() {
   const search = myTicketsRoute.useSearch();
   const { data: session } = useSession();
   const anonymous = session?.account?.anonymous ?? false;
+  const [upgraded, setUpgraded] = useState(false);
   const [page, setPage] = useState(1);
   const tickets = useMyTickets({ page });
   const pagination = tickets.data?.pagination;
@@ -63,6 +65,19 @@ export function MyTicketsPage() {
         }
         onNew={() => void navigate({ to: '/reclamacoes/nova' })}
       />
+
+      {upgraded ? (
+        <Alert>
+          <AlertDescription>
+            Conta identificada com sucesso. Nos próximos acessos, entre usando seu e-mail e senha —
+            o código de acesso anônimo anterior foi revogado.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {anonymous && !upgraded ? (
+        <UpgradeAccountForm onUpgraded={() => setUpgraded(true)} />
+      ) : null}
 
       {pagination && pagination.totalPages > 1 ? (
         <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">

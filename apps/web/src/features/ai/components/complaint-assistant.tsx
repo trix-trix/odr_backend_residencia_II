@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { SparklesIcon } from 'lucide-react';
 
-import type { ComplaintAssistResponse } from '@residencia/contracts';
+import { detectOffensiveLanguage, type ComplaintAssistResponse } from '@residencia/contracts';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -26,11 +26,17 @@ export function ComplaintAssistant({
   optedOut,
   onOptOutChange,
   onApply,
+  autoTriggerKey = 0,
+  onModerationBlockChange,
 }: {
   values: Pick<RegistrationValues, 'problem' | 'proposedSolution' | 'categoryId' | 'type'>;
   optedOut: boolean;
   onOptOutChange: (optedOut: boolean) => void;
   onApply: (patch: Partial<RegistrationValues>) => void;
+  /** Incrementing this triggers an automatic AI review (e.g. when offensive text blocks continuing). */
+  autoTriggerKey?: number;
+  /** Notifies the parent wizard whether the current text is blocked by AI moderation. */
+  onModerationBlockChange?: (blocked: boolean) => void;
 }) {
   const enabled = useAiEnabled();
   if (!enabled) return null;
@@ -40,6 +46,8 @@ export function ComplaintAssistant({
       optedOut={optedOut}
       onOptOutChange={onOptOutChange}
       onApply={onApply}
+      autoTriggerKey={autoTriggerKey}
+      onModerationBlockChange={onModerationBlockChange}
     />
   );
 }
@@ -49,29 +57,65 @@ function AssistantPanel({
   optedOut,
   onOptOutChange,
   onApply,
+  autoTriggerKey = 0,
+  onModerationBlockChange,
 }: Parameters<typeof ComplaintAssistant>[0]) {
   const id = useId();
   const assist = useComplaintAssist();
   const [suggestion, setSuggestion] = useState<ComplaintAssistResponse | null>(null);
   const [textApplied, setTextApplied] = useState(false);
   const [classificationApplied, setClassificationApplied] = useState(false);
+  const [reviewedProblem, setReviewedProblem] = useState<string | null>(null);
+  const lastTriggerRef = useRef(0);
 
-  async function run() {
+  function startAssist() {
+    const problemSnapshot = values.problem;
+    const request = values.proposedSolution.trim();
+    assist.mutate(
+      {
+        problem: problemSnapshot,
+        ...(request === '' ? {} : { request }),
+      },
+      {
+        onSuccess: (result) => {
+          setReviewedProblem(problemSnapshot);
+          setTextApplied(false);
+          setClassificationApplied(false);
+          setSuggestion(result);
+        },
+      },
+    );
+  }
+
+  function run() {
     setSuggestion(null);
     setTextApplied(false);
     setClassificationApplied(false);
-    try {
-      const request = values.proposedSolution.trim();
-      setSuggestion(
-        await assist.mutateAsync({
-          problem: values.problem,
-          ...(request === '' ? {} : { request }),
-        }),
-      );
-    } catch {
-      // The error is shown from the mutation state; the form keeps working without the assistant.
-    }
+    startAssist();
   }
+
+  useEffect(() => {
+    if (autoTriggerKey > 0 && autoTriggerKey !== lastTriggerRef.current) {
+      lastTriggerRef.current = autoTriggerKey;
+      if (!optedOut && values.problem.trim() !== '' && !assist.isPending) {
+        startAssist();
+      }
+    }
+  });
+
+  // Notify parent when AI moderation blocks the current unedited text.
+  const problemUnchanged = reviewedProblem !== null && values.problem === reviewedProblem;
+  const aiRequiresResolution =
+    !textApplied &&
+    problemUnchanged &&
+    suggestion !== null &&
+    (suggestion.moderation.status === 'BLOCKED' ||
+      (suggestion.moderation.status === 'CAUTION' &&
+        detectOffensiveLanguage(values.problem).hasOffense));
+
+  useEffect(() => {
+    onModerationBlockChange?.(aiRequiresResolution);
+  }, [aiRequiresResolution, onModerationBlockChange]);
 
   function changeOptOut(checked: boolean) {
     onOptOutChange(checked);

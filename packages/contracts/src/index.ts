@@ -11,6 +11,7 @@ export * from './conversations';
 export * from './enums';
 export * from './errors';
 export * from './mediation';
+export * from './moderation';
 export * from './notifications';
 export * from './reports';
 export * from './realtime';

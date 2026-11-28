@@ -11,6 +11,7 @@ import {
   TicketPage,
   TicketListQuery,
   TicketEventList,
+  detectOffensiveLanguage,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -27,6 +28,7 @@ import { type Account } from '../auth/account';
 import { type EnqueuedNotification, enqueueNotification } from '../notifications/outbox';
 import { publishNotification } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from './access';
+import { DEFAULT_FIRST_RESPONSE_DAYS, addCalendarDays, computeSlaStatus } from './sla';
 import { generateTrackingCode, normalizeTrackingCode } from './tracking-code';
 
 const selection = {
@@ -55,6 +57,10 @@ export function response(row: Row): TicketResponse {
     updatedAt: t.updatedAt.toISOString(),
     resolvedAt: t.resolvedAt?.toISOString() ?? null,
     closedAt: t.closedAt?.toISOString() ?? null,
+    firstResponseDueAt: t.firstResponseDueAt.toISOString(),
+    firstRespondedAt: t.firstRespondedAt?.toISOString() ?? null,
+    consumerReplyDueAt: t.consumerReplyDueAt?.toISOString() ?? null,
+    slaStatus: computeSlaStatus(t),
   };
 }
 export async function readable(tx: Executor, id: string, account: Account) {
@@ -80,6 +86,26 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
         throw httpErrors.forbidden('Only consumers may file tickets');
       const companyId = companyOf(request).id;
       const input = request.body;
+      const offensiveFields: Record<string, string> = {};
+      for (const [field, text] of [
+        ['problem', input.problem],
+        ['details', input.details],
+        ['proposedSolution', input.proposedSolution],
+      ] as const) {
+        if (!text) continue;
+        const check = detectOffensiveLanguage(text);
+        if (check.hasOffense) {
+          offensiveFields[field] = check.warnings[0] ?? 'O texto contém linguagem ofensiva.';
+        }
+      }
+      if (Object.keys(offensiveFields).length > 0) {
+        throw Object.assign(
+          httpErrors.badRequest(
+            'O relato contém linguagem ofensiva ou ameaças. Revise o texto ou aprove a sugestão da IA antes de enviar.',
+          ),
+          { fieldErrors: offensiveFields },
+        );
+      }
       // The same UUID in another letter case is the same key.
       const key = request.headers[IDEMPOTENCY_HEADER_KEY]?.toLowerCase();
       const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
@@ -151,6 +177,7 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             submissionHash: key ? hash : null,
             createdAt: now,
             updatedAt: now,
+            firstResponseDueAt: addCalendarDays(now, DEFAULT_FIRST_RESPONSE_DAYS),
           });
           if (account.anonymous) {
             // Bind the anonymous consumer's return credential to the ticket's single code.
@@ -185,7 +212,8 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
               actorKind: 'SYSTEM',
               actorId: null,
               note: defaultSector.name,
-              occurredAt: now,
+              // 1ms after SUBMITTED so the timeline order is deterministic regardless of UUID sort.
+              occurredAt: new Date(now.getTime() + 1),
             });
           }
           const enqueued = await enqueueNotification(tx, companyId, now, {

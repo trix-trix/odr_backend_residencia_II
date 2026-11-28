@@ -111,8 +111,10 @@ function json(body: unknown, status = 200): Response {
 function renderReports(
   session: AuthSessionResponse,
   dashboardResponder: (url: URL) => Response = () => json(sampleDashboard),
+  exportResponder?: (url: URL) => Response,
 ) {
   const reportCalls: URL[] = [];
+  const exportCalls: URL[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -122,6 +124,16 @@ function renderReports(
       if (url.pathname === '/api/reports/dashboard') {
         reportCalls.push(url);
         return dashboardResponder(url);
+      }
+      if (url.pathname === '/api/reports/export') {
+        exportCalls.push(url);
+        return (
+          exportResponder?.(url) ??
+          new Response('\uFEFFtrackingCode,type\r\nABCD-EFGH-IJKL,RECLAMACAO\r\n', {
+            status: 200,
+            headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+          })
+        );
       }
       return json({ message: 'nao encontrado', fieldErrors: {} }, 404);
     }),
@@ -138,7 +150,7 @@ function renderReports(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router, reportCalls };
+  return { router, reportCalls, exportCalls };
 }
 
 afterEach(() => {
@@ -318,5 +330,33 @@ describe('ReportsPage', () => {
 
     expect(await screen.findByRole('region', { name: 'Indicadores principais' })).toBeTruthy();
     expect(attempts).toBe(2);
+  });
+
+  it('hides Exportar CSV without REPORT_EXPORT and triggers scoped CSV download with it', async () => {
+    renderReports(makeSession(['REPORT_VIEW'], 'INSTALLATION'));
+    await screen.findByRole('region', { name: 'Indicadores principais' });
+    expect(screen.queryByRole('button', { name: 'Exportar CSV' })).toBeNull();
+
+    cleanup();
+
+    const createObjectURL = vi.fn(() => 'blob:http://localhost/test-csv');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+
+    const { exportCalls } = renderReports(
+      makeSession(['REPORT_VIEW', 'REPORT_EXPORT'], 'INSTALLATION'),
+    );
+    await screen.findByRole('region', { name: 'Indicadores principais' });
+
+    fireEvent.change(screen.getByLabelText('Data inicial'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText('Data final'), { target: { value: '2026-10-31' } });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+
+    await waitFor(() => expect(exportCalls).toHaveLength(1));
+    expect(exportCalls[0]?.searchParams.get('from')).toBe('2026-10-01T00:00:00.000Z');
+    expect(exportCalls[0]?.searchParams.get('to')).toBe('2026-10-31T23:59:59.999Z');
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/test-csv');
   });
 });

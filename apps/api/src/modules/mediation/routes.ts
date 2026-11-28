@@ -6,8 +6,11 @@ import {
   AcceptAgreementResponse,
   type AgreementParty,
   AgreementResponse,
+  type AgreementSignatureEvidence,
   CloseMediationRequest,
   CreateAgreementRequest,
+  ExternalEnvelopeResponse,
+  ExternalSignatureWebhookRequest,
   ForwardToMediationRequest,
   IdParam,
   MediationList,
@@ -17,6 +20,8 @@ import {
   NoAgreementRequest,
   NoAgreementResponse,
   RefuseMediationRequest,
+  SignatureProvider,
+  SignatureProviderStatusResponse,
   type TicketEventKind,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
@@ -38,6 +43,13 @@ import {
 } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
+import { rateLimit } from '../../plugins/rate-limit';
+import {
+  type SignatureProviderClient,
+  computeSignatureHash,
+  hashDocument,
+  maskDocument,
+} from '../../signatures';
 import { type Account, can } from '../auth/account';
 import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
 import { withPublishedNotifications } from '../realtime/publish';
@@ -49,6 +61,7 @@ import {
   requireStatus,
 } from '../tickets/actions';
 import { readable } from '../tickets/routes';
+import { buildAgreementPdf } from './agreement-pdf';
 import {
   activeMediation,
   expireAgreements,
@@ -190,6 +203,22 @@ async function openMediationConversation(
 
 const termsHashOf = (terms: string) => createHash('sha256').update(terms, 'utf8').digest('hex');
 
+function signatureEvidenceOf(a: AgreementAcceptance): AgreementSignatureEvidence | null {
+  if (a.accepted !== true || !a.signatureHash || !a.signerName || !a.acceptedAt) {
+    return null;
+  }
+  return {
+    signerName: a.signerName,
+    signerIdentifier: a.signerIdentifier ?? null,
+    ipAddress: a.signerIp ?? null,
+    userAgent: a.signerUserAgent ?? null,
+    signatureHash: a.signatureHash,
+    provider: a.signatureProvider ?? 'INTERNAL',
+    externalSignatureId: a.externalSignatureId ?? null,
+    signedAt: a.acceptedAt.toISOString(),
+  };
+}
+
 function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): AgreementResponse {
   // The company states its position first, so it is listed first.
   const order: AgreementParty[] = ['COMPANY', 'COLLABORATOR', 'CONSUMER'];
@@ -208,15 +237,33 @@ function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): 
         party: a.party,
         accepted: a.accepted,
         acceptedAt: a.acceptedAt?.toISOString() ?? null,
+        signature: signatureEvidenceOf(a),
       })),
     createdAt: row.createdAt.toISOString(),
     effectiveAt: row.effectiveAt?.toISOString() ?? null,
+    signatureProvider: row.signatureProvider,
+    externalEnvelopeId: row.externalEnvelopeId ?? null,
+    externalSigningUrl: row.externalSigningUrl ?? null,
+    externalStatus: row.externalStatus,
   };
 }
 
 const AgreementList = z.array(AgreementResponse);
+const ProviderParam = z.object({ provider: SignatureProvider });
 
-export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
+export const mediationRoutes: FastifyPluginAsyncZod<{
+  signatures: SignatureProviderClient;
+}> = async (app, { signatures }) => {
+  const webhookLimit = rateLimit(app, { name: 'signature-webhook', max: 60, windowSeconds: 60, keyBy: 'ip' });
+
+  app.get(
+    '/api/signatures/status',
+    { schema: { response: { 200: SignatureProviderStatusResponse } } },
+    () => ({
+      provider: signatures.provider,
+      externalEnabled: signatures.externalEnabled,
+    }),
+  );
   app.get(
     '/api/mediations',
     {
@@ -585,6 +632,10 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
               acceptanceDeadlineAt: deadline,
               createdAt: step.now,
               effectiveAt: null,
+              signatureProvider: signatures.provider,
+              externalEnvelopeId: null,
+              externalSigningUrl: null,
+              externalStatus: 'NONE',
             })
             .returning();
         } catch (error) {
@@ -594,7 +645,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
           throw error;
         }
         if (!row) throw new Error('Agreement insert returned nothing');
-        // The company proposes the terms, so its acceptance is recorded with them.
+        // Both COMPANY and CONSUMER must sign explicitly before the agreement takes effect.
         const acceptances = await tx
           .insert(agreementAcceptance)
           .values([
@@ -604,8 +655,8 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
               companyId,
               agreementId: row.id,
               party: 'COMPANY' as const,
-              accepted: true,
-              acceptedAt: step.now,
+              accepted: null,
+              acceptedAt: null,
             },
             {
               id: randomUUID(),
@@ -690,18 +741,57 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
         if (!mine || mine.accepted !== null) {
           throw httpErrors.conflict('Acceptance already recorded');
         }
-        const answered = await tx
+        const signerName = body.accepted
+          ? body.signerName?.trim() ||
+            account.name?.trim() ||
+            (party === 'CONSUMER' ? 'Consumidor' : 'Representante da empresa')
+          : null;
+        const signerIdentifier =
+          body.accepted && body.signerDocument ? maskDocument(body.signerDocument) : null;
+        const signerDocumentHash =
+          body.accepted && body.signerDocument ? hashDocument(body.signerDocument) : null;
+        const signerIp = body.accepted ? request.ip || null : null;
+        const rawUserAgent = request.headers['user-agent'];
+        const signerUserAgent =
+          body.accepted && typeof rawUserAgent === 'string' && rawUserAgent.trim() !== ''
+            ? rawUserAgent.trim().slice(0, 255)
+            : null;
+        const signatureProvider = body.accepted ? ('INTERNAL' as const) : null;
+        const signatureHash =
+          body.accepted && signerName
+            ? computeSignatureHash({
+                agreementId: found.agreement.id,
+                termsHash: found.agreement.termsHash,
+                party,
+                signerName,
+                signerDocumentHash,
+                ipAddress: signerIp,
+                signedAt: now.toISOString(),
+                provider: 'INTERNAL',
+              })
+            : null;
+
+        const [answered] = await tx
           .update(agreementAcceptance)
-          .set({ accepted: body.accepted, acceptedAt: now, version: mine.version + 1 })
+          .set({
+            accepted: body.accepted,
+            acceptedAt: now,
+            signerName,
+            signerIdentifier,
+            signerDocumentHash,
+            signerIp,
+            signerUserAgent,
+            signatureHash,
+            signatureProvider,
+            version: mine.version + 1,
+          })
           .where(
             and(eq(agreementAcceptance.id, mine.id), eq(agreementAcceptance.version, mine.version)),
           )
-          .returning({ id: agreementAcceptance.id });
-        if (answered.length === 0) throw httpErrors.conflict('Acceptance already recorded');
+          .returning();
+        if (!answered) throw httpErrors.conflict('Acceptance already recorded');
 
-        const after = acceptances.map((a) =>
-          a.id === mine.id ? { ...a, accepted: body.accepted, acceptedAt: now } : a,
-        );
+        const after = acceptances.map((a) => (a.id === mine.id ? answered : a));
         const status: Agreement['status'] = !body.accepted
           ? 'EXPIRED'
           : after.every((a) => a.accepted === true)
@@ -724,7 +814,25 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
         if (written.length === 0)
           throw httpErrors.conflict('Agreement changed; reload and try again');
 
-        if (status !== 'PENDING') {
+        const staff = linked?.mediatorId ?? current.assigneeId;
+        const recipient: NotifyInput['recipient'] | null =
+          party === 'CONSUMER'
+            ? staff
+              ? { kind: 'EMPLOYEE', id: staff }
+              : null
+            : { kind: 'CONSUMER', id: current.consumerId };
+
+        if (status === 'PENDING' && recipient) {
+          await enqueueNotification(tx, companyId, now, {
+            recipient,
+            ticketId: current.id,
+            type: 'AGREEMENT_PENDING',
+            content:
+              party === 'COMPANY'
+                ? 'A empresa assinou o acordo e aguarda sua assinatura.'
+                : 'O consumidor assinou o acordo e aguarda a assinatura da empresa.',
+          });
+        } else if (status !== 'PENDING') {
           const step = { companyId, account, now };
           if (status === 'EXPIRED')
             await releaseWaitingMediations(tx, linked ? [linked.id] : [], now);
@@ -733,16 +841,8 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
             current,
             step,
             status === 'EFFECTIVE' ? 'RESULT_FORMALISED' : 'NO_AGREEMENT_RECORDED',
-            status === 'EFFECTIVE' ? 'Acordo aceito pelas partes.' : 'Acordo recusado.',
+            status === 'EFFECTIVE' ? 'Acordo assinado por todas as partes.' : 'Acordo recusado.',
           );
-          // Tell the other side: staff hear from the consumer, the consumer from staff.
-          const staff = linked?.mediatorId ?? current.assigneeId;
-          const recipient: NotifyInput['recipient'] | null =
-            party === 'CONSUMER'
-              ? staff
-                ? { kind: 'EMPLOYEE', id: staff }
-                : null
-              : { kind: 'CONSUMER', id: current.consumerId };
           if (recipient) {
             await enqueueNotification(tx, companyId, now, {
               recipient,
@@ -750,7 +850,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
               type: 'STATUS_CHANGED',
               content:
                 status === 'EFFECTIVE'
-                  ? 'O acordo do chamado foi aceito e está em vigor.'
+                  ? 'O acordo do chamado foi assinado por todas as partes e está em vigor.'
                   : 'O acordo do chamado foi recusado.',
             });
           }
@@ -767,6 +867,7 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
               status === 'PENDING'
                 ? after.flatMap((a) => (a.accepted === null ? [a.party] : []))
                 : [],
+            signature: signatureEvidenceOf(answered),
           },
         };
       });
@@ -832,6 +933,277 @@ export const mediationRoutes: FastifyPluginAsyncZod = async (app) => {
         isAutomatic: false,
         registeredAt: recorded.toISOString(),
       });
+    },
+  );
+
+  app.post(
+    '/api/agreements/:id/external-envelope',
+    {
+      config: { access: { permission: 'MEDIATION_FORMALIZE' } },
+      schema: { params: IdParam, response: { 200: ExternalEnvelopeResponse } },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const currentCompany = companyOf(request);
+      const companyId = currentCompany.id;
+      const context = await withPublishedNotifications(app, companyId, async (tx) => {
+        const [found] = await tx
+          .select({ agreement, ticket })
+          .from(agreement)
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(eq(agreement.id, request.params.id));
+        if (!found || !canReadTicket(account, found.ticket)) {
+          throw httpErrors.notFound('Agreement not found');
+        }
+        const [linked] = found.agreement.mediationId
+          ? await tx.select().from(mediation).where(eq(mediation.id, found.agreement.mediationId))
+          : [];
+        requireCaseworker(account, found.ticket, linked);
+        if (found.agreement.status !== 'PENDING') {
+          throw httpErrors.conflict('Only pending agreements can be dispatched for signature');
+        }
+        return {
+          agreement: found.agreement,
+          trackingCode: found.ticket.trackingCode,
+          companyName: currentCompany.tradeName || currentCompany.legalName,
+        };
+      });
+
+      // Dispatch outside any DB transaction so external latency never holds a connection.
+      const envelope = await signatures.createEnvelope({
+        agreementId: context.agreement.id,
+        ticketTrackingCode: context.trackingCode,
+        companyName: context.companyName,
+        terms: context.agreement.terms,
+        termsHash: context.agreement.termsHash,
+        acceptanceDeadlineAt: context.agreement.acceptanceDeadlineAt,
+      });
+
+      await withPublishedNotifications(app, companyId, async (tx) => {
+        const updated = await tx
+          .update(agreement)
+          .set({
+            signatureProvider: signatures.provider,
+            externalEnvelopeId: envelope.externalEnvelopeId,
+            externalSigningUrl: envelope.externalSigningUrl,
+            externalStatus: envelope.externalStatus,
+            version: context.agreement.version + 1,
+          })
+          .where(
+            and(
+              eq(agreement.id, context.agreement.id),
+              eq(agreement.version, context.agreement.version),
+            ),
+          )
+          .returning({ id: agreement.id });
+        if (updated.length === 0) {
+          throw httpErrors.conflict('Agreement changed; reload and try again');
+        }
+      });
+
+      return {
+        agreementId: context.agreement.id,
+        provider: signatures.provider,
+        externalEnvelopeId: envelope.externalEnvelopeId,
+        externalSigningUrl: envelope.externalSigningUrl,
+        externalStatus: envelope.externalStatus,
+      };
+    },
+  );
+
+  app.post(
+    '/api/webhooks/signatures/:provider',
+    {
+      // External provider webhooks are authenticated by HMAC-SHA256 header, not browser session/CSRF.
+      config: { access: 'signed-url', company: 'none' },
+      preHandler: [webhookLimit],
+      schema: {
+        params: ProviderParam,
+        body: ExternalSignatureWebhookRequest,
+        response: { 200: z.object({ ok: z.boolean() }) },
+      },
+    },
+    async (request) => {
+      const header =
+        (request.headers['x-signature-webhook-secret'] as string | undefined) ??
+        (request.headers['x-webhook-signature'] as string | undefined);
+      if (!signatures.verifyWebhook(header, JSON.stringify(request.body))) {
+        throw httpErrors.unauthorized('Invalid webhook signature');
+      }
+      const { provider } = request.params;
+      const body = request.body;
+      // Lookup across companies as table owner, then apply mutations inside withCompany RLS.
+      const [ownerRow] = await app.db
+        .select({ id: agreement.id, companyId: agreement.companyId })
+        .from(agreement)
+        .where(eq(agreement.externalEnvelopeId, body.envelopeId))
+        .limit(1);
+      if (!ownerRow) throw httpErrors.notFound('Envelope not found');
+
+      await withPublishedNotifications(app, ownerRow.companyId, async (tx) => {
+        const [found] = await tx
+          .select({ agreement, ticket })
+          .from(agreement)
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(eq(agreement.id, ownerRow.id));
+        if (!found || found.agreement.status !== 'PENDING') return;
+
+        const now = body.signedAt ? new Date(body.signedAt) : new Date();
+        const acceptances = await tx
+          .select()
+          .from(agreementAcceptance)
+          .where(eq(agreementAcceptance.agreementId, found.agreement.id));
+        const target = acceptances.find((a) => a.party === body.party);
+        if (!target || target.accepted !== null) return;
+
+        const accepted = body.status === 'SIGNED';
+        const signerName = accepted
+          ? body.signerName?.trim() ||
+            (body.party === 'CONSUMER' ? 'Consumidor' : 'Representante da empresa')
+          : null;
+        const signerIdentifier =
+          accepted && body.signerDocument ? maskDocument(body.signerDocument) : null;
+        const signerDocumentHash =
+          accepted && body.signerDocument ? hashDocument(body.signerDocument) : null;
+        const signatureHash =
+          accepted && signerName
+            ? computeSignatureHash({
+                agreementId: found.agreement.id,
+                termsHash: found.agreement.termsHash,
+                party: body.party,
+                signerName,
+                signerDocumentHash,
+                ipAddress: null,
+                signedAt: now.toISOString(),
+                provider,
+              })
+            : null;
+
+        const [answered] = await tx
+          .update(agreementAcceptance)
+          .set({
+            accepted,
+            acceptedAt: now,
+            signerName,
+            signerIdentifier,
+            signerDocumentHash,
+            signatureHash,
+            signatureProvider: accepted ? provider : null,
+            externalSignatureId: body.externalSignatureId ?? null,
+            version: target.version + 1,
+          })
+          .where(
+            and(
+              eq(agreementAcceptance.id, target.id),
+              eq(agreementAcceptance.version, target.version),
+            ),
+          )
+          .returning();
+        if (!answered) return;
+
+        const after = acceptances.map((a) => (a.id === target.id ? answered : a));
+        const nextStatus: Agreement['status'] = !accepted
+          ? 'EXPIRED'
+          : after.every((a) => a.accepted === true)
+            ? 'EFFECTIVE'
+            : 'PENDING';
+        const nextExternalStatus =
+          nextStatus === 'EFFECTIVE'
+            ? ('SIGNED' as const)
+            : body.status === 'DECLINED'
+              ? ('DECLINED' as const)
+              : body.status === 'EXPIRED'
+                ? ('EXPIRED' as const)
+                : ('PENDING' as const);
+
+        await tx
+          .update(agreement)
+          .set({
+            status: nextStatus,
+            effectiveAt: nextStatus === 'EFFECTIVE' ? now : null,
+            externalStatus: nextExternalStatus,
+            version: found.agreement.version + 1,
+          })
+          .where(
+            and(
+              eq(agreement.id, found.agreement.id),
+              eq(agreement.version, found.agreement.version),
+            ),
+          );
+
+        if (nextStatus !== 'PENDING') {
+          if (nextStatus === 'EXPIRED' && found.agreement.mediationId) {
+            await releaseWaitingMediations(tx, [found.agreement.mediationId], now);
+          }
+          await tx
+            .update(ticket)
+            .set({ version: found.ticket.version + 1, updatedAt: now })
+            .where(
+              and(eq(ticket.id, found.ticket.id), eq(ticket.version, found.ticket.version)),
+            );
+          await tx.insert(ticketEvent).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: ownerRow.companyId,
+            ticketId: found.ticket.id,
+            kind: nextStatus === 'EFFECTIVE' ? 'RESULT_FORMALISED' : 'NO_AGREEMENT_RECORDED',
+            actorKind: 'SYSTEM',
+            actorId: null,
+            note:
+              nextStatus === 'EFFECTIVE'
+                ? `Acordo assinado via ${provider} por todas as partes.`
+                : `Acordo encerrado via ${provider} (${body.status}).`,
+            occurredAt: now,
+          });
+        }
+      });
+
+      return { ok: true };
+    },
+  );
+
+  app.get(
+    '/api/agreements/:id/pdf',
+    {
+      config: { company: 'query' },
+      schema: { params: IdParam },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const currentCompany = companyOf(request);
+      const companyId = currentCompany.id;
+      const pdfData = await withPublishedNotifications(app, companyId, async (tx) => {
+        const [found] = await tx
+          .select({ agreement, ticket })
+          .from(agreement)
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(eq(agreement.id, request.params.id));
+        if (!found || !canReadTicket(account, found.ticket)) {
+          throw httpErrors.notFound('Agreement not found');
+        }
+        await expireAgreements(tx, found.ticket.id, new Date(), { all: false });
+        const [refreshed] = await tx
+          .select()
+          .from(agreement)
+          .where(eq(agreement.id, found.agreement.id));
+        const row = refreshed ?? found.agreement;
+        const acceptances = await tx
+          .select()
+          .from(agreementAcceptance)
+          .where(eq(agreementAcceptance.agreementId, row.id));
+        return {
+          companyName: currentCompany.tradeName || currentCompany.legalName,
+          ticketTrackingCode: found.ticket.trackingCode,
+          agreement: agreementResponse(row, acceptances),
+        };
+      });
+
+      const buffer = buildAgreementPdf(pdfData);
+      const safeCode = pdfData.ticketTrackingCode.replace(/[^A-Za-z0-9-]/g, '');
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `attachment; filename="acordo-${safeCode}.pdf"`)
+        .send(buffer);
     },
   );
 };

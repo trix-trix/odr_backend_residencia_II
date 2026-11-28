@@ -3,7 +3,14 @@
 // not exist yet.
 import { z } from 'zod';
 
-import { ResolutionPath, TicketEventKind, TicketPriority, TicketStatus, TicketType } from './enums';
+import {
+  ResolutionPath,
+  SlaStatus,
+  TicketEventKind,
+  TicketPriority,
+  TicketStatus,
+  TicketType,
+} from './enums';
 import { ActorRef, PageQuery, pageOf } from './common';
 
 export const TICKET_PROBLEM_MAX_LENGTH = 255;
@@ -23,6 +30,10 @@ export const TicketSummary = z.object({
   assigneeId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  firstResponseDueAt: z.iso.datetime(),
+  firstRespondedAt: z.iso.datetime().nullable(),
+  consumerReplyDueAt: z.iso.datetime().nullable(),
+  slaStatus: SlaStatus,
 });
 export type TicketSummary = z.infer<typeof TicketSummary>;
 
@@ -148,6 +159,11 @@ export const ResolveTicketRequest = z.object({
   resolution: z.string().trim().min(1).max(5000),
 });
 export type ResolveTicketRequest = z.infer<typeof ResolveTicketRequest>;
+
+export const ReopenTicketRequest = z.object({
+  reason: z.string().trim().min(1).max(500),
+});
+export type ReopenTicketRequest = z.infer<typeof ReopenTicketRequest>;
 
 export const CloseTicketRequest = z.object({
   note: z.string().trim().max(500).optional(),

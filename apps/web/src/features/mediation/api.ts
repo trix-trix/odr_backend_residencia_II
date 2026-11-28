@@ -1,10 +1,12 @@
 import {
   AcceptAgreementResponse,
   AgreementResponse,
+  ExternalEnvelopeResponse,
   MediationList,
   MediationPage,
   MediationResponse,
   NoAgreementResponse,
+  SignatureProviderStatusResponse,
   type AcceptAgreementRequest,
   type CloseMediationRequest,
   type CreateAgreementRequest,
@@ -16,6 +18,7 @@ import {
 import { z } from 'zod';
 
 import { apiRequest } from '@/lib/api/client';
+import { selectedCompany } from '@/lib/company';
 
 // The contracts define the shapes but not the paths. These follow the REST pattern of the
 // routes that exist and are an assumption until the API implements them.
@@ -125,4 +128,26 @@ export function recordNoAgreement(
     body,
     schema: NoAgreementResponse,
   });
+}
+
+export function getSignatureProviderStatus(): Promise<SignatureProviderStatusResponse> {
+  return apiRequest({
+    path: '/api/signatures/status',
+    schema: SignatureProviderStatusResponse,
+  });
+}
+
+export function createExternalEnvelope(agreementId: string): Promise<ExternalEnvelopeResponse> {
+  return apiRequest({
+    path: `/api/agreements/${id(agreementId)}/external-envelope`,
+    method: 'POST',
+    schema: ExternalEnvelopeResponse,
+  });
+}
+
+/** Direct browser download URL for the agreement's PDF receipt (carries `?company=` when in a tenant path). */
+export function agreementPdfUrl(agreementId: string): string {
+  const base = `/api/agreements/${id(agreementId)}/pdf`;
+  const company = selectedCompany();
+  return company ? `${base}?${new URLSearchParams({ company })}` : base;
 }

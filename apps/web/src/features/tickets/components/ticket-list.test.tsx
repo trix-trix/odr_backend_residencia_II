@@ -23,6 +23,10 @@ function makeTicket(overrides: Partial<TicketSummary> = {}): TicketSummary {
     assigneeId: null,
     createdAt,
     updatedAt: createdAt,
+    firstResponseDueAt: createdAt,
+    firstRespondedAt: null,
+    consumerReplyDueAt: null,
+    slaStatus: 'ON_TRACK',
     ...overrides,
   };
 }

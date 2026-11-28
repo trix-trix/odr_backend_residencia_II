@@ -17,12 +17,15 @@ import {
   AgreementParty,
   AgreementStatus,
   AttachmentStatus,
+  AuditAction,
   ConversationType,
+  ExternalSignatureStatus,
   MediationStatus,
   ResolutionPath,
   NotificationType,
   RoleCode,
   SatisfactionStatus,
+  SignatureProvider,
   TicketEventKind,
   TicketPriority,
   TicketStatus,
@@ -39,6 +42,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -299,6 +303,10 @@ export const ticket = pgTable(
     updatedAt: timestamptz('updated_at').notNull(),
     resolvedAt: timestamptz('resolved_at'),
     closedAt: timestamptz('closed_at'),
+    firstResponseDueAt: timestamptz('first_response_due_at').notNull(),
+    firstRespondedAt: timestamptz('first_responded_at'),
+    consumerReplyDueAt: timestamptz('consumer_reply_due_at'),
+    slaBreachedAt: timestamptz('sla_breached_at'),
   },
   (t) => [
     unique('ticket_company_id_id_unique').on(t.companyId, t.id),
@@ -355,6 +363,9 @@ export const ticket = pgTable(
     index('ticket_assignee_id_index').on(t.assigneeId),
     index('ticket_sector_id_status_index').on(t.sectorId, t.status),
     index('ticket_category_id_index').on(t.categoryId),
+    index('ticket_sla_overdue_index')
+      .on(t.companyId, t.firstResponseDueAt)
+      .where(sql`${t.firstRespondedAt} IS NULL AND ${t.slaBreachedAt} IS NULL`),
   ],
 );
 
@@ -760,6 +771,20 @@ export const agreement = pgTable(
     acceptanceDeadlineAt: timestamptz('acceptance_deadline_at').notNull(),
     createdAt: timestamptz('created_at').notNull(),
     effectiveAt: timestamptz('effective_at'),
+    signatureProvider: varchar('signature_provider', {
+      length: 16,
+      enum: values(SignatureProvider),
+    })
+      .notNull()
+      .default('INTERNAL'),
+    externalEnvelopeId: varchar('external_envelope_id', { length: 160 }),
+    externalSigningUrl: varchar('external_signing_url', { length: 500 }),
+    externalStatus: varchar('external_status', {
+      length: 16,
+      enum: values(ExternalSignatureStatus),
+    })
+      .notNull()
+      .default('NONE'),
   },
   (t) => [
     unique('agreement_company_id_id_unique').on(t.companyId, t.id),
@@ -781,11 +806,20 @@ export const agreement = pgTable(
     check('agreement_status_valid', oneOf(t.status, AgreementStatus.options)),
     check('agreement_terms_hash_format', sql`${t.termsHash} ~ '^[0-9a-f]{64}$'`),
     check(
+      'agreement_signature_provider_valid',
+      oneOf(t.signatureProvider, SignatureProvider.options),
+    ),
+    check(
+      'agreement_external_status_valid',
+      oneOf(t.externalStatus, ExternalSignatureStatus.options),
+    ),
+    check(
       'agreement_effective_has_timestamp',
       sql`(${t.status} = 'EFFECTIVE') = (${t.effectiveAt} IS NOT NULL)`,
     ),
     index('agreement_ticket_id_index').on(t.ticketId),
     index('agreement_mediation_id_index').on(t.mediationId),
+    index('agreement_external_envelope_id_index').on(t.externalEnvelopeId),
   ],
 );
 
@@ -800,6 +834,17 @@ export const agreementAcceptance = pgTable(
     party: varchar('party', { length: 16, enum: values(AgreementParty) }).notNull(),
     accepted: boolean('accepted'),
     acceptedAt: timestamptz('accepted_at'),
+    signerName: varchar('signer_name', { length: 160 }),
+    signerIdentifier: varchar('signer_identifier', { length: 64 }),
+    signerDocumentHash: varchar('signer_document_hash', { length: 64 }),
+    signerIp: varchar('signer_ip', { length: 64 }),
+    signerUserAgent: varchar('signer_user_agent', { length: 255 }),
+    signatureHash: varchar('signature_hash', { length: 64 }),
+    signatureProvider: varchar('signature_provider', {
+      length: 16,
+      enum: values(SignatureProvider),
+    }),
+    externalSignatureId: varchar('external_signature_id', { length: 160 }),
   },
   (t) => [
     unique('agreement_acceptance_unique').on(t.companyId, t.agreementId, t.party),
@@ -814,9 +859,42 @@ export const agreementAcceptance = pgTable(
       'agreement_acceptance_answered_has_timestamp',
       sql`(${t.accepted} IS NULL) = (${t.acceptedAt} IS NULL)`,
     ),
+    check(
+      'agreement_acceptance_signature_hash_format',
+      sql`${t.signatureHash} IS NULL OR ${t.signatureHash} ~ '^[0-9a-f]{64}$'`,
+    ),
   ],
 );
 
 export type Mediation = typeof mediation.$inferSelect;
 export type Agreement = typeof agreement.$inferSelect;
 export type AgreementAcceptance = typeof agreementAcceptance.$inferSelect;
+
+// Append-only LGPD audit trail recording sensitive exports and administrative role/employee changes.
+// Never stores CPFs, passwords, or access keys in metadata.
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    employeeId: uuid('employee_id').notNull(),
+    action: varchar('action', { length: 48, enum: values(AuditAction) }).notNull(),
+    targetType: varchar('target_type', { length: 32 }).notNull(),
+    targetId: uuid('target_id'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [
+    companyOwner('audit_log_company_fk', t.companyId),
+    foreignKey({
+      name: 'audit_log_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employee.companyId, employee.id],
+    }),
+    check('audit_log_action_valid', oneOf(t.action, AuditAction.options)),
+    index('audit_log_company_created_index').on(t.companyId, t.createdAt, t.id),
+  ],
+);
+
+export type AuditLog = typeof auditLog.$inferSelect;

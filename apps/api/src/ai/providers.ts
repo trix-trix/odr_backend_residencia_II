@@ -330,7 +330,7 @@ export function remoteAiClient(provider: AiProvider, transport: ModelTransport):
           name: 'complaint_assist',
           system: [
             'Você ajuda um consumidor a registrar uma reclamação ou denúncia contra uma empresa.',
-            'Reescreva o problema (até 255 caracteres) e o pedido de solução (até 1000) com mais clareza, sem mudar o sentido nem acrescentar fatos; devolva null em improvedRequest se não houver pedido.',
+            'Reescreva o problema (até 255 caracteres) e o pedido de solução (até 1000) com mais clareza e linguagem respeitosa, removendo qualquer palavra ofensiva ou xingamento sem mudar os fatos; devolva null em improvedRequest se não houver pedido.',
             'Escolha, entre as categorias dadas, a que melhor descreve o caso, pelo id; use null se nenhuma servir.',
             'Classifique como DENUNCIA quando o relato aponta irregularidade, fraude, assédio ou ilegalidade; senão RECLAMACAO.',
             'Modere: BLOCKED para ameaças ou discurso de ódio, CAUTION para ofensas ou dados pessoais, NONE caso contrário, com avisos curtos.',

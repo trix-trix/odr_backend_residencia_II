@@ -3,10 +3,12 @@ import type {
   AgreementParty,
   AgreementStatus,
   ConversationType,
+  ExternalSignatureStatus,
   MediationStatus,
   NoAgreementReason,
   Permission,
   ResolutionPath,
+  SignatureProvider,
   TicketEventKind,
   TicketPriority,
   TicketStatus,
@@ -87,9 +89,24 @@ export const mediationStatusLabels: Record<MediationStatus, string> = {
 };
 
 export const agreementStatusLabels: Record<AgreementStatus, string> = {
-  PENDING: 'Aguardando aceite',
+  PENDING: 'Aguardando assinaturas',
   EFFECTIVE: 'Em vigor',
   EXPIRED: 'Expirado',
+};
+
+export const signatureProviderLabels: Record<SignatureProvider, string> = {
+  INTERNAL: 'Assinatura eletrônica interna',
+  GOVBR: 'Gov.br Assinatura',
+  CLICKSIGN: 'Clicksign',
+  DOCUSIGN: 'DocuSign',
+};
+
+export const externalSignatureStatusLabels: Record<ExternalSignatureStatus, string> = {
+  NONE: 'Não enviado',
+  PENDING: 'Aguardando assinatura externa',
+  SIGNED: 'Assinado externamente',
+  DECLINED: 'Recusado externamente',
+  EXPIRED: 'Envelope expirado',
 };
 
 export const agreementPartyLabels: Record<AgreementParty, string> = {
