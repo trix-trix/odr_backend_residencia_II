@@ -1,4 +1,4 @@
-import { type SQL, eq, or, sql } from 'drizzle-orm';
+import { type SQL, and, eq, or, sql } from 'drizzle-orm';
 
 import { type Ticket, ticket as ticketTable } from '../../db/schema';
 import { type Account, can } from '../auth/account';
@@ -9,13 +9,14 @@ import { type Account, can } from '../auth/account';
  *
  * A consumer reads what they filed. Staff read what they are assigned, and with
  * TICKET_VIEW_ALL whatever their scope reaches: their sector, or everything at
- * INSTALLATION. FILIAL acts as SECTOR until filiais exist, and a chamado still
- * in triage has no sector, so only INSTALLATION reaches it. A tracking code
- * grants nothing.
+ * INSTALLATION. Confidential DENUNCIA tickets additionally require
+ * DENUNCIATION_VIEW unless the caller is explicitly assigned. FILIAL acts as
+ * SECTOR until filiais exist, and a chamado still in triage has no sector, so
+ * only INSTALLATION reaches it. A tracking code grants nothing.
  */
 export function canReadTicket(
   account: Account,
-  ticket: Pick<Ticket, 'consumerId' | 'assigneeId' | 'sectorId'>,
+  ticket: Pick<Ticket, 'type' | 'consumerId' | 'assigneeId' | 'sectorId'>,
 ): boolean {
   if (account.kind === 'CONSUMER') {
     return can(account, 'TICKET_VIEW_OWN') && account.id === ticket.consumerId;
@@ -24,6 +25,9 @@ export function canReadTicket(
     return true;
   }
   if (!can(account, 'TICKET_VIEW_ALL')) {
+    return false;
+  }
+  if (ticket.type === 'DENUNCIA' && !can(account, 'DENUNCIATION_VIEW')) {
     return false;
   }
   switch (account.scope) {
@@ -50,14 +54,19 @@ export function readableTicketsCondition(account: Account): SQL {
     can(account, 'TICKET_VIEW_ASSIGNED') ? eq(ticketTable.assigneeId, account.id) : undefined,
   ];
   if (can(account, 'TICKET_VIEW_ALL')) {
+    const typeGuard = can(account, 'DENUNCIATION_VIEW')
+      ? undefined
+      : eq(ticketTable.type, 'RECLAMACAO');
     switch (account.scope) {
       case 'INSTALLATION':
-        reachable.push(sql`true`);
+        reachable.push(typeGuard ?? sql`true`);
         break;
       case 'SECTOR':
       case 'FILIAL':
         // `=` is never true against NULL, which is what "no sector" must mean here.
-        if (account.sectorId !== null) reachable.push(eq(ticketTable.sectorId, account.sectorId));
+        if (account.sectorId !== null) {
+          reachable.push(and(eq(ticketTable.sectorId, account.sectorId), typeGuard));
+        }
         break;
       case 'SELF':
         break;

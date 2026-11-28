@@ -37,6 +37,7 @@ describe('permissions', () => {
       INSTALLATION_CONFIGURE: 17,
       REPORT_VIEW: 18,
       REPORT_EXPORT: 19,
+      DENUNCIATION_VIEW: 20,
     });
     expect(Object.keys(PERMISSION_BITS).sort()).toStrictEqual([...Permission.options].sort());
   });
@@ -72,7 +73,7 @@ describe('permissions', () => {
   it('matches the masks the seed migration writes', () => {
     expect(seededMask('MEDIATOR')).toBe(3_920n);
     expect(seededMask('MANAGER')).toBe(819_184n);
-    expect(seededMask('ADMIN')).toBe((1n << 20n) - 1n);
+    expect(seededMask('ADMIN')).toBe((1n << 21n) - 1n);
   });
 
   it('gives consumers nothing staff-only', () => {

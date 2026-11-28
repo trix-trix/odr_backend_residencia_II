@@ -34,6 +34,8 @@ export const Permission = z.enum([
   // Reporting.
   'REPORT_VIEW',
   'REPORT_EXPORT',
+  // Compliance.
+  'DENUNCIATION_VIEW',
 ]);
 export type Permission = z.infer<typeof Permission>;
 

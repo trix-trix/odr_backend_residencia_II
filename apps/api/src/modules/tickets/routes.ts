@@ -128,13 +128,23 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
           const id = randomUUID();
           const now = new Date();
           const trackingCode = generateTrackingCode();
+          // Denunciations auto-route straight to the category's default compliance sector when enabled.
+          let defaultSector: { id: string; name: string } | undefined;
+          if (input.type === 'DENUNCIA' && selected.defaultSectorId) {
+            const [foundSector] = await tx
+              .select({ id: sector.id, name: sector.name })
+              .from(sector)
+              .where(and(eq(sector.id, selected.defaultSectorId), eq(sector.enabled, true)));
+            defaultSector = foundSector;
+          }
           await tx.insert(ticket).values({
             ...input,
             id,
             version: 0,
             companyId,
             consumerId: account.id,
-            status: 'SUBMITTED',
+            status: defaultSector ? 'ROUTED' : 'SUBMITTED',
+            sectorId: defaultSector?.id ?? null,
             trackingCode,
             priority: selected.defaultPriority,
             submissionKey: key ?? null,
@@ -165,6 +175,19 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
             actorId: account.id,
             occurredAt: now,
           });
+          if (defaultSector) {
+            await tx.insert(ticketEvent).values({
+              id: randomUUID(),
+              version: 0,
+              companyId,
+              ticketId: id,
+              kind: 'ROUTED',
+              actorKind: 'SYSTEM',
+              actorId: null,
+              note: defaultSector.name,
+              occurredAt: now,
+            });
+          }
           const enqueued = await enqueueNotification(tx, companyId, now, {
             recipient: { kind: 'CONSUMER', id: account.id },
             ticketId: id,

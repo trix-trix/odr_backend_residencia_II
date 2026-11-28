@@ -94,7 +94,7 @@ describe('RoleEditDialog', () => {
     renderDialog(mediador);
 
     const boxes = screen.getAllByRole('checkbox');
-    expect(boxes).toHaveLength(20);
+    expect(boxes).toHaveLength(groupedPermissions.length);
     for (const permission of groupedPermissions) {
       expect(checkbox(permissionLabel(permission))).toBeTruthy();
     }

@@ -68,6 +68,7 @@ export const permissionLabels: Record<Permission, string> = {
   INSTALLATION_CONFIGURE: 'Configurar a instalação',
   REPORT_VIEW: 'Ver relatórios',
   REPORT_EXPORT: 'Exportar relatórios',
+  DENUNCIATION_VIEW: 'Ver denúncias (Compliance)',
 };
 
 export const accessScopeLabels: Record<AccessScope, string> = {

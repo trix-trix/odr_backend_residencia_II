@@ -3,13 +3,15 @@ import { randomUUID } from 'node:crypto';
 import {
   NotificationPage,
   SubmitTicketResponse,
+  TicketEventList,
   TicketPage,
   TicketResponse,
 } from '@residencia/contracts';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ticket } from '../src/db/schema';
-import { insertCategory, insertCompany } from './support/fixtures';
+import { category, sector, ticket } from '../src/db/schema';
+import { insertCategory, insertCompany, insertSector } from './support/fixtures';
 import { Browser, type Harness, startHarness } from './support/harness';
 
 describe('consumer ticket submission and notifications', () => {
@@ -266,5 +268,70 @@ describe('consumer ticket submission and notifications', () => {
     expect((await intruder.post('/api/auth/key', { key: first.trackingCode })).statusCode).toBe(
       401,
     );
+  });
+
+  it('auto-routes DENUNCIA submissions to category.defaultSectorId when enabled, and preserves RECLAMACAO', async () => {
+    const complianceSector = await insertSector(harness.db, harness.company.id, 'Compliance');
+    const disabledSector = await insertSector(harness.db, harness.company.id, 'Arquivo');
+    await harness.db
+      .update(sector)
+      .set({ enabled: false })
+      .where(eq(sector.id, disabledSector.id));
+
+    const enabledCat = await insertCategory(harness.db, harness.company.id, 'Conduta');
+    await harness.db
+      .update(category)
+      .set({ defaultSectorId: complianceSector.id })
+      .where(eq(category.id, enabledCat.id));
+
+    const disabledCat = await insertCategory(harness.db, harness.company.id, 'Legado');
+    await harness.db
+      .update(category)
+      .set({ defaultSectorId: disabledSector.id })
+      .where(eq(category.id, disabledCat.id));
+
+    // 1) DENUNCIA with enabled defaultSectorId -> ROUTED + SUBMITTED and SYSTEM ROUTED events.
+    const whistleblower = await visitor();
+    const routedRes = await whistleblower.post('/api/tickets', {
+      type: 'DENUNCIA',
+      categoryId: enabledCat.id,
+      problem: 'Relato confidencial de conduta',
+    });
+    expect(routedRes.statusCode, routedRes.body).toBe(201);
+    const routed = SubmitTicketResponse.parse(routedRes.json());
+    expect(routed.ticket.status).toBe('ROUTED');
+    expect(routed.ticket.sectorId).toBe(complianceSector.id);
+    expect(routed.ticket.sectorName).toBe('Compliance');
+    const events = TicketEventList.parse(
+      (await whistleblower.get(`/api/tickets/${routed.ticket.id}/events`)).json(),
+    );
+    expect(events.map((e) => ({ kind: e.kind, actorKind: e.actor.kind, note: e.note }))).toEqual([
+      { kind: 'SUBMITTED', actorKind: 'CONSUMER', note: null },
+      { kind: 'ROUTED', actorKind: 'SYSTEM', note: 'Compliance' },
+    ]);
+
+    // 2) DENUNCIA with disabled defaultSectorId -> stays SUBMITTED, sectorId null.
+    const secondVisitor = await visitor();
+    const unroutedRes = await secondVisitor.post('/api/tickets', {
+      type: 'DENUNCIA',
+      categoryId: disabledCat.id,
+      problem: 'Relato sem setor ativo',
+    });
+    expect(unroutedRes.statusCode).toBe(201);
+    const unrouted = SubmitTicketResponse.parse(unroutedRes.json());
+    expect(unrouted.ticket.status).toBe('SUBMITTED');
+    expect(unrouted.ticket.sectorId).toBeNull();
+
+    // 3) RECLAMACAO on the same category with enabled defaultSectorId -> stays SUBMITTED.
+    const customer = await visitor();
+    const complaintRes = await customer.post('/api/tickets', {
+      type: 'RECLAMACAO',
+      categoryId: enabledCat.id,
+      problem: 'Reclamação comum',
+    });
+    expect(complaintRes.statusCode).toBe(201);
+    const complaint = SubmitTicketResponse.parse(complaintRes.json());
+    expect(complaint.ticket.status).toBe('SUBMITTED');
+    expect(complaint.ticket.sectorId).toBeNull();
   });
 });

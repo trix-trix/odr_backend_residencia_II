@@ -225,4 +225,42 @@ describe('staff ticket actions', () => {
     );
     expect(response.statusCode).toBe(409);
   });
+
+  it('refuses assigning a DENUNCIA to staff whose role lacks DENUNCIATION_VIEW', async () => {
+    const w = await world();
+    const complianceCategory = await insertCategory(harness.db, harness.company.id, 'Compliance');
+    const consumer = await signInConsumer(harness);
+    const filed = await consumer.post('/api/tickets', {
+      type: 'DENUNCIA',
+      categoryId: complianceCategory.id,
+      problem: 'Irregularidade interna',
+    });
+    expect(filed.statusCode).toBe(201);
+    const denunciationId = SubmitTicketResponse.parse(filed.json()).ticket.id;
+
+    // Regular mediator lacks DENUNCIATION_VIEW -> 400 Bad Request.
+    const refused = await act(w.admin.browser, denunciationId, 'assign', {
+      assigneeId: w.mediatorA.row.id,
+    });
+    expect(refused.statusCode).toBe(400);
+
+    // Compliance investigator holding DENUNCIATION_VIEW -> 200 OK.
+    const complianceRole = await insertRole(harness.db, {
+      companyId: harness.company.id,
+      name: 'Compliance',
+      permissions: ['TICKET_VIEW_ASSIGNED', 'TICKET_RESPOND', 'DENUNCIATION_VIEW'],
+      scope: 'SECTOR',
+    });
+    const investigator = await insertEmployeeWithRole(harness.db, {
+      companyId: harness.company.id,
+      cpf: '20000000009',
+      roleId: complianceRole.id,
+      sectorId: w.sectorA.id,
+    });
+    const assigned = await act(w.admin.browser, denunciationId, 'assign', {
+      assigneeId: investigator.id,
+    });
+    expect(assigned.statusCode).toBe(200);
+    expect(TicketResponse.parse(assigned.json()).assignee?.id).toBe(investigator.id);
+  });
 });

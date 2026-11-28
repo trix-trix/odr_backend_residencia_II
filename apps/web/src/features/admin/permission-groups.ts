@@ -29,6 +29,7 @@ export const permissionGroups: readonly {
     permissions: ['SECTOR_MANAGE', 'CATEGORY_MANAGE', 'INSTALLATION_CONFIGURE'],
   },
   { title: 'Relatórios', permissions: ['REPORT_VIEW', 'REPORT_EXPORT'] },
+  { title: 'Compliance', permissions: ['DENUNCIATION_VIEW'] },
 ];
 
 /** Every permission in the groups, so a test can prove none is missing from the editor. */

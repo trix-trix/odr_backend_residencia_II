@@ -38,7 +38,13 @@ const staff = (code: RoleCode, sectorId: string | null): Account => ({
   permissions: [...SEEDED_ROLES[code].permissions],
 });
 
-const ticket = (consumerId: string, sectorId: string | null, assigneeId: string | null = null) => ({
+const ticket = (
+  consumerId: string,
+  sectorId: string | null,
+  assigneeId: string | null = null,
+  type: 'RECLAMACAO' | 'DENUNCIA' = 'RECLAMACAO',
+) => ({
+  type,
   consumerId,
   sectorId,
   assigneeId,
@@ -73,6 +79,21 @@ describe('canReadTicket', () => {
   it('grants nothing to an employee whose id happens to equal the consumer’s', () => {
     const employee = staff('MEDIATOR', sector);
     expect(canReadTicket(employee, ticket(employee.id, otherSector))).toBe(false);
+  });
+
+  it('hides DENUNCIA tickets from staff without DENUNCIATION_VIEW unless assigned', () => {
+    const owner = consumer();
+    const manager = staff('MANAGER', sector);
+    const admin = staff('ADMIN', null);
+    const mediator = staff('MEDIATOR', sector);
+    const denunciation = ticket(owner.id, sector, null, 'DENUNCIA');
+    const assignedDenunciation = ticket(owner.id, sector, mediator.id, 'DENUNCIA');
+
+    expect(canReadTicket(owner, denunciation)).toBe(true);
+    expect(canReadTicket(manager, denunciation)).toBe(false);
+    expect(canReadTicket(admin, denunciation)).toBe(true);
+    expect(canReadTicket(mediator, denunciation)).toBe(false);
+    expect(canReadTicket(mediator, assignedDenunciation)).toBe(true);
   });
 });
 

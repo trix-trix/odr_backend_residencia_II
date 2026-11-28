@@ -186,6 +186,85 @@ describe('who sees which chamados', () => {
     }
   });
 
+  it('keeps DENUNCIA confidential from staff without DENUNCIATION_VIEW in both JS and SQL', async () => {
+    const w = await world();
+    const complianceCategory = await insertCategory(harness.db, harness.company.id, 'Compliance');
+    const denA = await insertTicket(harness.db, {
+      companyId: harness.company.id,
+      categoryId: complianceCategory.id,
+      consumerId: w.identified.id,
+      type: 'DENUNCIA',
+      sectorId: w.sectorA.id,
+    });
+    const denUnrouted = await insertTicket(harness.db, {
+      companyId: harness.company.id,
+      categoryId: complianceCategory.id,
+      consumerId: w.anonymous.id,
+      type: 'DENUNCIA',
+      sectorId: null,
+    });
+    const denAssigned = await insertTicket(harness.db, {
+      companyId: harness.company.id,
+      categoryId: complianceCategory.id,
+      consumerId: w.identified.id,
+      type: 'DENUNCIA',
+      sectorId: w.sectorA.id,
+      assigneeId: w.mediatorA.id,
+    });
+
+    const sorted = (...rows: { id: string }[]) => rows.map((row) => row.id).sort();
+    const t = w.tickets;
+    const cases: [string, Account, string[]][] = [
+      ['consumer sees own denuncias', consumerAccount(w.identified), sorted(t.t3, t.t4, t.t5, denA, denAssigned)],
+      [
+        'manager without DENUNCIATION_VIEW sees only RECLAMACAO in sector',
+        await accountOfEmployee(w.managerA),
+        sorted(t.t1, t.t2),
+      ],
+      [
+        'assigned mediator sees assigned DENUNCIA',
+        await accountOfEmployee(w.mediatorA),
+        sorted(t.t1, t.t5, denAssigned),
+      ],
+      [
+        'compliance manager (SECTOR + DENUNCIATION_VIEW) sees sector DENUNCIA and RECLAMACAO',
+        staffLike({
+          permissions: ['TICKET_VIEW_ALL', 'DENUNCIATION_VIEW'],
+          scope: 'SECTOR',
+          sectorId: w.sectorA.id,
+        }),
+        sorted(t.t1, t.t2, denA, denAssigned),
+      ],
+      [
+        'INSTALLATION TICKET_VIEW_ALL without DENUNCIATION_VIEW sees no DENUNCIA',
+        staffLike({
+          permissions: ['TICKET_VIEW_ALL'],
+          scope: 'INSTALLATION',
+          sectorId: null,
+        }),
+        sorted(t.t1, t.t2, t.t3, t.t4, t.t5),
+      ],
+      [
+        'admin sees all RECLAMACAO and DENUNCIA including unrouted',
+        await accountOfEmployee(w.admin),
+        sorted(t.t1, t.t2, t.t3, t.t4, t.t5, denA, denUnrouted, denAssigned),
+      ],
+    ];
+    for (const [label, account, expected] of cases) {
+      const { viaJs, viaSql } = await ids(account);
+      expect(viaJs, `${label}: canReadTicket`).toEqual(expected);
+      expect(viaSql, `${label}: SQL`).toEqual(expected);
+    }
+
+    // HTTP layer: manager without DENUNCIATION_VIEW gets 404 on DENUNCIA and zero in list.
+    const manager = await staffBrowser(w.managerA);
+    expect((await manager.get(`/api/tickets/${denA.id}`)).statusCode).toBe(404);
+    expect((await manager.get(`/api/tickets/${denA.id}/events`)).statusCode).toBe(404);
+    const managerList = TicketPage.parse((await manager.get('/api/tickets')).json());
+    expect(managerList.data.every((row) => row.type !== 'DENUNCIA')).toBe(true);
+    expect(managerList.pagination.total).toBe(2);
+  });
+
   async function staffBrowser(employee: Employee) {
     const browser = new Browser(harness.app, harness.company.slug);
     expect((await browser.get(`/__test/sign-in/employee/${employee.id}`)).statusCode).toBe(204);
