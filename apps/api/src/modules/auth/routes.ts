@@ -9,6 +9,7 @@ import {
   RegisterRequest,
   SimulatedStaffLoginRequest,
   type StaffSignIn,
+  UpgradeAnonymousRequest,
 } from '@residencia/contracts';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -23,7 +24,13 @@ import { rateLimit } from '../../plugins/rate-limit';
 import { csrfToken, signIn, signOut } from '../../plugins/session';
 import { presentAccessKey } from './access-key';
 import { consumerAccount, toAccountResponse } from './account';
-import { loginWithKey, loginWithPassword, registerAnonymous, registerConsumer } from './accounts';
+import {
+  loginWithKey,
+  loginWithPassword,
+  registerAnonymous,
+  registerConsumer,
+  upgradeAnonymousConsumer,
+} from './accounts';
 import { findCompanyById, findCompanyBySlug } from '../companies/companies';
 import { type GovBrClient, cpfOf } from './govbr';
 import { accountForEmployee, resolveGovLogin, resolveSimulatedLogin } from './staff';
@@ -139,6 +146,28 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
         loginWithKey(tx, request.body.key),
       );
       const account = consumerAccount(found);
+      await signIn(request, account);
+      return toAccountResponse(account);
+    },
+  );
+
+  // Converts an authenticated anonymous consumer into an identified account in place,
+  // revoking the old access key and rotating the session.
+  app.post(
+    '/api/auth/upgrade',
+    { schema: { body: UpgradeAnonymousRequest, response: { 200: AccountResponse } } },
+    async (request) => {
+      const caller = accountOf(request);
+      if (caller.kind !== 'CONSUMER') {
+        throw httpErrors.forbidden('Only anonymous consumers can upgrade their account');
+      }
+      if (!caller.anonymous) {
+        throw httpErrors.conflict('Account is already identified');
+      }
+      const upgraded = await withCompany(app.db, companyOf(request).id, (tx) =>
+        upgradeAnonymousConsumer(tx, caller.id, request.body),
+      );
+      const account = consumerAccount(upgraded);
       await signIn(request, account);
       return toAccountResponse(account);
     },

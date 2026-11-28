@@ -6,6 +6,7 @@ import {
   type LoginRequest,
   type RegisterRequest,
   type SimulatedStaffLoginRequest,
+  type UpgradeAnonymousRequest,
 } from '@residencia/contracts';
 
 import { apiRequest, resetCsrfToken } from '@/lib/api/client';
@@ -54,6 +55,20 @@ export async function loginWithKey(body: KeyLoginRequest): Promise<AccountRespon
     schema: AccountResponse,
   });
   // Signing in rotates the session and discards the CSRF secret with it.
+  resetCsrfToken();
+  return account;
+}
+
+export async function upgradeAnonymousAccount(
+  body: UpgradeAnonymousRequest,
+): Promise<AccountResponse> {
+  const account = await apiRequest({
+    path: '/api/auth/upgrade',
+    method: 'POST',
+    body,
+    schema: AccountResponse,
+  });
+  // Upgrading rotates the session and discards the CSRF secret with it.
   resetCsrfToken();
   return account;
 }

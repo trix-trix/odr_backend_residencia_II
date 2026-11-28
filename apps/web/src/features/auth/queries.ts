@@ -10,6 +10,7 @@ import {
   register,
   registerAnonymous,
   simulatedStaffLogin,
+  upgradeAnonymousAccount,
 } from './api';
 
 export const authKeys = {
@@ -50,6 +51,14 @@ export function useKeyLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: loginWithKey,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
+  });
+}
+
+export function useUpgradeAnonymousAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: upgradeAnonymousAccount,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
   });
 }

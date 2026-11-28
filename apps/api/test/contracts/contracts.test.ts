@@ -18,6 +18,7 @@ import {
   SuggestionDecisionRequest,
   SurveyAnswerItem,
   UpdateTicketRequest,
+  UpgradeAnonymousRequest,
 } from '@residencia/contracts';
 
 const ROLE_ID = '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10';
@@ -260,5 +261,44 @@ describe('ReopenTicketRequest and SlaStatus', () => {
       expect(SlaStatus.safeParse(status).success).toBe(true);
     }
     expect(SlaStatus.safeParse('LATE').success).toBe(false);
+  });
+});
+
+describe('UpgradeAnonymousRequest', () => {
+  it('trims name and email and accepts a valid password', () => {
+    const parsed = UpgradeAnonymousRequest.parse({
+      name: '  Maria Silva  ',
+      email: '  Maria@Example.com  ',
+      password: 'a-strong-password-123',
+    });
+    expect(parsed).toStrictEqual({
+      name: 'Maria Silva',
+      email: 'Maria@Example.com',
+      password: 'a-strong-password-123',
+    });
+  });
+
+  it('rejects short passwords, blank names and invalid emails', () => {
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: 'Maria',
+        email: 'maria@example.com',
+        password: 'short',
+      }).success,
+    ).toBe(false);
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: '   ',
+        email: 'maria@example.com',
+        password: 'a-strong-password-123',
+      }).success,
+    ).toBe(false);
+    expect(
+      UpgradeAnonymousRequest.safeParse({
+        name: 'Maria',
+        email: 'not-an-email',
+        password: 'a-strong-password-123',
+      }).success,
+    ).toBe(false);
   });
 });
