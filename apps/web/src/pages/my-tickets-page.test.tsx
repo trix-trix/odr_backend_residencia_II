@@ -212,7 +212,7 @@ describe('MyTicketsPage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('hides the lookup form and + Nova reclamação when an anonymous consumer already has a ticket', async () => {
+  it('hides the lookup form and + Nova reclamação when an anonymous consumer already has a ticket, and offers account upgrade', async () => {
     const sessaoAnonima: AuthSessionResponse = {
       authenticated: true,
       account: { ...conta, name: null, email: null, anonymous: true },
@@ -225,5 +225,13 @@ describe('MyTicketsPage', () => {
     expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
     expect(screen.queryByLabelText('Código de acompanhamento')).toBeNull();
     expect(screen.queryByRole('button', { name: '+ Nova reclamação' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Identificar minha conta' })).toBeTruthy();
+  });
+
+  it('does not show the account upgrade form to identified consumers', async () => {
+    renderApp(sessaoAutenticada, () => json(pagina([chamado])));
+
+    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Identificar minha conta' })).toBeNull();
   });
 });

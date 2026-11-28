@@ -17,6 +17,7 @@ import {
   register,
   registerAnonymous,
   simulatedStaffLogin,
+  upgradeAnonymousAccount,
 } from './api';
 
 vi.mock('@/lib/api/client', () => ({
@@ -103,6 +104,36 @@ describe('auth api', () => {
       }),
     );
     expect(resetCsrfTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('upgradeAnonymousAccount posts credentials and resets the CSRF token', async () => {
+    const body = { name: 'Ana', email: 'ana@example.com', password: 'correct horse battery' };
+
+    await upgradeAnonymousAccount(body);
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: '/api/auth/upgrade',
+        method: 'POST',
+        body,
+        schema: AccountResponse,
+      }),
+    );
+    expect(resetCsrfTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('upgradeAnonymousAccount leaves the CSRF token alone when the request fails', async () => {
+    const failure = new Error('email already exists');
+    apiRequestMock.mockRejectedValueOnce(failure);
+
+    await expect(
+      upgradeAnonymousAccount({
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: 'correct horse battery',
+      }),
+    ).rejects.toBe(failure);
+    expect(resetCsrfTokenMock).not.toHaveBeenCalled();
   });
 
   it('logout posts without a body and resets the CSRF token', async () => {
