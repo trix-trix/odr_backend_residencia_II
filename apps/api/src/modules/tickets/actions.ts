@@ -21,6 +21,7 @@ import { type Executor, withCompany } from '../../db';
 import {
   type Ticket,
   employee,
+  role,
   satisfactionSurvey,
   sector,
   ticket,
@@ -30,6 +31,7 @@ import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
 import { activeMediation, openMediation } from '../mediation/mediations';
+import { fromMask } from '../permissions/permissions';
 import {
   type EnqueuedNotification,
   type NotifyInput,
@@ -192,11 +194,19 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
       if (account.kind !== 'EMPLOYEE' || !allowed) throw httpErrors.forbidden('Access denied');
       requireStatus(current, OPEN);
       if (current.assigneeId === assigneeId) throw httpErrors.conflict('Already assigned');
-      const [assignee] = await tx
-        .select()
+      const [assigneeRow] = await tx
+        .select({ employee, permissionMask: role.permissionMask })
         .from(employee)
+        .innerJoin(role, eq(role.id, employee.roleId))
         .where(and(eq(employee.id, assigneeId), eq(employee.enabled, true)));
-      if (!assignee) throw httpErrors.badRequest('Employee is not available');
+      if (!assigneeRow) throw httpErrors.badRequest('Employee is not available');
+      const assignee = assigneeRow.employee;
+      if (
+        current.type === 'DENUNCIA' &&
+        !fromMask(assigneeRow.permissionMask).includes('DENUNCIATION_VIEW')
+      ) {
+        throw httpErrors.badRequest('Employee is not authorized for denunciations');
+      }
       // Scope bounds the object: below INSTALLATION, work goes only to the actor's own sector.
       if (
         account.scope !== 'INSTALLATION' &&

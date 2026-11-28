@@ -10,6 +10,7 @@ import { AdminPage } from '@/pages/admin-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
+import { DenunciationPage } from '@/pages/denunciation-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
 import { HomePage } from '@/pages/home-page';
 import { KeyLoginPage } from '@/pages/key-login-page';
@@ -102,6 +103,13 @@ const newTicketRoute = createRoute({
   beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: formatTitle('Nova reclamação') }] }),
   component: NewTicketPage,
+});
+
+const denunciationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/denunciar',
+  head: () => ({ meta: [{ title: formatTitle('Canal de denúncias') }] }),
+  component: DenunciationPage,
 });
 
 const ticketDetailRoute = createRoute({
@@ -210,6 +218,7 @@ export const routeTree = rootRoute.addChildren([
   keyLoginRoute,
   myTicketsRoute,
   newTicketRoute,
+  denunciationRoute,
   ticketDetailRoute,
   staffReplyRoute,
   notificationsRoute,
