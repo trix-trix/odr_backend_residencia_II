@@ -33,6 +33,7 @@ import {
   notificationOutbox,
   satisfactionSurvey,
   attachment,
+  auditLog,
   category,
   company,
   companyBranding,
@@ -119,6 +120,7 @@ export async function startHarness(
     ai?: AiClient;
     logger?: FastifyServerOptions['logger'];
     realtime?: { heartbeatIntervalMs?: number };
+    reports?: { exportMaxRows?: number };
   } = {},
 ): Promise<Harness> {
   const storageRoot = mkdtempSync(path.join(tmpdir(), 'residencia-test-attachments-'));
@@ -162,6 +164,7 @@ export async function startHarness(
     ai: extras.ai,
     logger: extras.logger ?? false,
     realtime: extras.realtime,
+    reports: extras.reports,
   });
   app.get('/api/admin/probe', () => ({ allowed: true }));
   app.get(
@@ -215,6 +218,7 @@ export async function startHarness(
 /** Every row, in dependency order. */
 export async function clearDatabase(db: Database): Promise<void> {
   for (const table of [
+    auditLog,
     notification,
     notificationOutbox,
     satisfactionSurvey,

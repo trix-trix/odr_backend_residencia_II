@@ -15,6 +15,7 @@ import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
+import { reportRoutes } from './modules/reports/routes';
 import { conversationRoutes } from './modules/conversations/routes';
 import { mediationRoutes } from './modules/mediation/routes';
 import { scheduleNotificationDispatch } from './modules/notifications/dispatch';
@@ -83,6 +84,8 @@ export interface AppOptions {
   logger?: FastifyServerOptions['logger'];
   /** Overrides for WebSocket stream behavior in tests. */
   realtime?: { heartbeatIntervalMs?: number };
+  /** Overrides for report export limits in tests. */
+  reports?: { exportMaxRows?: number };
 }
 
 /** The app, wired but not listening. Tests build it with their own dependencies. */
@@ -149,6 +152,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(surveyRoutes);
   await app.register(notificationRoutes);
   await app.register(analyticsRoutes);
+  await app.register(reportRoutes, options.reports ?? {});
   await app.register(authRoutes, { govBr: options.govBr });
   await app.register(attachmentRoutes);
   await app.register(aiRoutes, {
