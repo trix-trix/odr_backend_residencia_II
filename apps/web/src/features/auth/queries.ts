@@ -75,16 +75,24 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: logout,
-    onSuccess: () => {
-      // Drop every cached account-scoped query, then mark the visitor as signed out.
+    onSuccess: async () => {
+      // Cancel in-flight fetches so a late response from the old session cannot repopulate cache.
+      await queryClient.cancelQueries();
       const previous = queryClient.getQueryData<AuthSessionResponse>(authKeys.session);
-      queryClient.clear();
+      // Remove all account-scoped queries while keeping the observed `authKeys.session` query
+      // attached so mounted `useSession()` hooks (RootLayout, HomePage, etc.) re-render immediately.
+      queryClient.removeQueries({
+        predicate: (query) =>
+          query.queryKey[0] !== authKeys.session[0] && query.queryKey[0] !== 'branding',
+      });
       if (previous) {
-        queryClient.setQueryData(authKeys.session, {
+        queryClient.setQueryData<AuthSessionResponse>(authKeys.session, {
           ...previous,
           authenticated: false,
           account: null,
-        } satisfies AuthSessionResponse);
+        });
+      } else {
+        await queryClient.invalidateQueries({ queryKey: authKeys.session });
       }
     },
   });

@@ -259,6 +259,11 @@ describe('RootLayout', () => {
         ),
       ).toBe(true),
     );
+    // The mounted shell updates to visitor state immediately without a full page refresh.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Conta de/ })).toBeNull();
+      expect(screen.getAllByRole('link', { name: 'Entrar' }).length).toBeGreaterThan(0);
+    });
   });
 
   it('offers the staff queue, and not the consumer links, to an employee who views assigned tickets', async () => {
