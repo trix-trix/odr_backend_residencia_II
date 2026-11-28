@@ -11,6 +11,7 @@ import {
   TicketPage,
   TicketListQuery,
   TicketEventList,
+  detectOffensiveLanguage,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -85,6 +86,26 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
         throw httpErrors.forbidden('Only consumers may file tickets');
       const companyId = companyOf(request).id;
       const input = request.body;
+      const offensiveFields: Record<string, string> = {};
+      for (const [field, text] of [
+        ['problem', input.problem],
+        ['details', input.details],
+        ['proposedSolution', input.proposedSolution],
+      ] as const) {
+        if (!text) continue;
+        const check = detectOffensiveLanguage(text);
+        if (check.hasOffense) {
+          offensiveFields[field] = check.warnings[0] ?? 'O texto contém linguagem ofensiva.';
+        }
+      }
+      if (Object.keys(offensiveFields).length > 0) {
+        throw Object.assign(
+          httpErrors.badRequest(
+            'O relato contém linguagem ofensiva ou ameaças. Revise o texto ou aprove a sugestão da IA antes de enviar.',
+          ),
+          { fieldErrors: offensiveFields },
+        );
+      }
       // The same UUID in another letter case is the same key.
       const key = request.headers[IDEMPOTENCY_HEADER_KEY]?.toLowerCase();
       const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');

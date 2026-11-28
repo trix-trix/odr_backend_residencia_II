@@ -428,5 +428,60 @@ describe('RegistrationWizard', () => {
       expect(screen.queryByRole('button', { name: 'Revisar com IA' })).toBeNull();
       expect(requestComplaintAssist).not.toHaveBeenCalled();
     });
+
+    it('blocks continuing on offensive language, triggers AI review, and unlocks after applying clean suggestion', async () => {
+      const user = userEvent.setup();
+      vi.mocked(requestComplaintAssist).mockResolvedValue({
+        improvedProblem: 'A empresa me cobrou duas vezes pela mesma compra.',
+        improvedRequest: null,
+        suggestedCategoryId: CATEGORY_ID,
+        suggestedCategoryName: 'Cobrança indevida',
+        suggestedTicketType: 'RECLAMACAO',
+        moderation: {
+          status: 'CAUTION',
+          warnings: [
+            'O texto contém palavras ofensivas. Uma linguagem respeitosa ajuda a resolver o caso mais rápido.',
+          ],
+        },
+        notes: [],
+      });
+      renderWizard();
+
+      await user.type(
+        screen.getByLabelText('Descreva o problema'),
+        'Essa empresa idiota me cobrou duas vezes pela mesma compra.',
+      );
+      await user.click(continueButton());
+
+      // Stays on step 1 and auto-triggers AI review.
+      expect(currentStepText()).toBe('1. Informar problema');
+      await waitFor(() => expect(requestComplaintAssist).toHaveBeenCalledTimes(1));
+      expect(
+        await screen.findByText('A empresa me cobrou duas vezes pela mesma compra.'),
+      ).toBeTruthy();
+
+      // Applying the clean suggestion lets the consumer advance.
+      await user.click(screen.getByRole('button', { name: 'Aplicar sugestão' }));
+      await user.click(continueButton());
+      await screen.findByRole('radio', { name: /Cobrança indevida/ });
+      expect(currentStepText()).toBe('2. Selecionar categoria');
+    });
+
+    it('unlocks continuing after manually removing offensive words even without applying AI', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getAiStatus).mockResolvedValue({ enabled: false, provider: 'disabled' });
+      renderWizard();
+
+      const input = screen.getByLabelText('Descreva o problema');
+      await user.type(input, 'Vocês são uns babacas, cobraram errado.');
+      await user.click(continueButton());
+      expect(currentStepText()).toBe('1. Informar problema');
+
+      await user.clear(input);
+      await user.type(input, 'Fui cobrado errado na última fatura.');
+      await user.click(continueButton());
+      await screen.findByRole('radio', { name: /Cobrança indevida/ });
+      expect(currentStepText()).toBe('2. Selecionar categoria');
+    });
   });
 });
