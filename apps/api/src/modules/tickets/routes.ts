@@ -185,7 +185,8 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
               actorKind: 'SYSTEM',
               actorId: null,
               note: defaultSector.name,
-              occurredAt: now,
+              // 1ms after SUBMITTED so the timeline order is deterministic regardless of UUID sort.
+              occurredAt: new Date(now.getTime() + 1),
             });
           }
           const enqueued = await enqueueNotification(tx, companyId, now, {
