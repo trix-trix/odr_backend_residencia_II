@@ -127,7 +127,12 @@ export async function signIn(request: FastifyRequest, account: Account) {
 export async function signOut(request: FastifyRequest, reply: FastifyReply) {
   const previousSessionId = request.session.sessionId;
   await request.session.destroy();
-  reply.clearCookie(SESSION_COOKIE, { path: '/' });
+  reply.clearCookie(SESSION_COOKIE, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: request.server.config.session.cookieSecure,
+  });
   closeSessionSockets(request.server, previousSessionId, 'Signed out');
 }
 

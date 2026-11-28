@@ -368,7 +368,7 @@ export function RootLayout() {
     footerDialog === 'terms' ? termsOfUse : footerDialog === 'support' ? supportChannels : null;
 
   function signOut() {
-    logout.mutate(undefined, { onSuccess: () => void navigate({ to: '/' }) });
+    logout.mutate(undefined, { onSuccess: () => void navigate({ to: '/', replace: true }) });
   }
 
   return (
