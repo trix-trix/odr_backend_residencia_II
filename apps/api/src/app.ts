@@ -40,6 +40,7 @@ import session from './plugins/session';
 import storagePlugin from './plugins/storage';
 import { LOCAL_STORAGE_PATH } from './storage/local';
 import type { Storage } from './storage/types';
+import { type SignatureProviderClient, createSignatureClient } from './signatures';
 
 const TOKEN_PARAM = /([?&]token=)[^&#]*/;
 
@@ -79,6 +80,8 @@ export interface AppOptions {
   mailer?: Mailer;
   /** Overrides the client `config.ai` names; tests pass fakes. */
   ai?: AiClient;
+  /** Overrides the electronic signature provider client; tests pass fakes. */
+  signatures?: SignatureProviderClient;
   /** Null without a Gov.br client; staff login is then not installed. */
   govBr: GovBrClient | null;
   logger?: FastifyServerOptions['logger'];
@@ -148,7 +151,9 @@ export async function buildApp(options: AppOptions) {
   await app.register(ticketActionRoutes);
   await app.register(conversationRoutes);
   await app.register(realtimeRoutes, options.realtime ?? {});
-  await app.register(mediationRoutes);
+  await app.register(mediationRoutes, {
+    signatures: options.signatures ?? createSignatureClient(config.signatures),
+  });
   await app.register(surveyRoutes);
   await app.register(notificationRoutes);
   await app.register(analyticsRoutes);

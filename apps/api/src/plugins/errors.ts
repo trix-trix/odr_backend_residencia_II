@@ -34,7 +34,8 @@ export default fp(
       const status = error.statusCode ?? 500;
       const exposed = status === 503 && (error as { expose?: unknown }).expose === true;
       if ((status >= 400 && status < 500) || exposed) {
-        return reply.code(status).send(apiError(error.message));
+        const fieldErrors = (error as { fieldErrors?: Record<string, string> }).fieldErrors;
+        return reply.code(status).send(apiError(error.message, fieldErrors));
       }
       // A failed query's error carries its bound parameters and a storage error its key or path,
       // so each is logged as identifiers or class names only.

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { httpErrors } from '@fastify/sensible';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { type Executor, isUniqueViolation } from '../../db';
 import { type Consumer, consumer } from '../../db/schema';
@@ -124,4 +124,64 @@ export async function loginWithKey(db: Executor, presented: string) {
     throw invalidCredentials();
   }
   return found;
+}
+
+/**
+ * Converts an anonymous consumer row into an identified email/password account in place and
+ * revokes the previous access key in the same atomic UPDATE.
+ */
+export async function upgradeAnonymousConsumer(
+  db: Executor,
+  consumerId: string,
+  input: { name: string; email: string; password: string },
+): Promise<Consumer> {
+  const [found] = await db.select().from(consumer).where(eq(consumer.id, consumerId));
+  if (!found || !found.enabled) {
+    throw httpErrors.unauthorized('Authentication required');
+  }
+  if (
+    found.email !== null ||
+    found.passwordHash !== null ||
+    found.keySelector === null ||
+    found.keyVerifierHash === null
+  ) {
+    throw httpErrors.conflict('Account is already identified');
+  }
+  const email = normalizeEmail(input.email);
+  if (await findByEmail(db, email)) {
+    throw emailTaken();
+  }
+  const passwordHash = await hashPassword(input.password);
+  const now = new Date();
+  try {
+    const [updated] = await db
+      .update(consumer)
+      .set({
+        name: input.name.trim(),
+        email,
+        passwordHash,
+        keySelector: null,
+        keyVerifierHash: null,
+        version: found.version + 1,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(consumer.id, found.id),
+          eq(consumer.version, found.version),
+          isNull(consumer.email),
+          isNull(consumer.passwordHash),
+        ),
+      )
+      .returning();
+    if (!updated) {
+      throw httpErrors.conflict('Account could not be upgraded; please try again');
+    }
+    return updated;
+  } catch (error) {
+    if (isUniqueViolation(error, 'consumer_email_unique')) {
+      throw emailTaken();
+    }
+    throw error;
+  }
 }

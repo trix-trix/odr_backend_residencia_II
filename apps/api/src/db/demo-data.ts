@@ -1207,6 +1207,13 @@ export async function seedDemoShowcase(db: Database): Promise<DemoShowcaseSeedRe
       const assigneeId = spec.assignee ? staffIds[spec.assignee] : null;
       let ticketId: string = randomUUID();
 
+      const createdAt = atHoursAgo(spec.createdHoursAgo);
+      const resolvedAt = spec.resolvedHoursAgo !== null ? atHoursAgo(spec.resolvedHoursAgo) : null;
+      const closedAt = spec.closedHoursAgo !== null ? atHoursAgo(spec.closedHoursAgo) : null;
+      const firstResponseDueAt = new Date(createdAt.getTime() + 10 * 24 * 60 * 60 * 1000);
+      const consumerReplyDueAt =
+        resolvedAt !== null ? new Date(resolvedAt.getTime() + 10 * 24 * 60 * 60 * 1000) : null;
+
       const [insertedTicket] = await tx
         .insert(ticket)
         .values({
@@ -1228,10 +1235,13 @@ export async function seedDemoShowcase(db: Database): Promise<DemoShowcaseSeedRe
           assigneeId,
           resolutionPath: spec.resolutionPath,
           resolution: spec.resolution,
-          createdAt: atHoursAgo(spec.createdHoursAgo),
+          createdAt,
           updatedAt: atHoursAgo(spec.updatedHoursAgo),
-          resolvedAt: spec.resolvedHoursAgo !== null ? atHoursAgo(spec.resolvedHoursAgo) : null,
-          closedAt: spec.closedHoursAgo !== null ? atHoursAgo(spec.closedHoursAgo) : null,
+          resolvedAt,
+          closedAt,
+          firstResponseDueAt,
+          firstRespondedAt: resolvedAt,
+          consumerReplyDueAt,
         })
         .onConflictDoNothing()
         .returning({ id: ticket.id });

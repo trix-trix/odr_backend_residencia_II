@@ -9,6 +9,7 @@ import {
   type TicketAiSummaryResponse,
   type TicketStatus,
   type TicketType,
+  sanitizeOffensiveLanguage,
 } from '@residencia/contracts';
 
 import { combineModeration, moderate, normalize } from './moderation';
@@ -113,19 +114,36 @@ function reportNotes(problem: string, request: string | undefined): string[] {
   return notes;
 }
 
+function cleanAndPolish(text: string, maxLength: number, fallback: string): string {
+  const sanitized = sanitizeOffensiveLanguage(text);
+  const base = sanitized !== '' ? sanitized : fallback;
+  return polish(base, maxLength);
+}
+
 function complaintAssist(input: ComplaintAssistInput): ComplaintAssistResponse {
   const text = `${input.problem} ${input.request ?? ''}`;
   const moderation = combineModeration(moderate(input.problem), moderate(input.request ?? ''));
   const category = matchCategory(text, input.categories);
-  // Blocked text is not rewritten: the person has to decide what to say.
+  // Blocked text (threats) is not rewritten: the person has to decide what to say.
+  // Insults are stripped from the suggestion so applying it produces respectful, clean text.
   const blocked = moderation.status === 'BLOCKED';
   const request = input.request?.trim();
   return {
-    improvedProblem: blocked ? input.problem : polish(input.problem, TICKET_PROBLEM_MAX_LENGTH),
+    improvedProblem: blocked
+      ? input.problem
+      : cleanAndPolish(
+          input.problem,
+          TICKET_PROBLEM_MAX_LENGTH,
+          'Relato de insatisfação com o atendimento ou serviço prestado.',
+        ),
     improvedRequest: request
       ? blocked
         ? request
-        : polish(request, COMPLAINT_ASSIST_REQUEST_MAX_LENGTH)
+        : cleanAndPolish(
+            request,
+            COMPLAINT_ASSIST_REQUEST_MAX_LENGTH,
+            'Solicito a análise e solução adequada para o problema relatado.',
+          )
       : null,
     suggestedCategoryId: category?.id ?? null,
     suggestedCategoryName: category?.name ?? null,

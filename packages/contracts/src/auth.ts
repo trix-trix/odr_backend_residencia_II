@@ -20,6 +20,10 @@ export const RegisterRequest = z.object({
 });
 export type RegisterRequest = z.infer<typeof RegisterRequest>;
 
+/** Converts an authenticated anonymous consumer into an identified email/password account. */
+export const UpgradeAnonymousRequest = RegisterRequest;
+export type UpgradeAnonymousRequest = z.infer<typeof UpgradeAnonymousRequest>;
+
 export const LoginRequest = z.object({
   email,
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH),

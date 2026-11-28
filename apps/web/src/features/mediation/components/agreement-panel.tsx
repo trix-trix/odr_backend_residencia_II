@@ -2,30 +2,44 @@ import {
   CreateAgreementRequest,
   NoAgreementReason,
   type AccountResponse,
+  type AgreementParty,
   type AgreementResponse,
 } from '@residencia/contracts';
+import { ExternalLinkIcon, FileDownIcon, PenLineIcon, ShieldCheckIcon } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { agreementPdfUrl } from '@/features/mediation/api';
 import {
   useAnswerAgreement,
   useCreateAgreement,
+  useCreateExternalEnvelope,
   useRecordNoAgreement,
+  useSignatureProviderStatus,
   useTicketAgreements,
 } from '@/features/mediation/queries';
 import { messageForError } from '@/lib/error-messages';
 import { formatDateTime } from '@/lib/format';
-import { agreementPartyLabels, agreementStatusLabels, noAgreementReasonLabels } from '@/lib/labels';
+import {
+  agreementPartyLabels,
+  agreementStatusLabels,
+  externalSignatureStatusLabels,
+  noAgreementReasonLabels,
+  signatureProviderLabels,
+} from '@/lib/labels';
 import { hasPermission } from '@/lib/permissions';
 import { validate } from '@/lib/validate';
+
+import { SignatureDialog, type SignatureSubmission } from './signature-dialog';
 
 const TERMS_MAX_LENGTH = 5000;
 const TermsRequest = CreateAgreementRequest.pick({ terms: true });
@@ -37,8 +51,8 @@ interface AgreementPanelProps {
 
 export function AgreementPanel({ ticketId, account }: AgreementPanelProps) {
   const { data, error, isPending, isError, refetch } = useTicketAgreements(ticketId);
+  const signatureStatus = useSignatureProviderStatus();
   const canFormalize = hasPermission(account, 'MEDIATION_FORMALIZE');
-  const isConsumer = account.kind === 'CONSUMER';
 
   if (isPending) {
     return (
@@ -69,16 +83,22 @@ export function AgreementPanel({ ticketId, account }: AgreementPanelProps) {
     return null;
   }
 
+  const externalEnabled = signatureStatus.data?.externalEnabled ?? false;
+  const externalProvider = signatureStatus.data?.provider ?? 'INTERNAL';
+
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Acordo</h2>
+      <h2 className="text-lg font-semibold">Acordo e Assinaturas</h2>
 
       {data.map((agreement) => (
         <AgreementItem
           key={agreement.id}
           ticketId={ticketId}
           agreement={agreement}
-          canAnswer={isConsumer && canConsumerAnswer(agreement)}
+          account={account}
+          canFormalize={canFormalize}
+          externalEnabled={externalEnabled}
+          externalProvider={externalProvider}
         />
       ))}
 
@@ -92,49 +112,92 @@ export function AgreementPanel({ ticketId, account }: AgreementPanelProps) {
   );
 }
 
-/** Only the consumer's own unanswered acceptance on a pending agreement can be answered. */
-function canConsumerAnswer(agreement: AgreementResponse): boolean {
-  return (
-    agreement.status === 'PENDING' &&
-    agreement.acceptances.some((acceptance) => {
-      return acceptance.party === 'CONSUMER' && acceptance.accepted === null;
-    })
+/** Which party the current account may sign for on a pending agreement, or null if none. */
+function signablePartyFor(
+  agreement: AgreementResponse,
+  account: AccountResponse,
+  canFormalize: boolean,
+): AgreementParty | null {
+  if (agreement.status !== 'PENDING') return null;
+  const targetParty: AgreementParty | null =
+    account.kind === 'CONSUMER' ? 'CONSUMER' : canFormalize ? 'COMPANY' : null;
+  if (!targetParty) return null;
+  const pending = agreement.acceptances.some(
+    (acceptance) => acceptance.party === targetParty && acceptance.accepted === null,
   );
+  return pending ? targetParty : null;
 }
 
 function acceptanceLabel(accepted: boolean | null): string {
-  if (accepted === true) return 'Aceitou';
+  if (accepted === true) return 'Assinou';
   if (accepted === false) return 'Recusou';
-  return 'Aguardando';
+  return 'Aguardando assinatura';
 }
 
 function AgreementItem({
   ticketId,
   agreement,
-  canAnswer,
+  account,
+  canFormalize,
+  externalEnabled,
+  externalProvider,
 }: {
   ticketId: string;
   agreement: AgreementResponse;
-  canAnswer: boolean;
+  account: AccountResponse;
+  canFormalize: boolean;
+  externalEnabled: boolean;
+  externalProvider: AgreementResponse['signatureProvider'];
 }) {
   const answer = useAnswerAgreement(ticketId);
-  // true: accepting is being confirmed; false: refusing is; null: neither.
-  const [confirming, setConfirming] = useState<boolean | null>(null);
+  const envelope = useCreateExternalEnvelope(ticketId);
+  const [signOpen, setSignOpen] = useState(false);
+  const [confirmingRefuse, setConfirmingRefuse] = useState(false);
 
-  function send(accepted: boolean) {
-    setConfirming(null);
-    // The hash ties the answer to the exact terms the consumer read.
+  const partyToSign = signablePartyFor(agreement, account, canFormalize);
+
+  function sign(submission: SignatureSubmission) {
+    setSignOpen(false);
     answer.mutate({
       agreementId: agreement.id,
-      body: { accepted, termsHash: agreement.termsHash },
+      body: {
+        accepted: true,
+        termsHash: agreement.termsHash,
+        signerName: submission.signerName,
+        ...(submission.signerDocument ? { signerDocument: submission.signerDocument } : {}),
+        consentConfirmed: submission.consentConfirmed,
+      },
+    });
+  }
+
+  function refuse() {
+    setConfirmingRefuse(false);
+    answer.mutate({
+      agreementId: agreement.id,
+      body: { accepted: false, termsHash: agreement.termsHash },
     });
   }
 
   return (
     <article className="flex flex-col gap-3 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10">
-      <span className="text-base font-medium">{agreementStatusLabels[agreement.status]}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-base font-medium">{agreementStatusLabels[agreement.status]}</span>
+          <Badge variant="outline">{signatureProviderLabels[agreement.signatureProvider]}</Badge>
+        </div>
+        <a
+          href={agreementPdfUrl(agreement.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+        >
+          <FileDownIcon aria-hidden="true" className="size-3.5" />
+          Baixar Termo em PDF
+        </a>
+      </div>
+
       <span className="text-muted-foreground">
-        {`Prazo para aceitar: ${formatDateTime(agreement.acceptanceDeadlineAt)}`}
+        {`Prazo para assinatura: ${formatDateTime(agreement.acceptanceDeadlineAt)}`}
       </span>
       {agreement.effectiveAt !== null ? (
         <span className="text-muted-foreground">
@@ -145,34 +208,132 @@ function AgreementItem({
       <div className="flex flex-col gap-1">
         <h3 className="font-medium">Termos</h3>
         <p className="rounded-lg bg-muted p-3 whitespace-pre-wrap break-words">{agreement.terms}</p>
+        <p className="font-mono text-xs text-muted-foreground break-all">
+          {`Hash dos termos (SHA-256): ${agreement.termsHash}`}
+        </p>
       </div>
 
-      <div className="flex flex-col gap-1">
-        <h3 className="font-medium">Aceites</h3>
-        <ul className="flex flex-col gap-1">
+      <div className="flex flex-col gap-2">
+        <h3 className="font-medium">Assinaturas</h3>
+        <ul className="flex flex-col gap-2">
           {agreement.acceptances.map((acceptance) => (
-            <li key={acceptance.party}>
-              {`${agreementPartyLabels[acceptance.party]}: ${acceptanceLabel(acceptance.accepted)}`}
+            <li
+              key={acceptance.party}
+              className="flex flex-col gap-1 rounded-lg border bg-muted/20 p-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">
+                  {`${agreementPartyLabels[acceptance.party]}: ${acceptanceLabel(acceptance.accepted)}`}
+                </span>
+                {acceptance.acceptedAt !== null ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatDateTime(acceptance.acceptedAt)}
+                  </span>
+                ) : null}
+              </div>
+              {acceptance.signature !== null ? (
+                <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1 text-foreground">
+                    <ShieldCheckIcon aria-hidden="true" className="size-3.5 text-primary" />
+                    {`Signatário: ${acceptance.signature.signerName}`}
+                    {acceptance.signature.signerIdentifier
+                      ? ` (${acceptance.signature.signerIdentifier})`
+                      : ''}
+                  </span>
+                  <span>
+                    {`Provedor: ${signatureProviderLabels[acceptance.signature.provider]}`}
+                    {acceptance.signature.ipAddress ? ` · IP: ${acceptance.signature.ipAddress}` : ''}
+                  </span>
+                  <span className="font-mono text-[11px] break-all">
+                    {`Hash da assinatura: ${acceptance.signature.signatureHash}`}
+                  </span>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
       </div>
 
-      {canAnswer ? (
-        confirming === null ? (
+      {agreement.externalEnvelopeId !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-medium">
+              {`Envelope externo (${signatureProviderLabels[agreement.signatureProvider]}): ${externalSignatureStatusLabels[agreement.externalStatus]}`}
+            </span>
+            <span className="font-mono text-muted-foreground">{agreement.externalEnvelopeId}</span>
+          </div>
+          {agreement.externalSigningUrl !== null ? (
+            <a
+              href={agreement.externalSigningUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline"
+            >
+              Abrir assinatura externa
+              <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+            </a>
+          ) : null}
+        </div>
+      ) : canFormalize && externalEnabled && agreement.status === 'PENDING' ? (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={envelope.isPending}
+            onClick={() => envelope.mutate(agreement.id)}
+          >
+            {envelope.isPending
+              ? 'Enviando envelope…'
+              : `Enviar para assinatura externa (${signatureProviderLabels[externalProvider]})`}
+          </Button>
+          {envelope.isError ? (
+            <Alert variant="destructive" className="mt-2">
+              <AlertDescription>
+                {messageForError(
+                  envelope.error,
+                  'Não foi possível criar o envelope externo de assinatura.',
+                )}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </div>
+      ) : null}
+
+      {partyToSign !== null ? (
+        confirmingRefuse ? (
+          <ConfirmButtons
+            disabled={answer.isPending}
+            onConfirm={refuse}
+            onCancel={() => setConfirmingRefuse(false)}
+          />
+        ) : (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setConfirming(true)}>Aceitar acordo</Button>
-            <Button variant="outline" onClick={() => setConfirming(false)}>
+            <Button onClick={() => setSignOpen(true)} disabled={answer.isPending} className="gap-1.5">
+              <PenLineIcon aria-hidden="true" className="size-4" />
+              Assinar acordo
+            </Button>
+            <Button
+              variant="outline"
+              disabled={answer.isPending}
+              onClick={() => setConfirmingRefuse(true)}
+            >
               Recusar acordo
             </Button>
           </div>
-        ) : (
-          <ConfirmButtons
-            disabled={answer.isPending}
-            onConfirm={() => send(confirming)}
-            onCancel={() => setConfirming(null)}
-          />
         )
+      ) : null}
+
+      {partyToSign !== null ? (
+        <SignatureDialog
+          open={signOpen}
+          agreement={agreement}
+          party={partyToSign}
+          defaultName={account.name ?? ''}
+          pending={answer.isPending}
+          onOpenChange={setSignOpen}
+          onConfirm={sign}
+        />
       ) : null}
 
       {answer.isSuccess ? (
@@ -316,7 +477,7 @@ function NewAgreementForm({ ticketId }: { ticketId: string }) {
 
       {create.isSuccess ? (
         <p role="status" className="text-sm">
-          Acordo registrado.
+          Acordo registrado. Ambas as partes precisam assinar para que entre em vigor.
         </p>
       ) : null}
       {create.isError ? (

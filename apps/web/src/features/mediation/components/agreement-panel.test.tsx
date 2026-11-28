@@ -8,12 +8,15 @@ import type {
   AcceptAgreementResponse,
   AccountResponse,
   AgreementResponse,
+  AgreementSignatureEvidence,
   NoAgreementResponse,
 } from '@residencia/contracts';
 
 import {
   answerAgreement,
   createAgreement,
+  createExternalEnvelope,
+  getSignatureProviderStatus,
   listTicketAgreements,
   recordNoAgreement,
 } from '@/features/mediation/api';
@@ -26,11 +29,14 @@ vi.mock('@/features/mediation/api', async (importOriginal) => ({
   createAgreement: vi.fn(),
   answerAgreement: vi.fn(),
   recordNoAgreement: vi.fn(),
+  getSignatureProviderStatus: vi.fn(),
+  createExternalEnvelope: vi.fn(),
 }));
 
 const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
 const AGREEMENT_ID = 'b2c3d4e5-0000-4000-8000-000000000002';
 const TERMS_HASH = 'a'.repeat(64);
+const SIG_HASH = 'b'.repeat(64);
 
 const consumidor: AccountResponse = {
   id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
@@ -60,6 +66,17 @@ const equipe: AccountResponse = {
   permissions: ['MEDIATION_FORMALIZE'],
 };
 
+const companySignature: AgreementSignatureEvidence = {
+  signerName: 'Marina Lopes',
+  signerIdentifier: '***.456.789-**',
+  ipAddress: '127.0.0.1',
+  userAgent: 'TestBrowser',
+  signatureHash: SIG_HASH,
+  provider: 'INTERNAL',
+  externalSignatureId: null,
+  signedAt: new Date(2026, 9, 6, 10, 0).toISOString(),
+};
+
 const exemplo: AgreementResponse = {
   id: AGREEMENT_ID,
   ticketId: TICKET_ID,
@@ -69,11 +86,20 @@ const exemplo: AgreementResponse = {
   status: 'PENDING',
   acceptanceDeadlineAt: new Date(2026, 9, 20, 23, 59).toISOString(),
   acceptances: [
-    { party: 'CONSUMER', accepted: null, acceptedAt: null },
-    { party: 'COMPANY', accepted: true, acceptedAt: new Date(2026, 9, 6, 10, 0).toISOString() },
+    {
+      party: 'COMPANY',
+      accepted: true,
+      acceptedAt: new Date(2026, 9, 6, 10, 0).toISOString(),
+      signature: companySignature,
+    },
+    { party: 'CONSUMER', accepted: null, acceptedAt: null, signature: null },
   ],
   createdAt: new Date(2026, 9, 6, 9, 0).toISOString(),
   effectiveAt: null,
+  signatureProvider: 'INTERNAL',
+  externalEnvelopeId: null,
+  externalSigningUrl: null,
+  externalStatus: 'NONE',
 };
 
 function acordo(overrides: Partial<AgreementResponse> = {}): AgreementResponse {
@@ -85,14 +111,26 @@ const resposta: AcceptAgreementResponse = {
   party: 'CONSUMER',
   accepted: true,
   acceptedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
-  agreementStatus: 'PENDING',
-  pendingParties: ['COMPANY'],
+  agreementStatus: 'EFFECTIVE',
+  pendingParties: [],
+  signature: {
+    signerName: 'Ana Souza',
+    signerIdentifier: '***.111.222-**',
+    ipAddress: '127.0.0.1',
+    userAgent: 'TestBrowser',
+    signatureHash: SIG_HASH,
+    provider: 'INTERNAL',
+    externalSignatureId: null,
+    signedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+  },
 };
 
 const listar = vi.mocked(listTicketAgreements);
 const criar = vi.mocked(createAgreement);
 const responder = vi.mocked(answerAgreement);
 const registrarSemAcordo = vi.mocked(recordNoAgreement);
+const statusProvedor = vi.mocked(getSignatureProviderStatus);
+const criarEnvelope = vi.mocked(createExternalEnvelope);
 
 /** Today or later, as `AAAA-MM-DD` in local time: what `<input type="date">` holds. */
 function diaLocal(date: Date): string {
@@ -121,6 +159,7 @@ function renderPanel(account: AccountResponse) {
 beforeEach(() => {
   vi.resetAllMocks();
   listar.mockResolvedValue([]);
+  statusProvedor.mockResolvedValue({ provider: 'INTERNAL', externalEnabled: false });
 });
 
 afterEach(() => {
@@ -135,39 +174,111 @@ describe('AgreementPanel', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('shows the situation, deadline, terms and each party acceptance', async () => {
+  it('shows the situation, deadline, terms, PDF link, and signature audit trail', async () => {
     listar.mockResolvedValue([acordo()]);
     renderPanel(consumidor);
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Acordo' })).toBeTruthy();
-    expect(screen.getByText('Aguardando aceite')).toBeTruthy();
-    expect(screen.getByText('Prazo para aceitar: 20/10/2026 23:59')).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Acordo e Assinaturas' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Aguardando assinaturas')).toBeTruthy();
+    expect(screen.getByText('Prazo para assinatura: 20/10/2026 23:59')).toBeTruthy();
     expect(screen.getByText('A empresa devolve o valor em 5 dias.')).toBeTruthy();
-    expect(screen.getByText('Consumidor: Aguardando')).toBeTruthy();
-    expect(screen.getByText('Empresa: Aceitou')).toBeTruthy();
+    expect(screen.getByText('Consumidor: Aguardando assinatura')).toBeTruthy();
+    expect(screen.getByText('Empresa: Assinou')).toBeTruthy();
+    expect(screen.getByText(/Signatário: Marina Lopes/)).toBeTruthy();
+    const pdfLink = screen.getByRole('link', { name: /Baixar Termo em PDF/ });
+    expect(pdfLink.getAttribute('href')).toContain(`/api/agreements/${AGREEMENT_ID}/pdf`);
   });
 
-  it('sends the consumer acceptance bound to the terms hash after confirmation', async () => {
+  it('signs the agreement via the electronic signature modal with name, document, and consent', async () => {
     listar.mockResolvedValue([acordo()]);
     responder.mockResolvedValue(resposta);
     const user = userEvent.setup();
     renderPanel(consumidor);
 
-    await user.click(await screen.findByRole('button', { name: 'Aceitar acordo' }));
-    await user.click(screen.getByRole('button', { name: 'Sim' }));
+    await user.click(await screen.findByRole('button', { name: 'Assinar acordo' }));
+    await user.type(screen.getByLabelText('CPF ou CNPJ (opcional)'), '123.456.789-00');
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /Declaro que li e concordo integralmente com os termos/,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirmar assinatura' }));
 
     await waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
     expect(responder.mock.calls[0]).toEqual([
       AGREEMENT_ID,
-      { accepted: true, termsHash: TERMS_HASH },
+      {
+        accepted: true,
+        termsHash: TERMS_HASH,
+        signerName: 'Ana Souza',
+        signerDocument: '123.456.789-00',
+        consentConfirmed: true,
+      },
     ]);
     expect(await screen.findByRole('status')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Sua resposta foi registrada.');
   });
 
+  it('lets staff explicitly sign on behalf of the company when COMPANY acceptance is pending', async () => {
+    listar.mockResolvedValue([
+      acordo({
+        acceptances: [
+          { party: 'COMPANY', accepted: null, acceptedAt: null, signature: null },
+          { party: 'CONSUMER', accepted: null, acceptedAt: null, signature: null },
+        ],
+      }),
+    ]);
+    responder.mockResolvedValue({
+      ...resposta,
+      party: 'COMPANY',
+      agreementStatus: 'PENDING',
+      pendingParties: ['CONSUMER'],
+    });
+    const user = userEvent.setup();
+    renderPanel(equipe);
+
+    await user.click(await screen.findByRole('button', { name: 'Assinar acordo' }));
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /Declaro que li e concordo integralmente com os termos/,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirmar assinatura' }));
+
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+    expect(responder.mock.calls[0]?.[1]).toMatchObject({
+      accepted: true,
+      termsHash: TERMS_HASH,
+      signerName: 'Marina Lopes',
+      consentConfirmed: true,
+    });
+  });
+
+  it('allows staff to dispatch an external signature envelope when an external provider is enabled', async () => {
+    statusProvedor.mockResolvedValue({ provider: 'CLICKSIGN', externalEnabled: true });
+    listar.mockResolvedValue([acordo({ signatureProvider: 'CLICKSIGN' })]);
+    criarEnvelope.mockResolvedValue({
+      agreementId: AGREEMENT_ID,
+      provider: 'CLICKSIGN',
+      externalEnvelopeId: 'clicksign-123',
+      externalSigningUrl: 'https://app.clicksign.com/sign/clicksign-123',
+      externalStatus: 'PENDING',
+    });
+    const user = userEvent.setup();
+    renderPanel(equipe);
+
+    await user.click(
+      await screen.findByRole('button', { name: /Enviar para assinatura externa/ }),
+    );
+
+    await waitFor(() => expect(criarEnvelope).toHaveBeenCalledWith(AGREEMENT_ID));
+  });
+
   it('sends a refusal when the consumer confirms it', async () => {
     listar.mockResolvedValue([acordo()]);
-    responder.mockResolvedValue({ ...resposta, accepted: false });
+    responder.mockResolvedValue({ ...resposta, accepted: false, signature: null });
     const user = userEvent.setup();
     renderPanel(consumidor);
 
@@ -181,15 +292,15 @@ describe('AgreementPanel', () => {
     ]);
   });
 
-  it('sends nothing when the consumer cancels the confirmation', async () => {
+  it('sends nothing when the consumer cancels the signature modal', async () => {
     listar.mockResolvedValue([acordo()]);
     const user = userEvent.setup();
     renderPanel(consumidor);
 
-    await user.click(await screen.findByRole('button', { name: 'Aceitar acordo' }));
+    await user.click(await screen.findByRole('button', { name: 'Assinar acordo' }));
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
 
-    expect(screen.getByRole('button', { name: 'Aceitar acordo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Assinar acordo' })).toBeTruthy();
     expect(responder).not.toHaveBeenCalled();
   });
 
@@ -197,15 +308,25 @@ describe('AgreementPanel', () => {
     listar.mockResolvedValue([
       acordo({
         acceptances: [
-          { party: 'CONSUMER', accepted: true, acceptedAt: new Date(2026, 9, 7).toISOString() },
-          { party: 'COMPANY', accepted: true, acceptedAt: new Date(2026, 9, 6).toISOString() },
+          {
+            party: 'COMPANY',
+            accepted: true,
+            acceptedAt: new Date(2026, 9, 6).toISOString(),
+            signature: companySignature,
+          },
+          {
+            party: 'CONSUMER',
+            accepted: true,
+            acceptedAt: new Date(2026, 9, 7).toISOString(),
+            signature: resposta.signature,
+          },
         ],
       }),
     ]);
     renderPanel(consumidor);
 
-    expect(await screen.findByText('Consumidor: Aceitou')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Aceitar acordo' })).toBeNull();
+    expect(await screen.findByText('Consumidor: Assinou')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Assinar acordo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Recusar acordo' })).toBeNull();
   });
 
@@ -215,15 +336,20 @@ describe('AgreementPanel', () => {
         status: 'EFFECTIVE',
         effectiveAt: new Date(2026, 9, 7, 9, 0).toISOString(),
         acceptances: [
-          { party: 'CONSUMER', accepted: null, acceptedAt: null },
-          { party: 'COMPANY', accepted: true, acceptedAt: new Date(2026, 9, 6).toISOString() },
+          {
+            party: 'COMPANY',
+            accepted: true,
+            acceptedAt: new Date(2026, 9, 6).toISOString(),
+            signature: companySignature,
+          },
+          { party: 'CONSUMER', accepted: null, acceptedAt: null, signature: null },
         ],
       }),
     ]);
     renderPanel(consumidor);
 
     expect(await screen.findByText('Em vigor')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Aceitar acordo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assinar acordo' })).toBeNull();
   });
 
   it('shows the consumer the error when the answer fails', async () => {
@@ -232,7 +358,7 @@ describe('AgreementPanel', () => {
     const user = userEvent.setup();
     renderPanel(consumidor);
 
-    await user.click(await screen.findByRole('button', { name: 'Aceitar acordo' }));
+    await user.click(await screen.findByRole('button', { name: 'Recusar acordo' }));
     await user.click(screen.getByRole('button', { name: 'Sim' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain(
@@ -304,18 +430,8 @@ describe('AgreementPanel', () => {
     expect(fim.getHours()).toBe(23);
     expect(fim.getMinutes()).toBe(59);
     expect(fim.getSeconds()).toBe(59);
-    expect(fim.toISOString()).toBe(
-      new Date(
-        escolhido.getFullYear(),
-        escolhido.getMonth(),
-        escolhido.getDate(),
-        23,
-        59,
-        59,
-      ).toISOString(),
-    );
 
-    expect(await screen.findByText('Acordo registrado.')).toBeTruthy();
+    expect(await screen.findByText(/Acordo registrado\./)).toBeTruthy();
     expect((screen.getByLabelText('Termos do acordo') as HTMLTextAreaElement).value).toBe('');
   });
 

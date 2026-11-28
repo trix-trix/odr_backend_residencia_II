@@ -410,9 +410,21 @@ describe('mediation', () => {
       );
       expect(
         (
+          await w.mediatorA.browser.post(`/api/agreements/${proposal.id}/accept`, {
+            accepted: true,
+            termsHash: sha(terms),
+            signerName: 'Mediador A',
+            consentConfirmed: true,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
           await w.consumer.post(`/api/agreements/${proposal.id}/accept`, {
             accepted: true,
             termsHash: sha(terms),
+            signerName: 'Consumidor Teste',
+            consentConfirmed: true,
           })
         ).statusCode,
       ).toBe(200);
@@ -473,9 +485,11 @@ describe('mediation', () => {
         status: 'PENDING',
         mediationId: running.id,
         termsHash: sha(terms),
+        signatureProvider: 'INTERNAL',
+        externalStatus: 'NONE',
         acceptances: [
-          { party: 'COMPANY', accepted: true },
-          { party: 'CONSUMER', accepted: null, acceptedAt: null },
+          { party: 'COMPANY', accepted: null, acceptedAt: null, signature: null },
+          { party: 'CONSUMER', accepted: null, acceptedAt: null, signature: null },
         ],
       });
       const [waiting] = MediationList.parse(
@@ -513,14 +527,41 @@ describe('mediation', () => {
         (await answer(w.consumer, { accepted: true, termsHash: sha('outro') })).statusCode,
       ).toBe(409);
       expect(
-        (await answer(w.mediatorA.browser, { accepted: true, termsHash: sha(terms) })).statusCode,
-      ).toBe(409);
-      expect(
         (await answer(w.mediatorB.browser, { accepted: true, termsHash: sha(terms) })).statusCode,
       ).toBe(404);
+      // Company signs explicitly first: agreement remains PENDING awaiting CONSUMER.
+      const companySigned = await answer(w.mediatorA.browser, {
+        accepted: true,
+        termsHash: sha(terms),
+        signerName: 'Mediador A',
+        signerDocument: '123.456.789-00',
+        consentConfirmed: true,
+      });
+      expect(companySigned.statusCode).toBe(200);
+      expect(AcceptAgreementResponse.parse(companySigned.json())).toMatchObject({
+        agreementId: proposal.id,
+        party: 'COMPANY',
+        accepted: true,
+        agreementStatus: 'PENDING',
+        pendingParties: ['CONSUMER'],
+        signature: {
+          signerName: 'Mediador A',
+          signerIdentifier: '***.456.789-**',
+          provider: 'INTERNAL',
+        },
+      });
+      // Company cannot sign twice.
+      expect(
+        (await answer(w.mediatorA.browser, { accepted: true, termsHash: sha(terms) })).statusCode,
+      ).toBe(409);
+
+      // Consumer signs with cryptographic evidence: agreement becomes EFFECTIVE.
       const accepted = await answer(w.consumer, {
         accepted: true,
         termsHash: sha(terms).toUpperCase(),
+        signerName: 'Ana Consumidora',
+        signerDocument: '987.654.321-11',
+        consentConfirmed: true,
       });
       expect(accepted.statusCode).toBe(200);
       expect(AcceptAgreementResponse.parse(accepted.json())).toMatchObject({
@@ -529,6 +570,11 @@ describe('mediation', () => {
         accepted: true,
         agreementStatus: 'EFFECTIVE',
         pendingParties: [],
+        signature: {
+          signerName: 'Ana Consumidora',
+          signerIdentifier: '***.654.321-**',
+          provider: 'INTERNAL',
+        },
       });
       expect((await answer(w.consumer, { accepted: true, termsHash: sha(terms) })).statusCode).toBe(
         409,
@@ -536,8 +582,23 @@ describe('mediation', () => {
       const [listed] = AgreementList.parse(
         (await w.consumer.get(`/api/tickets/${w.ticketId}/agreements`)).json(),
       );
-      expect(listed).toMatchObject({ status: 'EFFECTIVE', acceptances: [{}, { accepted: true }] });
+      expect(listed).toMatchObject({
+        status: 'EFFECTIVE',
+        acceptances: [{ accepted: true }, { accepted: true }],
+      });
       expect(listed!.effectiveAt).not.toBeNull();
+      expect(listed!.acceptances[0]!.signature?.signatureHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(listed!.acceptances[1]!.signature?.signatureHash).toMatch(/^[0-9a-f]{64}$/);
+
+      // Formal PDF receipt is downloadable by authorized parties and hidden (404) from outsiders.
+      const pdfRes = await w.consumer.get(`/api/agreements/${proposal.id}/pdf`);
+      expect(pdfRes.statusCode).toBe(200);
+      expect(pdfRes.headers['content-type']).toContain('application/pdf');
+      expect(pdfRes.rawPayload.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+      expect((await w.mediatorB.browser.get(`/api/agreements/${proposal.id}/pdf`)).statusCode).toBe(
+        404,
+      );
+
       expect(await events(w.consumer, w.ticketId)).toEqual(
         expect.arrayContaining(['AGREEMENT_RECORDED', 'RESULT_FORMALISED']),
       );
@@ -545,7 +606,7 @@ describe('mediation', () => {
         (await w.mediatorA.browser.get('/api/notifications')).json(),
       );
       expect(staffNotices.data.map((n) => n.content)).toContain(
-        'O acordo do chamado foi aceito e está em vigor.',
+        'O acordo do chamado foi assinado por todas as partes e está em vigor.',
       );
     });
 
