@@ -15,6 +15,7 @@ import { generateAccessKey, hashVerifier } from '../../src/modules/auth/access-k
 import { seedRoles } from '../../src/modules/companies/companies';
 import { toMask } from '../../src/modules/permissions/permissions';
 import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
+import { DEFAULT_FIRST_RESPONSE_DAYS, addCalendarDays } from '../../src/modules/tickets/sla';
 import {
   type Category,
   type Company,
@@ -195,6 +196,8 @@ export function newTicket(
   values: Pick<typeof ticket.$inferInsert, 'companyId' | 'consumerId' | 'categoryId'> &
     Partial<typeof ticket.$inferInsert>,
 ): typeof ticket.$inferInsert {
+  const ts = timestamps();
+  const createdAt = values.createdAt ?? ts.createdAt;
   return {
     id: randomUUID(),
     version: 0,
@@ -203,7 +206,8 @@ export function newTicket(
     details: 'A fatura de agosto trouxe a mesma cobrança duas vezes.',
     status: 'SUBMITTED',
     trackingCode: generateTrackingCode(),
-    ...timestamps(),
+    ...ts,
+    firstResponseDueAt: addCalendarDays(createdAt, DEFAULT_FIRST_RESPONSE_DAYS),
     ...values,
   };
 }

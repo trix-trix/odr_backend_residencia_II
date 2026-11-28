@@ -7,6 +7,7 @@ import {
   NotificationPage,
   SubmitTicketResponse,
   TicketEventList,
+  TicketResponse,
 } from '@residencia/contracts';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -200,5 +201,30 @@ describe('conversations and messages', () => {
       attachmentIds: [randomUUID()],
     });
     expect(response.statusCode).toBe(400);
+  });
+
+  it('records ticket.firstRespondedAt on the first staff reply without overwriting it later', async () => {
+    const w = await world();
+
+    // Consumer message does not set firstRespondedAt
+    expect((await send(w.consumer, w.conversationId, 'Aguardando resposta')).statusCode).toBe(201);
+    const before = TicketResponse.parse((await w.admin.get(`/api/tickets/${w.ticketId}`)).json());
+    expect(before.firstRespondedAt).toBeNull();
+    expect(before.slaStatus).toBe('ON_TRACK');
+
+    // First staff reply sets firstRespondedAt and moves slaStatus to MET
+    expect((await send(w.mediator, w.conversationId, 'Primeira resposta')).statusCode).toBe(201);
+    const afterFirst = TicketResponse.parse(
+      (await w.admin.get(`/api/tickets/${w.ticketId}`)).json(),
+    );
+    expect(afterFirst.firstRespondedAt).not.toBeNull();
+    expect(afterFirst.slaStatus).toBe('MET');
+
+    // Subsequent staff reply preserves the original firstRespondedAt
+    expect((await send(w.mediator, w.conversationId, 'Segunda resposta')).statusCode).toBe(201);
+    const afterSecond = TicketResponse.parse(
+      (await w.admin.get(`/api/tickets/${w.ticketId}`)).json(),
+    );
+    expect(afterSecond.firstRespondedAt).toBe(afterFirst.firstRespondedAt);
   });
 });

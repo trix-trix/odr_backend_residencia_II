@@ -17,6 +17,7 @@ import {
 import { formatDateTime } from '@/lib/format';
 import { ticketTypeLabels } from '@/lib/labels';
 
+import { SlaBadge } from './sla-badge';
 import { PriorityBadge, StatusBadge } from './status-badge';
 
 const statusBadgeClasses: Record<TicketStatus, string> = {
@@ -114,6 +115,9 @@ export function StaffTicketList({
                 <TableHead className="h-12 min-w-40 text-xs font-semibold tracking-wide text-muted-foreground">
                   Situação
                 </TableHead>
+                <TableHead className="h-12 min-w-36 text-xs font-semibold tracking-wide text-muted-foreground">
+                  Prazo (SLA)
+                </TableHead>
                 <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
                   Atribuição
                 </TableHead>
@@ -152,6 +156,9 @@ export function StaffTicketList({
                       status={ticket.status}
                       className={statusBadgeClasses[ticket.status]}
                     />
+                  </TableCell>
+                  <TableCell className="min-w-36 py-3">
+                    <SlaBadge status={ticket.slaStatus} />
                   </TableCell>
                   <TableCell
                     className={`py-3 ${ticket.assigneeId === null ? 'text-muted-foreground' : ''}`}

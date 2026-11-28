@@ -12,7 +12,9 @@ import {
   OriginalAccessRequest,
   PageQuery,
   RefuseMediationRequest,
+  ReopenTicketRequest,
   SendMessageRequest,
+  SlaStatus,
   SuggestionDecisionRequest,
   SurveyAnswerItem,
   UpdateTicketRequest,
@@ -241,5 +243,22 @@ describe('SendMessageRequest', () => {
 
   it('rejects empty content', () => {
     expect(SendMessageRequest.safeParse({ content: '' }).success).toBe(false);
+  });
+});
+
+describe('ReopenTicketRequest and SlaStatus', () => {
+  it('accepts a valid reopen reason and rejects empty or oversized reasons', () => {
+    expect(ReopenTicketRequest.safeParse({ reason: 'Problema voltou a ocorrer' }).success).toBe(
+      true,
+    );
+    expect(ReopenTicketRequest.safeParse({ reason: '   ' }).success).toBe(false);
+    expect(ReopenTicketRequest.safeParse({ reason: 'a'.repeat(501) }).success).toBe(false);
+  });
+
+  it('accepts all SlaStatus values and rejects unknown ones', () => {
+    for (const status of ['ON_TRACK', 'DUE_TODAY', 'OVERDUE', 'MET']) {
+      expect(SlaStatus.safeParse(status).success).toBe(true);
+    }
+    expect(SlaStatus.safeParse('LATE').success).toBe(false);
   });
 });

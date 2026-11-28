@@ -166,6 +166,10 @@ describe('NewTicketPage', () => {
           assigneeId: null,
           createdAt: '2026-01-01T00:00:00.000Z',
           updatedAt: '2026-01-01T00:00:00.000Z',
+          firstResponseDueAt: '2026-01-11T00:00:00.000Z',
+          firstRespondedAt: null,
+          consumerReplyDueAt: null,
+          slaStatus: 'ON_TRACK',
         },
       ],
     );
