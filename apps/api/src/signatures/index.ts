@@ -111,7 +111,8 @@ export function createSignatureClient(
       .update(rawBody, 'utf8')
       .digest('hex');
     const provided = signatureHeader.trim().replace(/^sha256=/i, '');
-    return safeEqual(provided, expectedHmac) || safeEqual(provided, config.webhookSecret);
+    // Only the HMAC is accepted: echoing the raw secret in a header must never authenticate.
+    return safeEqual(provided, expectedHmac);
   }
 
   async function createEnvelope(input: CreateEnvelopeInput): Promise<EnvelopeResult> {
