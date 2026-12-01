@@ -1024,13 +1024,13 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const header =
-        (request.headers['x-signature-webhook-secret'] as string | undefined) ??
-        (request.headers['x-webhook-signature'] as string | undefined);
+      const header = request.headers['x-webhook-signature'] as string | undefined;
       if (!signatures.verifyWebhook(header, JSON.stringify(request.body))) {
         throw httpErrors.unauthorized('Invalid webhook signature');
       }
       const { provider } = request.params;
+      // The HMAC secret belongs to the configured provider; a different :provider is never valid.
+      if (provider !== signatures.provider) throw httpErrors.notFound('Envelope not found');
       const body = request.body;
       // Lookup across companies as table owner, then apply mutations inside withCompany RLS.
       const [ownerRow] = await app.db
@@ -1047,8 +1047,16 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
           .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
           .where(eq(agreement.id, ownerRow.id));
         if (!found || found.agreement.status !== 'PENDING') return;
+        if (found.agreement.signatureProvider !== provider) {
+          throw httpErrors.conflict('Envelope belongs to another signature provider');
+        }
 
-        const now = body.signedAt ? new Date(body.signedAt) : new Date();
+        // Server clock, not body.signedAt: the signing time is evidence and must not be client-chosen.
+        const now = new Date();
+        if (now > found.agreement.acceptanceDeadlineAt) {
+          await expireAgreements(tx, found.ticket.id, now, { all: false });
+          return;
+        }
         const acceptances = await tx
           .select()
           .from(agreementAcceptance)
@@ -1116,7 +1124,7 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
                 ? ('EXPIRED' as const)
                 : ('PENDING' as const);
 
-        await tx
+        const written = await tx
           .update(agreement)
           .set({
             status: nextStatus,
@@ -1129,7 +1137,10 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
               eq(agreement.id, found.agreement.id),
               eq(agreement.version, found.agreement.version),
             ),
-          );
+          )
+          .returning({ id: agreement.id });
+        // Rolls back the acceptance too; the provider retries the webhook.
+        if (written.length === 0) throw httpErrors.conflict('Agreement changed; retry');
 
         if (nextStatus !== 'PENDING') {
           if (nextStatus === 'EXPIRED' && found.agreement.mediationId) {

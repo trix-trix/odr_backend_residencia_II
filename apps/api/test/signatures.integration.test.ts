@@ -135,6 +135,29 @@ describe('External signature provider, webhooks, and offensive-language gate', (
     });
     expect(badWebhook.statusCode).toBe(401);
 
+    // Echoing the raw secret instead of an HMAC is rejected.
+    const rawSecretHook = await harness.app.inject({
+      method: 'POST',
+      url: '/api/webhooks/signatures/CLICKSIGN',
+      headers: { 'x-webhook-signature': WEBHOOK_SECRET },
+      payload: { envelopeId: envelope.externalEnvelopeId, party: 'COMPANY', status: 'SIGNED' },
+    });
+    expect(rawSecretHook.statusCode).toBe(401);
+
+    // A validly signed webhook on another provider's route is rejected.
+    const wrongProviderPayload = {
+      envelopeId: envelope.externalEnvelopeId,
+      party: 'COMPANY',
+      status: 'SIGNED',
+    };
+    const wrongProviderHook = await harness.app.inject({
+      method: 'POST',
+      url: '/api/webhooks/signatures/DOCUSIGN',
+      headers: { 'x-webhook-signature': `sha256=${signWebhook(wrongProviderPayload)}` },
+      payload: wrongProviderPayload,
+    });
+    expect(wrongProviderHook.statusCode).toBe(404);
+
     // Company signs via external provider webhook.
     const companyPayload = {
       envelopeId: envelope.externalEnvelopeId,
