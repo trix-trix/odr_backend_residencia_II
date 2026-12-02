@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeAuditTarget } from '@/features/admin/audit-format';
-import { useAuditLogs, useEmployees } from '@/features/admin/queries';
+import { useAuditLogs, useEmployees, useRoles } from '@/features/admin/queries';
 import { ReportDateFilter } from '@/features/reports/components/report-date-filter';
 import { dateInputToRange } from '@/features/reports/format';
 import { messageForError } from '@/lib/error-messages';
@@ -39,6 +39,11 @@ export function AuditAdminPage() {
     !invalidRange,
   );
   const employees = useEmployees({ pageSize: PAGE_SIZE_MAX });
+  const roles = useRoles();
+  const roleNames = useMemo(
+    () => new Map((roles.data ?? []).map((role) => [role.id, role.name])),
+    [roles.data],
+  );
   const pagination = audit.data?.pagination;
 
   function changeFilter(change: () => void) {
@@ -116,6 +121,7 @@ export function AuditAdminPage() {
       {invalidRange ? null : (
         <AuditList
           entries={audit.data?.data ?? []}
+          roleNames={roleNames}
           loading={audit.isPending}
           error={
             audit.error
@@ -154,11 +160,13 @@ export function AuditAdminPage() {
 
 function AuditList({
   entries,
+  roleNames,
   loading,
   error,
   onRetry,
 }: {
   entries: readonly AuditLogEntry[];
+  roleNames: ReadonlyMap<string, string>;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -196,7 +204,7 @@ function AuditList({
             items={[
               formatDateTime(entry.createdAt),
               `Por ${entry.employeeName ?? 'funcionário removido'}`,
-              describeAuditTarget(entry),
+              describeAuditTarget(entry, roleNames),
             ]}
           />
         </li>

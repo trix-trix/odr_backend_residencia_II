@@ -41,6 +41,19 @@ describe('describeAuditTarget', () => {
     expect(texto).not.toContain('NADA');
   });
 
+  it('names the role of a permissions edit when the role list knows it', () => {
+    const roleId = '3b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32';
+    const entry = {
+      ...entrada('ROLE_PERMISSIONS_UPDATED', { permissions: [] }),
+      targetType: 'ROLE',
+      targetId: roleId,
+    };
+    expect(describeAuditTarget(entry, new Map([[roleId, 'Atendente']]))).toBe(
+      'Cargo: Atendente · Sem permissões',
+    );
+    expect(describeAuditTarget(entry)).toBe('Sem permissões');
+  });
+
   it('summarises a report export', () => {
     expect(describeAuditTarget(entrada('REPORT_EXPORTED', { format: 'CSV', rowCount: 12 }))).toBe(
       'Formato CSV, 12 linhas',

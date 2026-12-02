@@ -4,9 +4,13 @@ import { accessScopeLabels, permissionLabels } from '@/lib/labels';
 
 /**
  * A one-line summary of what the entry touched. The metadata is free-form JSON, so every
- * field is checked before it is shown and anything unexpected is left out.
+ * field is checked before it is shown and anything unexpected is left out. A permissions edit
+ * records only the new set, so its role is named from `roleNames` by the entry's `targetId`.
  */
-export function describeAuditTarget(entry: AuditLogEntry): string | null {
+export function describeAuditTarget(
+  entry: AuditLogEntry,
+  roleNames: ReadonlyMap<string, string> = new Map(),
+): string | null {
   const { metadata } = entry;
   const text = (key: string) => (typeof metadata[key] === 'string' ? metadata[key] : null);
 
@@ -36,7 +40,9 @@ export function describeAuditTarget(entry: AuditLogEntry): string | null {
           return typeof value === 'string' && value in permissionLabels;
         })
         .map((value) => permissionLabels[value]);
-      return labels.length > 0 ? `Permissões: ${labels.join(', ')}` : 'Sem permissões';
+      const roleName = entry.targetId ? roleNames.get(entry.targetId) : undefined;
+      const summary = labels.length > 0 ? `Permissões: ${labels.join(', ')}` : 'Sem permissões';
+      return roleName ? `Cargo: ${roleName} · ${summary}` : summary;
     }
     case 'REPORT_EXPORTED': {
       const format = text('format');
