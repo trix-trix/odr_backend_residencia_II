@@ -21,7 +21,7 @@ import {
   lockAdministrators,
 } from '../permissions/lockout';
 import { fromMask, toMask, unknownBits } from '../permissions/permissions';
-import { assertExpectedVersion } from '../../lib/expected-version';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
 
 const access = { permission: 'INSTALLATION_CONFIGURE' } as const;
 
@@ -94,7 +94,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
               .where(and(eq(role.id, current.id), eq(role.version, current.version)))
               .returning();
             if (!updated) {
-              throw httpErrors.conflict(roleChanged);
+              throw versionConflict(roleChanged);
             }
             await recordAuditEvent(tx, companyId, {
               employeeId: accountOf(request).id,
@@ -158,7 +158,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(role.id, current.id), eq(role.version, current.version)))
             .returning();
           if (!updated) {
-            throw httpErrors.conflict(roleChanged);
+            throw versionConflict(roleChanged);
           }
           if (dropsConfigure) {
             await assertAdministratorRemains(tx, companyId);

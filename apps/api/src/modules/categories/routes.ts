@@ -14,7 +14,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { category, sector } from '../../db/schema';
 import { companyOf } from '../../plugins/company';
-import { assertExpectedVersion } from '../../lib/expected-version';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
 
 const categoryChanged = 'The category changed meanwhile; reload and try again';
 
@@ -153,7 +153,7 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(category.id, request.params.id), eq(category.version, current.version)))
             .returning(selection);
           if (!updated) {
-            throw httpErrors.conflict(categoryChanged);
+            throw versionConflict(categoryChanged);
           }
           return updated;
         });

@@ -14,7 +14,7 @@ import type { Executor, Transaction } from '../../db';
 import { escapeLike } from '../../lib/like';
 import { employee, role, sector } from '../../db/schema';
 import { assertAdministratorRemains, lockAdministrators } from '../permissions/lockout';
-import { assertExpectedVersion } from '../../lib/expected-version';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
 
 const selection = { employee, roleName: role.name, sectorName: sector.name };
 
@@ -188,7 +188,7 @@ export async function updateEmployee(
     .where(and(eq(employee.id, id), eq(employee.version, current.version)))
     .returning({ id: employee.id });
   if (!updated) {
-    throw httpErrors.conflict(employeeChanged);
+    throw versionConflict(employeeChanged);
   }
   if (mayRemoveAdministrator) {
     await assertAdministratorRemains(tx, companyId);

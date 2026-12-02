@@ -260,6 +260,7 @@ describe('administration of the catalog', () => {
 
       const stale = await patch(admin, url, { name: 'Atrasada', version: 0 });
       expect(stale.statusCode, stale.body).toBe(409);
+      expect(stale.json()).toMatchObject({ code: 'VERSION_CONFLICT' });
       expect(await categoryRow(made.id)).toMatchObject({ name: 'Primeira', version: 1 });
 
       // A body carrying only the version changes nothing and is refused as empty.

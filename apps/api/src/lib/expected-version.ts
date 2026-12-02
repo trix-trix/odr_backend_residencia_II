@@ -1,4 +1,12 @@
 import { httpErrors } from '@fastify/sensible';
+import type { ErrorCode } from '@residencia/contracts';
+
+/** A 409 meaning the row changed since the client read it; the error plugin sends its code. */
+export function versionConflict(message: string): Error {
+  return Object.assign(httpErrors.conflict(message), {
+    errorCode: 'VERSION_CONFLICT' satisfies ErrorCode,
+  });
+}
 
 /**
  * Refuses an update whose client read an older version of the row. `undefined` means the client
@@ -10,6 +18,6 @@ export function assertExpectedVersion(
   message: string,
 ): void {
   if (expected !== undefined && expected !== current) {
-    throw httpErrors.conflict(message);
+    throw versionConflict(message);
   }
 }

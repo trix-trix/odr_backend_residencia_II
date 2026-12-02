@@ -16,7 +16,7 @@ import { sector } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import type { Account } from '../auth/account';
-import { assertExpectedVersion } from '../../lib/expected-version';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
 
 const access = { permission: 'SECTOR_MANAGE' } as const;
 
@@ -129,7 +129,7 @@ export const sectorRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(sector.id, id), eq(sector.version, current.version)))
             .returning(selection);
           if (!updated) {
-            throw httpErrors.conflict(sectorChanged);
+            throw versionConflict(sectorChanged);
           }
           return updated;
         });

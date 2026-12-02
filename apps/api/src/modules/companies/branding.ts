@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 
-import { httpErrors } from '@fastify/sensible';
 import {
   AdminCompanyBrandingResponse,
   type CompanyBranding,
@@ -13,11 +12,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { type Company, type CompanyBrandingRow, companyBranding } from '../../db/schema';
 import { companyOf } from '../../plugins/company';
+import { versionConflict } from '../../lib/expected-version';
 
 const adminAccess = { permission: 'INSTALLATION_CONFIGURE' } as const;
 
 const changedMeanwhile = () =>
-  httpErrors.conflict('Company branding changed meanwhile; reload and try again');
+  versionConflict('Company branding changed meanwhile; reload and try again');
 
 async function readBranding(tx: Executor): Promise<CompanyBrandingRow | undefined> {
   const [row] = await tx.select().from(companyBranding);
