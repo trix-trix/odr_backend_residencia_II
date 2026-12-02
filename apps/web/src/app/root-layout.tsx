@@ -246,36 +246,45 @@ function PrimaryNavigation({
   onNavigate,
   collapsed = false,
   consumer = false,
+  grouped = false,
 }: {
   entries: NavEntry[];
   collapsed?: boolean;
   consumer?: boolean;
+  grouped?: boolean;
   onNavigate?: () => void;
 }) {
   if (entries.length === 0) return null;
+  const management = entries.filter(({ to }) => to === '/relatorios' || to === '/administracao');
+  const groups = grouped
+    ? [
+        { name: 'Operações', links: entries.filter((entry) => !management.includes(entry)) },
+        { name: 'Gestão', links: management },
+      ]
+    : [{ name: '', links: entries }];
 
   return (
-    <nav aria-label={onNavigate ? 'Menu principal' : 'Principal'} className="flex flex-col gap-1">
-      {entries.map(({ to, label, icon: Icon, exact }) => (
-        <Link
-          key={to}
-          to={to}
-          activeOptions={{ exact: exact ?? false }}
-          className={cn(linkClass, consumer && 'consumer-nav-link')}
-          title={collapsed ? label : undefined}
-          onClick={onNavigate}
-        >
-          <Icon aria-hidden="true" className="size-4 shrink-0" />
-          <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
-        </Link>
-      ))}
-      {consumer ? (
-        <NotificationsLink
-          className={onNavigate ? cn(linkClass, 'flex') : 'consumer-nav-link'}
-          onClick={onNavigate}
-          variant={collapsed ? 'icon' : 'text'}
-        />
-      ) : null}
+    <nav aria-label={onNavigate ? 'Menu principal' : 'Principal'} className="flex flex-col gap-3">
+      {groups
+        .filter(({ links }) => links.length)
+        .map(({ name, links }) => (
+          <div key={name} className="flex flex-col gap-1">
+            {name && !collapsed && <p className="staff-nav-heading">{name}</p>}
+            {links.map(({ to, label, icon: Icon, exact }) => (
+              <Link
+                key={to}
+                to={to}
+                activeOptions={{ exact: exact ?? false }}
+                className={cn(linkClass, consumer && 'consumer-nav-link')}
+                title={collapsed ? label : undefined}
+                onClick={onNavigate}
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
+              </Link>
+            ))}
+          </div>
+        ))}
     </nav>
   );
 }
@@ -318,6 +327,7 @@ function MobileMenu({
                 entries={entries}
                 onNavigate={close}
                 consumer={account?.kind === 'CONSUMER'}
+                grouped={account?.kind === 'EMPLOYEE'}
               />
             </section>
           ) : null}
@@ -326,11 +336,6 @@ function MobileMenu({
             {account !== null ? (
               <>
                 {greeting ? <p className="px-2.5 py-1 text-sm">{greeting}</p> : null}
-                {account.kind !== 'CONSUMER' && (
-                  <div onClick={close}>
-                    <NotificationsLink className={cn(linkClass, 'flex py-2')} />
-                  </div>
-                )}
                 <Button
                   variant="ghost"
                   className="justify-start"
@@ -390,6 +395,8 @@ export function RootLayout() {
       routeId === '/anonimo' ||
       routeId === '/funcionarios');
   const consumer = account?.kind === 'CONSUMER';
+  const employee = account?.kind === 'EMPLOYEE';
+  const authenticated = consumer || employee;
   const anonymous = consumer && account.anonymous;
   const anonymousTickets = useMyTickets({ page: 1, pageSize: 1 }, anonymous);
   const canStart = !anonymous || anonymousTickets.data?.pagination.total === 0;
@@ -443,9 +450,13 @@ export function RootLayout() {
     <div
       className={cn(
         'flex min-h-svh',
-        visitor ? 'public-shell' : consumer ? 'consumer-shell' : 'bg-muted',
+        visitor
+          ? 'public-shell'
+          : authenticated
+            ? cn('consumer-shell', employee && 'staff-shell')
+            : 'bg-muted',
       )}
-      style={visitor ? publicTheme : consumer ? consumerTheme : undefined}
+      style={visitor ? publicTheme : authenticated ? consumerTheme : undefined}
     >
       <a
         href="#conteudo"
@@ -456,11 +467,11 @@ export function RootLayout() {
       <DocumentTitle />
       <CompanyBrandingEffect />
 
-      {consumer ? (
+      {authenticated ? (
         <aside
           className="consumer-sidebar"
           data-collapsed={collapsed}
-          aria-label="Área do consumidor"
+          aria-label={consumer ? 'Área do consumidor' : 'Área de funcionários'}
         >
           <div className="consumer-sidebar-brand">
             <div className="flex min-w-0 items-center gap-3">
@@ -478,7 +489,11 @@ export function RootLayout() {
                 </span>
               )}
             </div>
-            {!collapsed && <p className="text-sm text-slate-200">Área do consumidor</p>}
+            {!collapsed && (
+              <p className="text-sm text-slate-200">
+                {consumer ? 'Área do consumidor' : 'Área de funcionários'}
+              </p>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -493,7 +508,12 @@ export function RootLayout() {
             </Button>
           </div>
           <div id="consumer-primary-navigation" className="min-h-0 flex-1 overflow-y-auto p-3">
-            <PrimaryNavigation entries={entries} consumer collapsed={collapsed} />
+            <PrimaryNavigation
+              entries={entries}
+              consumer
+              collapsed={collapsed}
+              grouped={employee}
+            />
           </div>
           <div className="border-t border-white/15 p-3">
             <Button
@@ -586,8 +606,8 @@ export function RootLayout() {
           </header>
         ) : (
           <header
-            className={consumer ? 'consumer-header' : 'border-b bg-background'}
-            aria-label={consumer ? 'Cabeçalho da conta' : undefined}
+            className={authenticated ? 'consumer-header' : 'border-b bg-background'}
+            aria-label={authenticated ? 'Cabeçalho da conta' : undefined}
           >
             <div className="flex min-h-16 items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
               {data !== undefined ? (
@@ -600,14 +620,17 @@ export function RootLayout() {
               ) : null}
               <div className="min-w-0 flex-1">
                 <CompanyGroup
-                  displayName={consumer ? companyDisplayName : undefined}
-                  logoUrl={consumer && showLogo ? logoUrl : null}
+                  displayName={authenticated ? companyDisplayName : undefined}
+                  logoUrl={authenticated && showLogo ? logoUrl : null}
                   onLogoError={() => setFailedLogoUrl(logoUrl)}
                 />
               </div>
 
               <div
-                className={cn('shrink-0 items-center gap-2', consumer ? 'flex' : 'hidden lg:flex')}
+                className={cn(
+                  'shrink-0 items-center gap-2',
+                  authenticated ? 'flex' : 'hidden lg:flex',
+                )}
               >
                 {account !== null ? (
                   <>
@@ -650,7 +673,7 @@ export function RootLayout() {
             'flex w-full flex-1 flex-col outline-none',
             redesigned
               ? 'min-w-0'
-              : consumer
+              : authenticated
                 ? 'consumer-main'
                 : 'mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8',
           )}

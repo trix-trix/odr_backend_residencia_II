@@ -97,7 +97,9 @@ describe('StaffTicketList', () => {
     renderList();
 
     const scrollRegion = screen.getByRole('region', { name: 'Tabela de atendimentos' });
-    expect(scrollRegion.className).toContain('overflow-x-auto');
+    expect(scrollRegion.querySelector('[data-slot="table-container"]')?.className).toContain(
+      'overflow-x-auto',
+    );
     expect(scrollRegion.getAttribute('tabindex')).toBe('0');
     expect(scrollRegion.querySelector('table')).not.toBeNull();
     expect(screen.getByText(/Deslize a tabela horizontalmente/)).toBeTruthy();
@@ -110,13 +112,9 @@ describe('StaffTicketList', () => {
     const action = screen.getByRole('button', { name: 'Ver atendimento: Cobrança duplicada' });
     const cell = action.closest('td');
 
-    expect(header.className).toContain('sticky');
-    expect(header.className).toContain('right-0');
-    expect(header.className).toContain('bg-muted');
+    expect(header.className).toContain('staff-table-action');
     expect(header.className).toContain('min-w-32');
-    expect(cell?.className).toContain('sticky');
-    expect(cell?.className).toContain('right-0');
-    expect(cell?.className).toContain('bg-card');
+    expect(cell?.className).toContain('staff-table-action');
     expect(cell?.className).toContain('min-w-32');
     expect(action.textContent).toContain('Detalhes');
   });

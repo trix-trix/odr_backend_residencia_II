@@ -2,7 +2,6 @@ import { useQueries } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
-  BellIcon,
   CircleCheckIcon,
   ClipboardListIcon,
   ClockIcon,
@@ -24,12 +23,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { listTicketAgreements } from '@/features/mediation/api';
 import { mediationKeys } from '@/features/mediation/queries';
 import { mediationEnabled } from '@/lib/features';
-import { notificationTypes } from '@/features/notifications/notification-types';
-import { useMarkNotificationRead, useNotifications } from '@/features/notifications/queries';
+import { RecentNotifications } from '@/features/notifications/components/recent-notifications';
 import { getTicketSatisfaction, listTickets } from '@/features/tickets/api';
 import { StatusBadge } from '@/features/tickets/components/status-badge';
 import { ticketKeys, useMyTickets } from '@/features/tickets/queries';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 
 import { awaitsConsumer } from './followups';
 import { activeStatuses } from './ticket-groups';
@@ -56,8 +54,6 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
       enabled: !anonymous,
     })),
   });
-  const notifications = useNotifications({ page: 1, pageSize: 5 });
-  const markRead = useMarkNotificationRead();
   const firstName = account.name?.trim().split(/\s+/)[0];
   const total = recent.data?.pagination.total;
   const active = counts.slice(0, activeStatuses.length);
@@ -191,72 +187,7 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
           )}
         </section>
 
-        <section
-          className="consumer-surface consumer-dashboard-panel"
-          aria-labelledby="recent-notices"
-        >
-          <header className="consumer-panel-header">
-            <h2 id="recent-notices">Notificações recentes</h2>
-            <Link to="/notificacoes" className="consumer-text-link">
-              Ver central
-            </Link>
-          </header>
-          {notifications.isPending ? (
-            <Skeleton className="m-5 h-24" />
-          ) : notifications.isError ? (
-            <div className="p-5">
-              <QueryError
-                message="Não foi possível carregar as notificações."
-                onRetry={() => void notifications.refetch()}
-              />
-            </div>
-          ) : notifications.data.data.length ? (
-            <ul className="consumer-dashboard-list">
-              {notifications.data.data.map((item) => {
-                const { label, icon: Icon } = notificationTypes[item.type];
-                return (
-                  <li
-                    key={item.id}
-                    className="consumer-notice-preview"
-                    data-unread={item.readAt === null}
-                  >
-                    <span className="consumer-icon">
-                      <Icon aria-hidden />
-                    </span>
-                    <div className="min-w-0 space-y-1">
-                      <p className="font-semibold">{label}</p>
-                      <p className="consumer-caption wrap-anywhere">{item.content}</p>
-                      <p className="consumer-caption">
-                        <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time> ·{' '}
-                        {item.readAt === null ? 'Não lida' : 'Lida'}
-                      </p>
-                      {item.ticketId ? (
-                        <Link
-                          to="/reclamacoes/$ticketId"
-                          params={{ ticketId: item.ticketId }}
-                          className="consumer-text-link"
-                          onClick={() => {
-                            if (item.readAt === null) markRead.mutate(item.id);
-                          }}
-                        >
-                          Abrir atendimento
-                        </Link>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="consumer-empty">
-              <span className="consumer-icon">
-                <BellIcon aria-hidden />
-              </span>
-              <h3>Sem notificações recentes</h3>
-              <p>As atualizações dos seus atendimentos aparecerão aqui.</p>
-            </div>
-          )}
-        </section>
+        <RecentNotifications />
       </div>
     </div>
   );

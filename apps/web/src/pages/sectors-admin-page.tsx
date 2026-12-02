@@ -44,10 +44,11 @@ export function SectorsAdminPage() {
       (account.sectorId != null && account.sectorId === sector.id));
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack staff-admin">
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
+          className="consumer-page-title"
           title="Setores"
           actions={
             canCreate ? (
@@ -92,7 +93,7 @@ export function SectorsAdminPage() {
       )}
 
       {sectors.isSuccess && sectors.data.length > 0 && (
-        <ul className="flex flex-col divide-y rounded-xl border">
+        <ul className="consumer-surface staff-admin-list">
           {sectors.data.map((sector) => (
             <SectorItem
               key={sector.id}
@@ -122,15 +123,13 @@ function SectorItem({
   onToggle: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 p-4">
+    <li className="staff-admin-row">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{sector.name}</span>
-          {!sector.enabled && (
-            <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              Desativado
-            </span>
-          )}
+          <span className="staff-record-status" data-enabled={sector.enabled}>
+            {sector.enabled ? 'Ativo' : 'Desativado'}
+          </span>
         </div>
         {sector.description && (
           <p className="text-sm text-muted-foreground">{sector.description}</p>
@@ -195,7 +194,7 @@ function SectorFormDialog({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} className="staff-dialog">
         <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{sector ? 'Editar setor' : 'Novo setor'}</DialogTitle>

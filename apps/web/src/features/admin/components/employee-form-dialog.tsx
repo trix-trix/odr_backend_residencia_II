@@ -67,7 +67,7 @@ export function EmployeeFormDialog({
 }: EmployeeFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="staff-dialog">
         {/* Mounted only while open, so each opening starts from the employee's current values. */}
         {open && (
           <EmployeeForm

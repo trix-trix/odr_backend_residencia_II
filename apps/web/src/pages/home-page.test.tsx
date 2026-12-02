@@ -123,6 +123,8 @@ function renderHome(sessao: AuthSessionResponse, options: HomeApiOptions = {}) {
     const url = new URL(String(input), 'http://localhost');
     if (url.pathname === '/api/auth/session') return json(sessao);
     if (url.pathname === '/api/notifications/unread-count') return json({ count: 0 });
+    if (url.pathname === '/api/notifications')
+      return json({ data: [], pagination: { page: 1, pageSize: 5, total: 0, totalPages: 0 } });
     if (url.pathname === '/api/tickets') {
       const status = url.searchParams.get('status') as TicketStatus | null;
       if (status === options.failStatusOnce && !failedStatus) {
@@ -316,11 +318,20 @@ describe('HomePage', () => {
   });
 
   it('offers the staff queue to an employee who views all tickets, and no complaint links', async () => {
-    renderHome(equipe(['TICKET_VIEW_ALL']));
+    const fetchMock = renderHome(equipe(['TICKET_VIEW_ALL']), { total: 23, recent: recentTickets });
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('heading', { name: 'Meus atendimentos' })).toBeTruthy();
+    expect(main.getByRole('heading', { name: 'Atendimentos recentes' })).toBeTruthy();
+    expect(await main.findByText('23')).toBeTruthy();
+    const reads = fetchMock.mock.calls
+      .map(([url]) => new URL(String(url), 'http://localhost'))
+      .filter(({ pathname }) => pathname === '/api/tickets');
+    expect(reads).toHaveLength(4);
+    expect(reads.every(({ searchParams }) => !searchParams.has('assigneeId'))).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/reports'))).toBe(
+      false,
+    );
     expect(main.getByRole('link', { name: 'Ver todos' }).getAttribute('href')).toBe(
       '/atendimentos',
     );
@@ -338,12 +349,20 @@ describe('HomePage', () => {
     await main.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const summary = within(await main.findByRole('region', { name: 'Resumo dos atendimentos' }));
     expect(summary.getByRole('heading', { name: 'Em atendimento' })).toBeTruthy();
-    expect(summary.getByText('4')).toBeTruthy();
+    expect(
+      await within(
+        summary.getByRole('heading', { name: 'Em atendimento' }).closest('article')!,
+      ).findByText('4'),
+    ).toBeTruthy();
     expect(summary.getByRole('heading', { name: 'Em mediação' })).toBeTruthy();
-    expect(summary.getByText('2')).toBeTruthy();
-    expect(main.getByText('Produto com defeito')).toBeTruthy();
-    expect(main.getByText('Cobrança indevida')).toBeTruthy();
-    expect(main.getByText('ABCD-EFGH-IJKL')).toBeTruthy();
+    expect(
+      await within(
+        summary.getByRole('heading', { name: 'Em mediação' }).closest('article')!,
+      ).findByText('2'),
+    ).toBeTruthy();
+    expect(await main.findByText('Produto com defeito')).toBeTruthy();
+    expect(main.getByText(/Cobrança indevida/)).toBeTruthy();
+    expect(main.getAllByText('ABCD-EFGH-IJKL').length).toBeGreaterThan(0);
     expect(main.getByText(formatDateTime(recentTickets[0].updatedAt))).toBeTruthy();
     const ticketLink = main.getByRole('link', {
       name: 'Abrir atendimento ABCD-EFGH-IJKL: Produto com defeito',
@@ -352,12 +371,12 @@ describe('HomePage', () => {
     expect(ticketLink.getAttribute('href')).toBe(`/reclamacoes/${recentTickets[0].id}`);
     expect(main.queryByText('Concluídos hoje')).toBeNull();
     expect(main.queryByText('Conversas recentes')).toBeNull();
-    expect(main.getByText('Aqui você pode acompanhar seus atendimentos e conversas.')).toBeTruthy();
+    expect(main.getByText('Atendimentos atribuídos a você')).toBeTruthy();
 
     const ticketRequests = fetchMock.mock.calls
       .map(([input]) => new URL(String(input), 'http://localhost'))
       .filter((url) => url.pathname === '/api/tickets');
-    expect(ticketRequests).toHaveLength(3);
+    expect(ticketRequests).toHaveLength(4);
     expect(ticketRequests.every((url) => url.searchParams.get('assigneeId') === EMPLOYEE_ID)).toBe(
       true,
     );
@@ -380,9 +399,11 @@ describe('HomePage', () => {
       failStatusOnce: 'IN_SERVICE',
     });
 
-    const alert = await screen.findByRole('alert');
-    await userEvent.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
-    expect(await screen.findByRole('heading', { name: 'Em atendimento' })).toBeTruthy();
+    const metric = (await screen.findByRole('heading', { name: 'Em atendimento' })).closest(
+      'article',
+    )!;
+    await userEvent.click(await within(metric).findByRole('button', { name: 'Tentar de novo' }));
+    expect(await within(metric).findByText('3')).toBeTruthy();
     expect(
       fetchMock.mock.calls.filter(
         ([input]) =>
@@ -403,13 +424,13 @@ describe('HomePage', () => {
       fetchMock.mock.calls.filter(
         ([input]) => new URL(String(input), 'http://localhost').pathname === '/api/tickets',
       ),
-    ).toHaveLength(4);
+    ).toHaveLength(5);
   });
 
   it('offers the mediations to an employee who conducts them', async () => {
     renderHome(equipe(['MEDIATION_CONDUCT']));
 
-    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
     expect(main.getByRole('link', { name: 'Abrir mediações' }).getAttribute('href')).toBe(
       '/mediacoes',
@@ -417,13 +438,13 @@ describe('HomePage', () => {
     expect(main.queryByRole('link', { name: 'Abrir atendimentos' })).toBeNull();
   });
 
-  it('shows only the title to an employee without staff permissions', async () => {
+  it('keeps notifications available to an employee without queue or administration permissions', async () => {
     const fetchMock = renderHome(equipe([]));
 
-    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
-    expect(main.queryByRole('link')).toBeNull();
-    expect(main.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(main.queryByRole('region', { name: 'Atalhos de trabalho' })).toBeNull();
+    expect(main.queryByRole('region', { name: 'Resumo dos atendimentos' })).toBeNull();
     expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/tickets'))).toBe(
       false,
     );
@@ -432,9 +453,9 @@ describe('HomePage', () => {
   it('offers the administration card to an employee with an administration permission', async () => {
     renderHome(equipe(['INSTALLATION_CONFIGURE']));
 
-    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByText('Gerencie categorias, setores, equipe e cargos.')).toBeTruthy();
+    expect(main.getByText('Acesse as configurações disponíveis para o seu perfil.')).toBeTruthy();
     expect(main.getByRole('link', { name: 'Abrir administração' }).getAttribute('href')).toBe(
       '/administracao',
     );
@@ -455,7 +476,7 @@ describe('HomePage', () => {
   it('offers the reports card to an employee with REPORT_VIEW', async () => {
     renderHome(equipe(['REPORT_VIEW']));
 
-    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina' });
+    await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
     expect(main.getByRole('link', { name: 'Abrir relatórios' }).getAttribute('href')).toBe(
       '/relatorios',
@@ -467,6 +488,8 @@ describe('HomePage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'Relatórios' }).getAttribute('href')).toBe('/relatorios');
+    expect(main.getByRole('link', { name: 'Abrir relatórios' }).getAttribute('href')).toBe(
+      '/relatorios',
+    );
   });
 });

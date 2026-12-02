@@ -17,23 +17,40 @@ export function AdminPage() {
   );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack staff-admin">
       <PageHeading
         title="Administração"
+        className="consumer-page-title"
         description="Configure como a empresa recebe e distribui os chamados."
       />
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {visibleSections.map((section) => (
-          <NavCard
-            key={section.to}
-            to={section.to}
-            icon={section.icon}
-            title={section.title}
-            description={section.description}
-          />
+      {[
+        {
+          name: 'Operação e acesso',
+          items: visibleSections.filter(({ to }) => to !== '/administracao/identidade'),
+        },
+        {
+          name: 'Personalização',
+          items: visibleSections.filter(({ to }) => to === '/administracao/identidade'),
+        },
+      ]
+        .filter(({ items }) => items.length)
+        .map(({ name, items }) => (
+          <section key={name} className="consumer-stack" aria-label={name}>
+            <h2 className="text-lg font-semibold">{name}</h2>
+            <div className="staff-admin-grid">
+              {items.map((section) => (
+                <NavCard
+                  key={section.to}
+                  to={section.to}
+                  icon={section.icon}
+                  title={section.title}
+                  description={section.description}
+                />
+              ))}
+            </div>
+          </section>
         ))}
-      </div>
     </div>
   );
 }

@@ -84,7 +84,12 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(5);
+    expect(
+      within(main.getByRole('region', { name: 'Operação e acesso' })).getAllByRole('link'),
+    ).toHaveLength(4);
+    expect(
+      within(main.getByRole('region', { name: 'Personalização' })).getAllByRole('link'),
+    ).toHaveLength(1);
     expect(main.getByRole('link', { name: 'Abrir Categorias' }).getAttribute('href')).toBe(
       '/administracao/categorias',
     );

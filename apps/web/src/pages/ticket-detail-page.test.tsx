@@ -333,7 +333,21 @@ describe('TicketDetailPage', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Resolução' })).toBeTruthy();
 
+    const controls = screen.getByRole('complementary', { name: 'Gerenciamento do atendimento' });
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('false');
+    await userEvent.click(screen.getByRole('tab', { name: 'Conversa' }));
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('true');
+    expect(controls.tabIndex).toBe(0);
+    expect(within(controls).getByRole('heading', { name: 'Resolução' })).toBeTruthy();
+
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('false');
     expect(await screen.findByRole('heading', { level: 2, name: 'Histórico' })).toBeTruthy();
 
     await userEvent.click(screen.getByRole('tab', { name: 'Detalhes do cliente' }));

@@ -12,6 +12,7 @@ import { messageForError } from '@/lib/error-messages';
 type TicketAttachmentsProps = {
   ticketId: string;
   consumer?: boolean;
+  enhanced?: boolean;
 };
 
 function AttachmentItem({
@@ -64,7 +65,11 @@ function AttachmentItem({
   );
 }
 
-export function TicketAttachments({ ticketId, consumer = false }: TicketAttachmentsProps) {
+export function TicketAttachments({
+  ticketId,
+  consumer = false,
+  enhanced = consumer,
+}: TicketAttachmentsProps) {
   const { data, error, isPending, isError, refetch } = useTicketAttachments(ticketId);
 
   return (
@@ -87,7 +92,7 @@ export function TicketAttachments({ ticketId, consumer = false }: TicketAttachme
           }}
         />
       ) : data.length === 0 ? (
-        consumer ? (
+        enhanced ? (
           <div className="consumer-empty">
             <span className="consumer-icon">
               <FileIcon aria-hidden />
@@ -100,7 +105,7 @@ export function TicketAttachments({ ticketId, consumer = false }: TicketAttachme
       ) : (
         <ul className="divide-y">
           {data.map((attachment) => (
-            <AttachmentItem key={attachment.id} attachment={attachment} consumer={consumer} />
+            <AttachmentItem key={attachment.id} attachment={attachment} consumer={enhanced} />
           ))}
         </ul>
       )}

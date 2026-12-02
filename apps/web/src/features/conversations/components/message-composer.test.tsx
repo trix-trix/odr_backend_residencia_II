@@ -55,8 +55,12 @@ function textbox() {
   return screen.getByLabelText('Mensagem') as HTMLTextAreaElement;
 }
 
-function fileInput() {
-  return screen.getByLabelText('Anexar arquivos') as HTMLInputElement;
+async function attach(user: ReturnType<typeof userEvent.setup>, files: File | File[]) {
+  const actions = screen.getByRole('button', { name: 'Ações da mensagem' });
+  actions.focus();
+  await user.keyboard('{Enter}');
+  await user.upload(await screen.findByLabelText('Anexar arquivos'), files);
+  await user.keyboard('{Escape}');
 }
 
 beforeEach(() => {
@@ -108,7 +112,7 @@ describe('MessageComposer', () => {
     const { user } = renderComposer();
     const file = photo();
 
-    await user.upload(fileInput(), file);
+    await attach(user, file);
     await user.type(textbox(), 'Olá');
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
@@ -126,7 +130,7 @@ describe('MessageComposer', () => {
       .mockResolvedValueOnce({} as AttachmentResponse)
       .mockRejectedValueOnce(new Error('falhou'));
 
-    await user.upload(fileInput(), [first, second]);
+    await attach(user, [first, second]);
     await user.type(textbox(), 'Olá');
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
@@ -149,7 +153,7 @@ describe('MessageComposer', () => {
     const { user } = renderComposer();
     send.mockRejectedValueOnce(new Error('x'));
 
-    await user.upload(fileInput(), photo());
+    await attach(user, photo());
     await user.type(textbox(), 'Olá');
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
@@ -166,12 +170,12 @@ describe('MessageComposer', () => {
   it('refuses an unsupported type and removes a chosen file on request', async () => {
     const { user } = renderComposer();
 
-    await user.upload(fileInput(), video());
+    await attach(user, video());
     expect(screen.getByText(/Esse formato de arquivo não é aceito/).textContent).toContain(
       'video.mp4:',
     );
 
-    await user.upload(fileInput(), photo());
+    await attach(user, photo());
     expect(screen.getByText('foto.png')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Remover foto.png' }));
 

@@ -39,7 +39,7 @@ import { useTicket, useTicketEvents } from '@/features/tickets/queries';
 import { ApiRequestError } from '@/lib/api/client';
 import { messageForError } from '@/lib/error-messages';
 import { formatDateTime } from '@/lib/format';
-import { ticketEventKindLabels } from '@/lib/labels';
+import { ticketEventKindLabels, ticketTypeLabels } from '@/lib/labels';
 import { hasAnyPermission } from '@/lib/permissions';
 
 const ticketRoute = getRouteApi('/reclamacoes/$ticketId');
@@ -52,7 +52,7 @@ export function TicketDetailPage() {
   const account = session?.account ?? null;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="staff-workspace-page flex flex-col gap-8">
       {account?.kind === 'EMPLOYEE' ? (
         <BackLink to="/atendimentos">Atendimentos</BackLink>
       ) : (
@@ -69,6 +69,7 @@ export function TicketDetailPage() {
         <>
           {account?.kind === 'EMPLOYEE' ? (
             <StaffTicketDetail
+              key={ticketId}
               ticket={ticket.data}
               ticketId={ticketId}
               account={account}
@@ -212,6 +213,7 @@ function ConsumerTicketDetail({
           {chatOpened ? (
             <div className="consumer-surface consumer-detail-panel consumer-chat">
               <ConversationPanel
+                visible={tab === 'conversa'}
                 ticketId={ticket.id}
                 readOnly={account ? conversationReadOnlyReason(ticket, account) : null}
                 viewerId={account?.id}
@@ -262,6 +264,25 @@ function StaffTicketDetail({
   eventsError: string | null;
   onRetryEvents: () => void;
 }) {
+  const [tab, setTab] = useState(() =>
+    window.location.hash === '#responder' ? 'conversa' : 'resposta',
+  );
+  const [chatOpened, setChatOpened] = useState(window.location.hash === '#responder');
+  const mediationId = mediationEnabled() ? ticketId : '';
+  const mediations = useTicketMediations(mediationId);
+  const agreements = useTicketAgreements(mediationId);
+  const canManageAgreement = hasAnyPermission(account, [
+    'MEDIATION_CONDUCT',
+    'MEDIATION_FORMALIZE',
+  ]);
+  const showMediation = Boolean(
+    mediationId &&
+    (canManageAgreement ||
+      ticket.resolutionPath === 'MEDIATION' ||
+      ticket.status === 'IN_MEDIATION' ||
+      mediations.data?.length ||
+      agreements.data?.length),
+  );
   const canTriage =
     ticket.status !== 'CLOSED' &&
     hasAnyPermission(account, ['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN']);
@@ -273,15 +294,15 @@ function StaffTicketDetail({
     ?.actor.name;
 
   return (
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:gap-6">
-      <div className="lg:col-span-2">
+    <div className="staff-case-grid" data-conversation-open={tab === 'conversa'}>
+      <header className="consumer-surface consumer-case-header staff-case-title">
         <PageHeading
           title={
             <>
               Atendimento <span className="font-mono text-primary">#{ticket.trackingCode}</span>
             </>
           }
-          className="text-2xl"
+          className="consumer-page-title"
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge
@@ -303,30 +324,47 @@ function StaffTicketDetail({
             </div>
           }
         />
-      </div>
+        <p className="text-base font-semibold wrap-anywhere">{ticket.problem}</p>
+        <p className="consumer-caption">
+          {ticketTypeLabels[ticket.type]} · {ticket.categoryName} ·{' '}
+          {ticket.sectorName ?? 'Sem setor'} · {ticket.assignee?.name ?? 'Sem responsável'}
+        </p>
+        <p className="consumer-caption">
+          Registro em {formatDateTime(ticket.createdAt)} · Atualizado em{' '}
+          {formatDateTime(ticket.updatedAt)}
+        </p>
+      </header>
 
-      <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-6 lg:col-span-2">
-        <TicketDetail ticket={ticket} staffView />
-        <div className="mt-6 border-t pt-5">
-          <TicketAttachments ticketId={ticketId} />
-        </div>
-      </section>
-
-      <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-start-1 lg:row-start-3">
-        <Tabs defaultValue="resposta" className="gap-5">
-          <TabsList
-            variant="line"
-            className="h-auto w-full justify-start gap-2 overflow-x-auto rounded-none border-b px-0 pb-1"
-          >
-            <TabsTrigger value="resposta" className="px-3 py-2 data-active:text-primary">
-              Resposta
+      <section className="consumer-surface consumer-detail-panel staff-case-content min-w-0">
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            setTab(next);
+            if (next === 'conversa') setChatOpened(true);
+          }}
+          className="min-w-0 gap-5"
+        >
+          <TabsList variant="line" aria-label="Seções do atendimento" className="consumer-tabs">
+            <TabsTrigger value="resposta" className="consumer-tab">
+              Resumo
             </TabsTrigger>
-            <TabsTrigger value="historico" className="px-3 py-2 data-active:text-primary">
+            <TabsTrigger value="conversa" className="consumer-tab">
+              Conversa
+            </TabsTrigger>
+            <TabsTrigger value="historico" className="consumer-tab">
               Histórico
             </TabsTrigger>
-            <TabsTrigger value="cliente" className="px-3 py-2 data-active:text-primary">
+            <TabsTrigger value="anexos" className="consumer-tab">
+              Anexos
+            </TabsTrigger>
+            <TabsTrigger value="cliente" className="consumer-tab">
               Detalhes do cliente
             </TabsTrigger>
+            {showMediation && (
+              <TabsTrigger value="acordos" className="consumer-tab">
+                Mediação e acordos
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="resposta" className="min-w-0">
@@ -360,7 +398,15 @@ function StaffTicketDetail({
                 {latestUpdate.note ? (
                   <p className="break-words whitespace-pre-wrap">{latestUpdate.note}</p>
                 ) : latestUpdate.kind === 'REPLIED' ? (
-                  <a href="#responder" className="w-fit text-sm font-medium text-primary underline">
+                  <a
+                    href="#responder"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setTab('conversa');
+                      setChatOpened(true);
+                    }}
+                    className="w-fit text-sm font-medium text-primary underline"
+                  >
                     Ver mensagem na conversa
                   </a>
                 ) : (
@@ -372,7 +418,35 @@ function StaffTicketDetail({
                 <EmptyDescription>Ainda não há resposta registrada no histórico.</EmptyDescription>
               </Empty>
             )}
+            <div className="mt-6 border-t pt-5">
+              <TicketDetail ticket={ticket} staffView />
+            </div>
           </TabsContent>
+
+          <TabsContent value="conversa" keepMounted className="min-w-0">
+            <section id="responder" className="consumer-chat staff-case-chat scroll-mt-20">
+              {chatOpened && (
+                <ConversationPanel
+                  visible={tab === 'conversa'}
+                  ticketId={ticketId}
+                  readOnly={conversationReadOnlyReason(ticket, account)}
+                  viewerId={account.id}
+                  attendantName={consumerName}
+                />
+              )}
+            </section>
+          </TabsContent>
+          <TabsContent value="anexos" className="min-w-0">
+            <TicketAttachments ticketId={ticketId} enhanced />
+          </TabsContent>
+          {showMediation && (
+            <TabsContent value="acordos" keepMounted className="min-w-0">
+              <div className="consumer-stack consumer-agreements">
+                <MediationPanel ticketId={ticketId} account={account} />
+                <AgreementPanel ticketId={ticketId} account={account} />
+              </div>
+            </TabsContent>
+          )}
 
           <TabsContent value="historico" className="min-w-0">
             <TicketTimeline
@@ -410,7 +484,11 @@ function StaffTicketDetail({
         </Tabs>
       </section>
 
-      <aside className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-3">
+      <aside
+        className="consumer-stack staff-case-controls"
+        aria-label="Gerenciamento do atendimento"
+        tabIndex={tab === 'conversa' ? 0 : undefined}
+      >
         <TicketAiSummary ticketId={ticketId} />
         <ReopenTicketPanel ticket={ticket} account={account} />
         <TicketSatisfactionPanel ticket={ticket} account={account} />
@@ -424,29 +502,7 @@ function StaffTicketDetail({
             <TicketResolutionActions ticket={ticket} account={account} />
           </section>
         ) : null}
-        {mediationEnabled() ? (
-          <>
-            <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-              <MediationPanel ticketId={ticketId} account={account} />
-            </section>
-            <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-              <AgreementPanel ticketId={ticketId} account={account} />
-            </section>
-          </>
-        ) : null}
       </aside>
-
-      <section
-        id="responder"
-        className="min-w-0 scroll-mt-20 rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-span-2 lg:row-start-4"
-      >
-        <ConversationPanel
-          ticketId={ticketId}
-          readOnly={conversationReadOnlyReason(ticket, account)}
-          viewer="EMPLOYEE"
-          viewerId={account.id}
-        />
-      </section>
     </div>
   );
 }

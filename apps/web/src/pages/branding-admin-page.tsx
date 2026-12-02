@@ -134,6 +134,7 @@ export function BrandingAdminPage() {
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
+          className="consumer-page-title"
           title="Identidade visual"
           description="Personalize o logotipo, as cores, os termos de uso e os canais de atendimento exibidos aos consumidores."
         />
@@ -270,7 +271,7 @@ function BrandingAdminForm({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
+      <Card className="consumer-surface">
         <CardHeader>
           <CardTitle>Dados da empresa</CardTitle>
           <CardDescription>
@@ -328,9 +329,9 @@ function BrandingAdminForm({
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <div className="flex flex-col gap-6">
-            <Card>
+            <Card className="consumer-surface">
               <CardHeader>
                 <CardTitle>Logotipo</CardTitle>
                 <CardDescription>
@@ -398,7 +399,7 @@ function BrandingAdminForm({
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="consumer-surface">
               <CardHeader>
                 <CardTitle>Cores do tema</CardTitle>
                 <CardDescription>
@@ -465,7 +466,7 @@ function BrandingAdminForm({
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="consumer-surface">
               <CardHeader>
                 <CardTitle>Textos institucionais</CardTitle>
                 <CardDescription>
@@ -578,7 +579,7 @@ function BrandingLivePreview({
   const surfaceFg = validBackground ? contrastForegroundFor(validBackground) : 'var(--foreground)';
 
   return (
-    <Card className="lg:sticky lg:top-6">
+    <Card className="consumer-surface xl:sticky xl:top-24">
       <CardHeader>
         <CardTitle>Prévia visual</CardTitle>
         <CardDescription>

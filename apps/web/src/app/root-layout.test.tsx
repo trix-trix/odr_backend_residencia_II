@@ -142,7 +142,7 @@ describe('RootLayout', () => {
     );
     expect(sidebar.getByText('ODR')).toBeTruthy();
     expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
-    expect(await sidebar.findByRole('link', { name: /Notificações/ })).toBeTruthy();
+    expect(sidebar.queryByRole('link', { name: /Notificações/ })).toBeNull();
     await userEvent.click(sidebar.getByRole('button', { name: 'Recolher menu lateral' }));
     expect(
       sidebar.getByRole('button', { name: 'Expandir menu lateral' }).getAttribute('aria-expanded'),
@@ -293,15 +293,21 @@ describe('RootLayout', () => {
     expect(screen.getByText('Mediadora')).toBeTruthy();
   });
 
-  it('keeps employee navigation permission-filtered in the responsive menu', async () => {
+  it('keeps employee navigation permission-filtered in the responsive menu with keyboard access', async () => {
     stubServer(equipe(['TICKET_VIEW_ASSIGNED']));
     renderApp();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
+    const trigger = await screen.findByRole('button', { name: 'Abrir menu de navegação' });
+    trigger.focus();
+    await userEvent.keyboard('{Enter}');
     const nav = within(await screen.findByRole('navigation', { name: 'Menu principal' }));
     expect(await nav.findByRole('link', { name: 'Início' })).toBeTruthy();
     expect(nav.getByRole('link', { name: 'Atendimentos' })).toBeTruthy();
     expect(nav.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Notificações' })).toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
   });
 
   it('offers the mediations link to an employee who conducts mediations', async () => {

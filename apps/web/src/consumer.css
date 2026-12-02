@@ -481,32 +481,6 @@
   top: 0;
   right: calc(100% + 0.35rem);
 }
-.consumer-chat > section {
-  height: auto;
-  max-height: none;
-  min-height: 0;
-}
-.consumer-chat ol[aria-label='Mensagens'] {
-  max-height: min(52dvh, 32rem);
-  display: grid;
-  align-content: start;
-  gap: 0.65rem;
-  border-radius: 0.8rem;
-  background: #f5f8fc;
-  padding: 0.85rem;
-}
-.consumer-chat li[data-direction] > article {
-  min-width: 0;
-  max-width: min(92%, 42rem);
-  overflow-wrap: anywhere;
-}
-.consumer-chat li[data-direction='sent'] a {
-  color: inherit;
-}
-.consumer-chat form {
-  background: white;
-  border-color: var(--consumer-border);
-}
 .consumer-survey {
   border-inline-start: 4px solid var(--primary);
 }
