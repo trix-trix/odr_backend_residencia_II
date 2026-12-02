@@ -349,8 +349,9 @@ WebSocket signaling later, using separate keys/channels.
   Agreements carry the SHA-256 of their terms, which a party echoes to accept,
   and expire at their deadline when read or answered.
 - [x] Apply the agreed case outcome after mediation ends: refusal and no
-  agreement return the chamado to `IN_SERVICE`; agreement leaves it
-  `IN_MEDIATION` until staff resolve it. Closing a mediation never resolves it.
+  agreement return the chamado to `IN_SERVICE`; an agreement taking effect
+  resolves it (terms as the resolution) and opens the survey (2026-12-02).
+  Closing a mediation by itself never resolves it.
 - [ ] Decide the mediation response deadline (`response_deadline_at` exists and
   is never set) and whether an unanswered agreement should expire by a job
   rather than when next read. `NoAgreementReason.DEADLINE_EXPIRED` with
@@ -504,8 +505,8 @@ Settled by the product owner; each still needs implementing unless marked done.
   event is addressed to them (resolution, agreement, no agreement, formalised result).
 - **Anonymous contact details:** not added; upgrading to an identified account is the
   only path.
-- **Agreement in effect:** resolves the chamado automatically and opens the survey;
-  staff may reopen.
+- **Agreement in effect (built):** resolves the chamado automatically and opens the
+  survey; staff may reopen.
 - **Mediation deadlines:** per-company settings for the mediation response and
   agreement-acceptance deadlines, default 10 days; expiry marks `DEADLINE_EXPIRED`;
   the UI shows countdowns.

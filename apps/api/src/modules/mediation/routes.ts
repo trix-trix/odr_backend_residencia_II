@@ -4,6 +4,7 @@ import { httpErrors } from '@fastify/sensible';
 import {
   AcceptAgreementRequest,
   AcceptAgreementResponse,
+  type ActorKind,
   type AgreementParty,
   AgreementResponse,
   type AgreementSignatureEvidence,
@@ -60,7 +61,9 @@ import {
   requireOwnerOrSupervisor,
   requireStatus,
 } from '../tickets/actions';
+import { DEFAULT_CONSUMER_REPLY_DAYS, addCalendarDays } from '../tickets/sla';
 import { readable } from '../tickets/routes';
+import { openSatisfactionSurvey } from '../surveys/open';
 import { buildAgreementPdf } from './agreement-pdf';
 import {
   activeMediation,
@@ -75,7 +78,18 @@ import {
 // otherwise) and every step lands in the chamado's andamento. Each step that appends to it also
 // writes the chamado version-matched, so two staff steps on one chamado cannot interleave.
 
-type TicketChange = Partial<Pick<Ticket, 'status' | 'assigneeId' | 'resolutionPath'>>;
+type TicketChange = Partial<
+  Pick<
+    Ticket,
+    | 'status'
+    | 'assigneeId'
+    | 'resolutionPath'
+    | 'resolution'
+    | 'resolvedAt'
+    | 'firstRespondedAt'
+    | 'consumerReplyDueAt'
+  >
+>;
 
 interface Step {
   companyId: string;
@@ -110,6 +124,67 @@ async function recordStep(
     note,
     notePublic,
     occurredAt: step.now,
+  });
+}
+
+const RESOLVED_BY_AGREEMENT =
+  'O acordo do seu chamado está em vigor e o chamado foi resolvido. Conte como foi o atendimento na pesquisa de satisfação.';
+
+/**
+ * An agreement in effect resolves the chamado: its terms become the resolution, any mediation
+ * still open ends with its conversation, and the survey opens. Staff may still reopen it. Returns
+ * the change for the caller's version-matched write, empty when the chamado is not in work (it was
+ * resolved meanwhile, say), and whether it resolves.
+ */
+async function settleEffectiveAgreement(
+  tx: Executor,
+  current: Ticket,
+  effective: Agreement,
+  now: Date,
+): Promise<{ set: TicketChange; resolved: boolean }> {
+  if (!IN_WORK.includes(current.status)) return { set: {}, resolved: false };
+  const running = await activeMediation(tx, current.id);
+  if (running) await updateMediation(tx, running, { status: 'CLOSED', closedAt: now }, now);
+  await closeMediationConversation(tx, current.id, now);
+  await openSatisfactionSurvey(tx, current, now);
+  return {
+    resolved: true,
+    set: {
+      status: 'RESOLVED',
+      resolution: effective.terms.slice(0, 5000),
+      resolutionPath:
+        effective.mediationId !== null || current.status === 'IN_MEDIATION'
+          ? 'MEDIATION'
+          : (current.resolutionPath ?? 'NEGOTIATION'),
+      resolvedAt: now,
+      firstRespondedAt: current.firstRespondedAt ?? now,
+      consumerReplyDueAt: addCalendarDays(now, DEFAULT_CONSUMER_REPLY_DAYS),
+    },
+  };
+}
+
+/**
+ * The RESOLVED entry that follows RESULT_FORMALISED. A millisecond later, so the andamento, which
+ * orders by time, always reads formalised before resolved.
+ */
+async function recordAgreementResolution(
+  tx: Executor,
+  companyId: string,
+  current: Ticket,
+  effective: Agreement,
+  actor: { kind: ActorKind; id: string | null },
+  now: Date,
+) {
+  await tx.insert(ticketEvent).values({
+    id: randomUUID(),
+    version: 0,
+    companyId,
+    ticketId: current.id,
+    kind: 'RESOLVED',
+    actorKind: actor.kind,
+    actorId: actor.id,
+    note: `Resolvido pelo acordo em vigor: ${effective.terms}`.slice(0, 500),
+    occurredAt: new Date(now.getTime() + 1),
   });
 }
 
@@ -518,7 +593,8 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
             'A mediação do seu chamado terminou sem acordo. O atendimento continua.',
           );
         } else {
-          // The chamado stays IN_MEDIATION until staff resolve it, which opens the survey.
+          // An agreement taking effect resolves the chamado and closes its mediation, so this only
+          // runs for one that took effect before that rule; staff then resolve it themselves.
           await recordStep(
             tx,
             found.ticket,
@@ -843,22 +919,48 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
           const step = { companyId, account, now };
           if (status === 'EXPIRED')
             await releaseWaitingMediations(tx, linked ? [linked.id] : [], now);
+          const settled =
+            status === 'EFFECTIVE'
+              ? await settleEffectiveAgreement(tx, current, found.agreement, now)
+              : { set: {}, resolved: false };
           await recordStep(
             tx,
             current,
             step,
             status === 'EFFECTIVE' ? 'RESULT_FORMALISED' : 'NO_AGREEMENT_RECORDED',
             status === 'EFFECTIVE' ? 'Acordo assinado por todas as partes.' : 'Acordo recusado.',
+            settled.set,
           );
+          if (settled.resolved) {
+            await recordAgreementResolution(
+              tx,
+              companyId,
+              current,
+              found.agreement,
+              { kind: account.kind, id: account.id },
+              now,
+            );
+          }
           if (recipient) {
             await enqueueNotification(tx, companyId, now, {
               recipient,
               ticketId: current.id,
               type: 'STATUS_CHANGED',
               content:
-                status === 'EFFECTIVE'
-                  ? 'O acordo do chamado foi assinado por todas as partes e está em vigor.'
-                  : 'O acordo do chamado foi recusado.',
+                status !== 'EFFECTIVE'
+                  ? 'O acordo do chamado foi recusado.'
+                  : settled.resolved && recipient.kind === 'CONSUMER'
+                    ? RESOLVED_BY_AGREEMENT
+                    : 'O acordo do chamado foi assinado por todas as partes e está em vigor.',
+            });
+          }
+          // The consumer hears of the resolution and the survey even when they signed last.
+          if (settled.resolved && recipient?.kind !== 'CONSUMER') {
+            await enqueueNotification(tx, companyId, now, {
+              recipient: { kind: 'CONSUMER', id: current.consumerId },
+              ticketId: current.id,
+              type: 'STATUS_CHANGED',
+              content: RESOLVED_BY_AGREEMENT,
             });
           }
         }
@@ -1153,12 +1255,33 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
           if (nextStatus === 'EXPIRED' && found.agreement.mediationId) {
             await releaseWaitingMediations(tx, [found.agreement.mediationId], now);
           }
-          await tx
+          const settled =
+            nextStatus === 'EFFECTIVE'
+              ? await settleEffectiveAgreement(tx, found.ticket, found.agreement, now)
+              : { set: {}, resolved: false };
+          const touched = await tx
             .update(ticket)
-            .set({ version: found.ticket.version + 1, updatedAt: now })
-            .where(
-              and(eq(ticket.id, found.ticket.id), eq(ticket.version, found.ticket.version)),
+            .set({ ...settled.set, version: found.ticket.version + 1, updatedAt: now })
+            .where(and(eq(ticket.id, found.ticket.id), eq(ticket.version, found.ticket.version)))
+            .returning({ id: ticket.id });
+          // Rolls everything back; the provider retries the webhook.
+          if (touched.length === 0) throw httpErrors.conflict('Ticket changed; retry');
+          if (settled.resolved) {
+            await recordAgreementResolution(
+              tx,
+              ownerRow.companyId,
+              found.ticket,
+              found.agreement,
+              { kind: 'SYSTEM', id: null },
+              now,
             );
+            await enqueueNotification(tx, ownerRow.companyId, now, {
+              recipient: { kind: 'CONSUMER', id: found.ticket.consumerId },
+              ticketId: found.ticket.id,
+              type: 'STATUS_CHANGED',
+              content: RESOLVED_BY_AGREEMENT,
+            });
+          }
           await tx.insert(ticketEvent).values({
             id: randomUUID(),
             version: 0,

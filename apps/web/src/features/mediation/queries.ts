@@ -64,6 +64,8 @@ function useRefreshAfter(ticketId: string) {
       queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
       queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
       queryClient.invalidateQueries({ queryKey: conversationKeys.forTicket(ticketId) }),
+      // An agreement taking effect resolves the chamado and opens its survey.
+      queryClient.invalidateQueries({ queryKey: ticketKeys.satisfaction(ticketId) }),
     ]);
 }
 

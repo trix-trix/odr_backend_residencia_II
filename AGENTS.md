@@ -464,8 +464,8 @@ tree when this guide was last revised, not permanent architectural requirements.
   detail and events, the staff actions, conversations' messages
   (`modules/conversations`), mediation and agreements (`modules/mediation`),
   notifications and the category list. The staff actions and mediation steps
-  follow the state machine in `modules/tickets/actions.ts`; a mediation closed
-  with agreement leaves the chamado `IN_MEDIATION` until staff resolve it. The Java build's unused
+  follow the state machine in `modules/tickets/actions.ts`; an agreement taking
+  effect resolves the chamado, closes its mediation and opens the survey. The Java build's unused
   sector DTOs and `Collaborator` class were not ported.
 - Attachments upload through presigned URLs with a confirmation step, an
   expiry sweep and background hashing (see README). The S3 path is tested

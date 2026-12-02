@@ -9,6 +9,7 @@ import {
   MediationResponse,
   NoAgreementResponse,
   NotificationPage,
+  SatisfactionResponse,
   SubmitTicketResponse,
   TicketEventList,
   TicketResponse,
@@ -367,7 +368,7 @@ describe('mediation', () => {
       ]);
     });
 
-    it('keeps a chamado closed with agreement in mediation until staff resolve it', async () => {
+    it('resolves the chamado once an agreement takes effect, opening the survey', async () => {
       const w = await world();
       const running = await inMediation(w);
       const resolve = () =>
@@ -428,33 +429,56 @@ describe('mediation', () => {
           })
         ).statusCode,
       ).toBe(200);
-      // Once an agreement is effective, closing without agreement or recording no agreement fails.
+      // The agreement in effect resolved the chamado with its terms and ended the mediation.
+      const resolved = TicketResponse.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}`)).json(),
+      );
+      expect(resolved).toMatchObject({
+        status: 'RESOLVED',
+        resolution: terms,
+        resolutionPath: 'MEDIATION',
+      });
+      const [ended] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(ended!.status).toBe('CLOSED');
+      const [talk] = await harness.db
+        .select()
+        .from(conversation)
+        .where(eq(conversation.id, ended!.conversationId!));
+      expect(talk?.closedAt).not.toBeNull();
+      expect((await events(w.consumer, w.ticketId)).slice(-2)).toStrictEqual([
+        'RESULT_FORMALISED',
+        'RESOLVED',
+      ]);
+      const survey = SatisfactionResponse.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/satisfaction`)).json(),
+      );
+      expect(survey.status).toBe('PENDING');
+      const notices = NotificationPage.parse((await w.consumer.get('/api/notifications')).json());
       expect(
-        (
-          await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
-            outcome: 'NO_AGREEMENT',
-          })
-        ).statusCode,
-      ).toBe(409);
+        notices.data.some((n) => n.content.includes('acordo do seu chamado está em vigor')),
+      ).toBe(true);
+
+      // Nothing about the mediation can change any more.
+      for (const outcome of ['AGREEMENT', 'NO_AGREEMENT']) {
+        expect(
+          (await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, { outcome }))
+            .statusCode,
+        ).toBe(409);
+      }
       expect(
         (await act(w.mediatorA.browser, w.ticketId, 'no-agreement', { reason: 'NO_AGREEMENT' }))
           .statusCode,
       ).toBe(409);
+      expect((await resolve()).statusCode).toBe(409);
 
-      const closed = await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
-        outcome: 'AGREEMENT',
+      // A supervisor may still reopen it (the mediator alone may not, as for any resolution).
+      const reopened = await act(w.managerA.browser, w.ticketId, 'reopen', {
+        reason: 'O acordo não foi cumprido.',
       });
-      expect(closed.statusCode).toBe(200);
-      expect(await status(w.consumer, w.ticketId)).toBe('IN_MEDIATION');
-      expect((await resolve()).statusCode).toBe(200);
-      expect(await status(w.consumer, w.ticketId)).toBe('RESOLVED');
-      expect(
-        (
-          await w.mediatorA.browser.post(`/api/mediations/${running.id}/close`, {
-            outcome: 'AGREEMENT',
-          })
-        ).statusCode,
-      ).toBe(409);
+      expect(reopened.statusCode).toBe(200);
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
     });
   });
 
