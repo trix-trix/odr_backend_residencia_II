@@ -91,6 +91,7 @@ async function recordStep(
   event: TicketEventKind,
   note: string | null,
   set: TicketChange = {},
+  notePublic = false,
 ): Promise<void> {
   const updated = await tx
     .update(ticket)
@@ -107,6 +108,7 @@ async function recordStep(
     actorKind: step.account.kind,
     actorId: step.account.id,
     note,
+    notePublic,
     occurredAt: step.now,
   });
 }
@@ -339,10 +341,15 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
         requireOwnerOrSupervisor(account, current);
         const step = { companyId, account, now: new Date() };
         const row = await openMediation(tx, companyId, current.id, step.now);
-        await recordStep(tx, current, step, 'RESOLUTION_PATH_CHOSEN', request.body.note ?? null, {
-          status: 'IN_MEDIATION',
-          resolutionPath: 'MEDIATION',
-        });
+        await recordStep(
+          tx,
+          current,
+          step,
+          'RESOLUTION_PATH_CHOSEN',
+          request.body.note ?? null,
+          { status: 'IN_MEDIATION', resolutionPath: 'MEDIATION' },
+          request.body.notePublic ?? false,
+        );
         if (current.status !== 'IN_MEDIATION' && STATUS_NOTICE.IN_MEDIATION) {
           await notifyConsumer(tx, current, step, STATUS_NOTICE.IN_MEDIATION);
         }

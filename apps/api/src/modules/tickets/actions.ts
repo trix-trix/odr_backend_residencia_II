@@ -87,6 +87,8 @@ interface Change {
     >;
   event: TicketEventKind;
   note?: string | null;
+  /** Staff chose to show the note to the consumer; internal otherwise. */
+  notePublic?: boolean;
   /** Extra notifications beyond the consumer's status notice (e.g. telling a new assignee). */
   notify?: NotifyInput[];
 }
@@ -137,6 +139,7 @@ async function act(
       actorKind: account.kind,
       actorId: account.id,
       note: change.note ?? null,
+      notePublic: change.notePublic ?? false,
       occurredAt: now,
     });
     const status = change.set.status;
@@ -299,6 +302,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           set: { resolutionPath: path, status },
           event: 'RESOLUTION_PATH_CHOSEN',
           note: request.body.note ?? null,
+          notePublic: request.body.notePublic ?? false,
         };
       }),
   );
@@ -366,6 +370,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         },
         event: 'STATUS_CHANGED',
         note: request.body.reason,
+        notePublic: request.body.notePublic ?? false,
         notify:
           account.kind === 'CONSUMER' && current.assigneeId
             ? [
@@ -396,6 +401,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           set: { status, closedAt: now },
           event: 'CLOSED',
           note: request.body.note || null,
+          notePublic: request.body.notePublic ?? false,
         };
       }),
   );

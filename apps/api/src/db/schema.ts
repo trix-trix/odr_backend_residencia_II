@@ -413,6 +413,9 @@ export const ticketEvent = pgTable(
     actorKind: varchar('actor_kind', { length: 16, enum: values(ActorKind) }).notNull(),
     actorId: uuid('actor_id'),
     note: varchar('note', { length: 500 }),
+    // Whether staff marked the note for the consumer. Consumers also see notes they wrote and the
+    // text of the kinds addressed to them (see `noteVisibleToConsumer`); every other note is internal.
+    notePublic: boolean('note_public').notNull().default(false),
     occurredAt: timestamptz('occurred_at').notNull(),
   },
   (t) => [

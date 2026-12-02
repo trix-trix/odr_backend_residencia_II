@@ -64,6 +64,8 @@ export type MediationPage = z.infer<typeof MediationPage>;
 
 export const ForwardToMediationRequest = z.object({
   note: z.string().trim().max(500).optional(),
+  /** Internal unless true; see ChooseResolutionPathRequest. */
+  notePublic: z.boolean().optional(),
 });
 export type ForwardToMediationRequest = z.infer<typeof ForwardToMediationRequest>;
 
