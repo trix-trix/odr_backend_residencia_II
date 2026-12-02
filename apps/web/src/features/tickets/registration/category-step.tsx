@@ -65,7 +65,7 @@ export function CategoryStep({
           {enabled.map((category) => (
             <Label
               key={category.id}
-              className="items-start gap-3 rounded-lg border p-3 leading-normal font-normal has-[:checked]:border-primary"
+              className="consumer-choice items-start gap-3 rounded-xl border p-4 leading-normal font-normal"
             >
               <input
                 type="radio"

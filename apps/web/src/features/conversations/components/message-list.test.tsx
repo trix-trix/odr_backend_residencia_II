@@ -40,11 +40,12 @@ function buildAttachment(overrides: Partial<AttachmentResponse> = {}): Attachmen
 
 describe('MessageList', () => {
   it('shows the author, the text and the time of a message', () => {
-    render(<MessageList messages={[buildMessage()]} />);
+    render(<MessageList messages={[buildMessage()]} viewerId={buildMessage().author.id} />);
 
     expect(screen.getByText('Você')).toBeTruthy();
     expect(screen.getByText('Bom dia, preciso de ajuda.')).toBeTruthy();
-    expect(screen.getByText('05/10/2026 14:30')).toBeTruthy();
+    expect(screen.getByText('05/10/2026')).toBeTruthy();
+    expect(screen.getByText('14:30').getAttribute('aria-label')).toBe('05/10/2026 14:30');
   });
 
   it('shows the name of an author who has one', () => {
@@ -88,7 +89,6 @@ describe('MessageList', () => {
   it('aligns messages by the current viewer and identifies an anonymous consumer to staff', () => {
     render(
       <MessageList
-        viewer="EMPLOYEE"
         viewerId="staff-id"
         messages={[
           buildMessage({
@@ -193,6 +193,29 @@ describe('MessageList', () => {
     expect(list.scrollTop).toBe(64);
   });
 
+  it('anchors a historical message when an older page and a new message arrive together', () => {
+    const first = buildMessage({ id: 'first', content: 'Já visível' });
+    const { rerender } = render(<MessageList messages={[first]} />);
+    const list = screen.getByRole('list', { name: 'Mensagens' });
+    const bubble = screen.getByText('Já visível').closest('article');
+    let offset = 20;
+    Object.defineProperty(bubble, 'offsetTop', { get: () => offset });
+    Object.defineProperty(list, 'scrollHeight', { value: 200 });
+    Object.defineProperty(list, 'clientHeight', { value: 40 });
+    rerender(<MessageList messages={[first]} />);
+    list.scrollTop = 30;
+    fireEvent.scroll(list);
+    offset = 80;
+
+    rerender(
+      <MessageList
+        messages={[buildMessage({ id: 'older' }), first, buildMessage({ id: 'newer' })]}
+      />,
+    );
+
+    expect(list.scrollTop).toBe(90);
+  });
+
   it('says there are no messages when the list is empty', () => {
     render(<MessageList messages={[]} />);
 
@@ -247,6 +270,35 @@ describe('MessageList', () => {
     render(<MessageList messages={[buildMessage()]} />);
 
     expect(screen.queryByRole('button', { name: 'Ver mensagens anteriores' })).toBeNull();
+  });
+
+  it('keeps all attachments under their own message across a long conversation', () => {
+    const content = 'protocolo'.repeat(400);
+    const messages = Array.from({ length: 80 }, (_, index) =>
+      buildMessage({ id: String(index), content: `Mensagem ${index}` }),
+    );
+    const target = buildMessage({
+      id: 'with-attachments',
+      content,
+      attachments: [
+        buildAttachment({ messageId: 'with-attachments' }),
+        buildAttachment({
+          id: 'pdf',
+          messageId: 'with-attachments',
+          contentType: 'application/pdf',
+          filename: 'documento.pdf',
+        }),
+      ],
+    });
+    render(<MessageList messages={[...messages, target]} viewerId={target.author.id} />);
+
+    const feed = screen.getByRole('list', { name: 'Mensagens' });
+    expect(feed.children).toHaveLength(81);
+    const bubble = within(screen.getByText(content).closest('article')!);
+    expect(bubble.getByRole('list', { name: 'Anexos da mensagem' })).toBeTruthy();
+    expect(bubble.getByRole('link', { name: 'Baixar foto.png' })).toBeTruthy();
+    expect(bubble.getByRole('link', { name: 'Baixar documento.pdf' })).toBeTruthy();
+    expect(within(feed).getAllByRole('link')).toHaveLength(2);
   });
 
   it('links a ready attachment to its content with its name and size', () => {

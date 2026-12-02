@@ -111,6 +111,7 @@ function stubServer({
     if (url === '/api/auth/session') return json(sessao);
     if (url === `${TICKET_PATH}/events`) return json(eventosDoAtendimento);
     if (url === TICKET_PATH) return ticket();
+    if (url === `${TICKET_PATH}/mediations` || url === `${TICKET_PATH}/agreements`) return json([]);
     if (url.startsWith('/api/tickets?')) {
       return json({ data: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     }
@@ -155,9 +156,47 @@ describe('TicketDetailPage', () => {
     stubServer();
     renderAt(`/reclamacoes/${TICKET_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Andamento' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Andamento' })).toBeTruthy();
     expect(await screen.findByText('Chamado registrado')).toBeTruthy();
     expect(screen.getByText('Você')).toBeTruthy();
+  });
+
+  it('keeps a draft when switching tabs and only loads the consumer chat when opened', async () => {
+    const conversationId = '4f0d0f60-1234-4000-8000-000000000001';
+    const path = `${TICKET_PATH}/conversations`;
+    const fetchMock = stubServer({
+      sessao: { ...autenticado, account: { ...conta, permissions: ['TICKET_REPLY'] } },
+      rotas: {
+        [path]: () =>
+          json([
+            {
+              id: conversationId,
+              ticketId: TICKET_ID,
+              type: 'ATTENDANCE',
+              openedAt: chamado.createdAt,
+              closedAt: null,
+            },
+          ]),
+      },
+    });
+    renderAt(`/reclamacoes/${TICKET_ID}`);
+    const conversation = await screen.findByRole('tab', { name: 'Conversa' });
+    expect(fetchMock.mock.calls.some(([url]) => url === path)).toBe(false);
+
+    await userEvent.click(conversation);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Mensagem/ }),
+      'Rascunho do consumidor',
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
+    expect(screen.queryByRole('textbox', { name: /Mensagem/ })).toBeNull();
+    await userEvent.click(conversation);
+
+    const message = screen.getByRole('textbox', { name: /Mensagem/ }) as HTMLTextAreaElement;
+    expect(message.value).toBe('Rascunho do consumidor');
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
   it('links back to the list of complaints', async () => {
@@ -296,7 +335,21 @@ describe('TicketDetailPage', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Resolução' })).toBeTruthy();
 
+    const controls = screen.getByRole('complementary', { name: 'Gerenciamento do atendimento' });
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('false');
+    await userEvent.click(screen.getByRole('tab', { name: 'Conversa' }));
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('true');
+    expect(controls.tabIndex).toBe(0);
+    expect(within(controls).getByRole('heading', { name: 'Resolução' })).toBeTruthy();
+
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
+    expect(
+      controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
+    ).toBe('false');
     expect(await screen.findByRole('heading', { level: 2, name: 'Histórico' })).toBeTruthy();
 
     await userEvent.click(screen.getByRole('tab', { name: 'Detalhes do cliente' }));
@@ -310,7 +363,7 @@ describe('TicketDetailPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
     expect(screen.queryByRole('heading', { name: 'Triagem' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Resolução' })).toBeNull();
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Resumo' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('link', { name: 'Responder' })).toBeNull();
   });
 
@@ -335,6 +388,7 @@ describe('TicketDetailPage', () => {
     });
     renderAt(`/reclamacoes/${TICKET_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: 'Mediação e acordos' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Mediação' })).toBeTruthy();
     expect(await screen.findByText('Aguardando mediador')).toBeTruthy();
     // A consumer follows the mediation but cannot act on it.
@@ -462,7 +516,9 @@ describe('TicketDetailPage', () => {
     cleanup();
     stubServer({ rotas });
     renderAt(`/reclamacoes/${TICKET_ID}`);
-    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' }),
+    ).toBeTruthy();
     expect(screen.queryByText('Resumo assistido por IA')).toBeNull();
   });
 });

@@ -28,7 +28,7 @@ function ReviewRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
+    <div className="flex flex-wrap items-start justify-between gap-3 py-4">
       <div className="min-w-0 flex-1">
         <dt className="text-sm text-muted-foreground">{label}</dt>
         <dd className="mt-1 break-words whitespace-pre-wrap">{children}</dd>
@@ -87,7 +87,7 @@ export function ReviewStep({
         </Alert>
       ) : null}
 
-      <dl className="divide-y">
+      <dl className="divide-y rounded-xl border px-4">
         <ReviewRow label="Tipo" onEdit={() => onEdit('problem')}>
           {ticketTypeLabels[values.type]}
         </ReviewRow>

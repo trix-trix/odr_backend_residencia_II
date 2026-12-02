@@ -82,12 +82,12 @@ describe('ConversationPanel', () => {
     expect(await screen.findByText('Mensagem do atendimento')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy();
     expect(screen.getByText('Aberta em 05/10/2026 14:30')).toBeTruthy();
-    const conversationCard = screen.getByRole('heading', { name: 'Conversa' }).closest('section');
-    expect(conversationCard?.className).toContain('h-[min(68dvh,52rem)]');
-    expect(within(conversationCard as HTMLElement).getByRole('list', { name: 'Mensagens' }).className)
-      .toContain('overflow-y-auto');
-    expect(within(conversationCard as HTMLElement).getByRole('button', { name: 'Enviar' }))
-      .toBeTruthy();
+    const conversationCard = screen.getByRole('region', { name: 'Atendimento' });
+    expect(conversationCard.className).toContain('chat-workspace');
+    expect(within(conversationCard).getByRole('list', { name: 'Mensagens' }).className).toContain(
+      'overflow-y-auto',
+    );
+    expect(within(conversationCard).getByRole('button', { name: 'Enviar' })).toBeTruthy();
     // One conversation needs no switcher.
     expect(screen.queryByRole('group', { name: 'Tipo de conversa' })).toBeNull();
   });
@@ -108,12 +108,22 @@ describe('ConversationPanel', () => {
     const attendanceButton = screen.getByRole('button', { name: 'Atendimento' });
     expect(attendanceButton.getAttribute('aria-pressed')).toBe('true');
 
+    await userEvent.type(screen.getByLabelText('Mensagem'), 'Rascunho do atendimento');
     await userEvent.click(screen.getByRole('button', { name: 'Mediação' }));
 
     expect(await screen.findByText('Mensagem da mediação')).toBeTruthy();
-    expect(screen.queryByText('Mensagem do atendimento')).toBeNull();
+    expect(screen.getAllByRole('list', { name: 'Mensagens' })).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'Mensagens' }).textContent).not.toContain(
+      'Mensagem do atendimento',
+    );
+    expect(screen.getByRole('textbox', { name: 'Mensagem' })).toHaveProperty('value', '');
     expect(screen.getByRole('button', { name: 'Mediação' }).getAttribute('aria-pressed')).toBe(
       'true',
+    );
+    await userEvent.click(attendanceButton);
+    expect(screen.getByRole('textbox', { name: 'Mensagem' })).toHaveProperty(
+      'value',
+      'Rascunho do atendimento',
     );
   });
 

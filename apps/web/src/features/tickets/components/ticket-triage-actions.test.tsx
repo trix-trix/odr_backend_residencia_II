@@ -108,6 +108,7 @@ describe('TicketTriageActions', () => {
     const button = screen.getByRole('button', { name: 'Definir prioridade' });
     expect(button.hasAttribute('disabled')).toBe(true);
 
+    expect(screen.getAllByText('Prioridade')).toHaveLength(1);
     await user.selectOptions(screen.getByLabelText('Prioridade'), 'HIGH');
     await user.click(button);
 
@@ -191,8 +192,12 @@ describe('TicketTriageActions', () => {
     renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));
 
     const select = await screen.findByLabelText('Mediador / Atendente');
+    const assignButton = screen.getByRole('button', { name: 'Atribuir' });
+    expect(assignButton.classList.contains('bg-primary')).toBe(true);
+    expect(assignButton.hasAttribute('disabled')).toBe(true);
     await user.selectOptions(select, OTHER_EMPLOYEE_ID);
-    await user.click(screen.getByRole('button', { name: 'Atribuir' }));
+    expect(assignButton.hasAttribute('disabled')).toBe(false);
+    await user.click(assignButton);
 
     expect(vi.mocked(assignTicket).mock.calls[0]?.slice(0, 2)).toEqual([
       TICKET_ID,

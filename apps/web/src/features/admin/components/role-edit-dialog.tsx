@@ -40,7 +40,7 @@ export function RoleEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} className="staff-dialog sm:max-w-lg">
         {role ? <RoleEditForm key={role.id} role={role} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>

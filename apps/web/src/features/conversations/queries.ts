@@ -11,6 +11,8 @@ export const MESSAGES_SAFETY_POLL_MS = 60_000;
 
 export const conversationKeys = {
   forTicket: (ticketId: string) => ['conversations', 'ticket', ticketId] as const,
+  draft: (accountId: string | null, conversationId: string) =>
+    ['conversation-draft', accountId, conversationId] as const,
   messages: (conversationId: string) => ['conversations', 'messages', conversationId] as const,
 };
 
@@ -26,14 +28,17 @@ export function useConversations(ticketId: string) {
  * Pages of messages, newest page first: `nextCursor` reaches older ones. This direction is
  * an assumption, since the contract only says the list is cursor-paginated and append-only.
  */
-export function useMessages(conversationId: string, { live = false }: { live?: boolean } = {}) {
+export function useMessages(
+  conversationId: string,
+  { live = false, active = true }: { live?: boolean; active?: boolean } = {},
+) {
   return useInfiniteQuery({
     queryKey: conversationKeys.messages(conversationId),
     queryFn: ({ pageParam }) => listMessages(conversationId, { cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: conversationId !== '',
-    refetchInterval: live ? MESSAGES_SAFETY_POLL_MS : MESSAGES_POLL_MS,
+    refetchInterval: active && (live ? MESSAGES_SAFETY_POLL_MS : MESSAGES_POLL_MS),
   });
 }
 

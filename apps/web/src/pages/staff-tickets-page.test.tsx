@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,7 +123,7 @@ describe('StaffTicketsPage', () => {
       () => json(pagina([chamado])),
     );
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Meus atendimentos' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Atendimentos' })).toBeTruthy();
     const filterCard = screen.getByRole('region', { name: 'Filtros de atendimentos' });
     expect(filterCard.className).toContain('bg-card');
     expect(filterCard.className).toContain('rounded-xl');
@@ -172,14 +172,22 @@ describe('StaffTicketsPage', () => {
         company: { slug: 'acme', name: 'Acme' },
         staffSignIn: 'NONE',
       },
-      () => json(pagina([chamado])),
+      (url) => json(pagina(url.searchParams.has('assigneeId') ? [] : [chamado])),
     );
     await screen.findByText('Cobrança duplicada');
 
+    expect(ultimaConsulta(chamadas).has('assigneeId')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Meus atendimentos' }));
+    await waitFor(() => expect(ultimaConsulta(chamadas).get('assigneeId')).toBe(EQUIPE_ID));
+    await screen.findByText('Você não tem atendimentos.');
     await userEvent.click(screen.getByRole('button', { name: 'Todos' }));
 
-    await waitFor(() => expect(ultimaConsulta(chamadas).has('assigneeId')).toBe(false));
-    expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      ),
+    );
+    expect(await screen.findByText('Cobrança duplicada')).toBeTruthy();
   });
 
   it('sends the chosen situation as the status filter', async () => {
@@ -197,6 +205,31 @@ describe('StaffTicketsPage', () => {
     await userEvent.selectOptions(screen.getByLabelText('Situação'), 'IN_MEDIATION');
 
     await waitFor(() => expect(ultimaConsulta(chamadas).get('status')).toBe('IN_MEDIATION'));
+  });
+
+  it('sends inclusive date bounds and the selected sorting without changing the assigned scope', async () => {
+    const { chamadas } = renderApp(
+      {
+        authenticated: true,
+        account: atendente,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+      },
+      () => json(pagina([chamado])),
+    );
+    await screen.findByText('Cobrança duplicada');
+    await userEvent.click(screen.getByText('Mais filtros'));
+    fireEvent.change(screen.getByLabelText('Data inicial'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText('Data final'), { target: { value: '2026-10-05' } });
+    await userEvent.selectOptions(screen.getByLabelText('Ordenar por'), 'createdAt');
+
+    await waitFor(() => {
+      const query = ultimaConsulta(chamadas);
+      expect(query.get('from')).toBe(new Date(2026, 9, 1).toISOString());
+      expect(query.get('to')).toBe(new Date(2026, 9, 5, 23, 59, 59, 999).toISOString());
+      expect(query.get('sort')).toBe('createdAt');
+      expect(query.get('assigneeId')).toBe(EQUIPE_ID);
+    });
   });
 
   it('sends the search text as q when the search is submitted', async () => {

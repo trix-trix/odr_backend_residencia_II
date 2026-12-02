@@ -1,3 +1,4 @@
+import { UploadCloudIcon } from 'lucide-react';
 import { useId, useState, type ChangeEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -28,7 +29,10 @@ export function MediaStep({
     const selected = Array.from(event.currentTarget.files ?? []);
     // Cleared so picking the same file again still fires a change event.
     event.currentTarget.value = '';
+    addFiles(selected);
+  }
 
+  function addFiles(selected: File[]) {
     const accepted: File[] = [];
     const refused: Rejection[] = [];
     for (const file of selected) {
@@ -57,7 +61,18 @@ export function MediaStep({
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div
+        className="consumer-dropzone"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          addFiles(Array.from(event.dataTransfer.files));
+        }}
+      >
+        <span className="consumer-icon">
+          <UploadCloudIcon aria-hidden />
+        </span>
+        <p className="font-semibold">Arraste as evidências ou selecione no dispositivo</p>
         <Label htmlFor={inputId}>Escolher arquivos</Label>
         <input
           id={inputId}
@@ -65,7 +80,7 @@ export function MediaStep({
           multiple
           accept={ACCEPT}
           onChange={handleSelect}
-          className="text-sm file:mr-3 file:rounded-lg file:border file:bg-background file:px-2.5 file:py-1"
+          className="w-full min-w-0 text-sm file:mr-3 file:rounded-lg file:border file:bg-background file:px-2.5 file:py-1"
         />
       </div>
 
@@ -86,7 +101,10 @@ export function MediaStep({
         <ul className="flex flex-col gap-2">
           {files.map((file, index) => (
             // Removal is by position, so the index is the only stable key for a File.
-            <li key={index} className="flex items-center justify-between gap-3 text-sm">
+            <li
+              key={index}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+            >
               <span className="min-w-0 truncate">{file.name}</span>
               <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
               <Button

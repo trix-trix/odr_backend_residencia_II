@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { TicketEventResponse } from '@residencia/contracts';
 
+import { BackLink } from '@/components/back-link';
 import { PageHeading } from '@/components/page-heading';
 import { QueryError } from '@/components/query-error';
 import { SkeletonGroup } from '@/components/loading';
@@ -11,6 +12,9 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplyDraftAssistant } from '@/features/ai/components/reply-draft-assistant';
+import { ChatWorkspace } from '@/features/conversations/components/conversation-panel';
+import { PriorityBadge, StatusBadge } from '@/features/tickets/components/status-badge';
+import { SlaBadge } from '@/features/tickets/components/sla-badge';
 import { MessageComposer } from '@/features/conversations/components/message-composer';
 import { conversationReadOnlyReason } from '@/features/conversations/can-write';
 import { useConversations } from '@/features/conversations/queries';
@@ -85,14 +89,15 @@ export function StaffReplyPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <Link
+    <div className="consumer-stack staff-page staff-workspace-page">
+      <BackLink
         to="/reclamacoes/$ticketId"
         params={{ ticketId }}
-        className="w-fit text-sm text-muted-foreground hover:text-foreground"
+        label="Voltar ao atendimento"
+        variant="arrow"
       >
         Voltar ao atendimento
-      </Link>
+      </BackLink>
 
       {ticket.isPending ? (
         <SkeletonGroup className="flex flex-col gap-4">
@@ -114,6 +119,7 @@ export function StaffReplyPage() {
       ) : ticket.data ? (
         <>
           <PageHeading
+            className="consumer-page-title"
             title={
               <>
                 Responder atendimento{' '}
@@ -144,82 +150,112 @@ export function StaffReplyPage() {
               </Empty>
             </div>
           ) : (
-            <section className="flex flex-col gap-6 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-center gap-4 border-b pb-5">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
-                  {name ? initials(name) : <UserRoundIcon aria-hidden="true" className="size-5" />}
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-semibold">
-                    {name ?? 'Identificação do consumidor indisponível'}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {events.isPending
-                      ? 'Carregando identificação do consumidor…'
-                      : events.isError
-                        ? 'Não foi possível consultar os dados de identificação.'
-                        : name
-                          ? 'Consumidor'
-                          : 'O atendimento não possui nome do consumidor disponível.'}
-                  </p>
-                </div>
-                {events.isError ? (
-                  <QueryError
-                    message={messageForError(
-                      events.error,
-                      'Não foi possível carregar a identificação do consumidor.',
-                    )}
-                    onRetry={() => void events.refetch()}
-                  />
-                ) : null}
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <p className="text-sm text-muted-foreground">Assunto do atendimento</p>
-                <h2 className="text-lg font-semibold leading-snug">{ticket.data.problem}</h2>
-                <p className="text-xs text-muted-foreground">
-                  Atendimento registrado em {formatDateTime(ticket.data.createdAt)}
-                </p>
-              </div>
-
+            <div className="staff-reply-grid">
               {account?.kind !== 'EMPLOYEE' ? (
                 <p role="alert" className="text-sm text-destructive">
                   Esta tela está disponível somente para funcionários.
                 </p>
-              ) : attendance.closedAt !== null ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-                  <p className="text-sm text-muted-foreground">Esta conversa foi encerrada.</p>
-                  <Button type="button" variant="outline" onClick={backToTicket}>
-                    Cancelar
-                  </Button>
-                </div>
-              ) : readOnlyReason ? (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-                >
-                  {readOnlyReason}
-                </p>
               ) : (
-                <div className="flex flex-col gap-4">
-                  <ReplyDraftAssistant
-                    ticketId={ticketId}
-                    onInsert={(text) => setInsertedDraft({ text })}
-                  />
-                  <MessageComposer
-                    conversationId={attendance.id}
-                    fieldLabel="Escreva sua resposta"
-                    submitLabel="Enviar resposta"
-                    rows={8}
-                    dropzone
-                    className="rounded-none border-0 bg-transparent p-0 sm:p-0"
-                    onCancel={backToTicket}
-                    onSent={() => setSent(true)}
-                    insertedDraft={insertedDraft}
-                  />
-                </div>
+                <ChatWorkspace
+                  key={attendance.id}
+                  conversation={attendance}
+                  viewerId={account.id}
+                  title="Conversa de atendimento"
+                  actions={
+                    !attendance.closedAt && !readOnlyReason ? (
+                      <ReplyDraftAssistant
+                        ticketId={ticketId}
+                        compact
+                        onInsert={(text) => setInsertedDraft({ text })}
+                      />
+                    ) : null
+                  }
+                  composer={
+                    attendance.closedAt !== null ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm text-muted-foreground">
+                          Esta conversa foi encerrada.
+                        </p>
+                        <Button type="button" variant="outline" onClick={backToTicket}>
+                          Cancelar
+                        </Button>
+                      </div>
+                    ) : readOnlyReason ? (
+                      <p role="alert" className="text-sm text-destructive">
+                        {readOnlyReason}
+                      </p>
+                    ) : (
+                      <MessageComposer
+                        conversationId={attendance.id}
+                        accountId={account.id}
+                        fieldLabel="Escreva sua resposta"
+                        submitLabel="Enviar resposta"
+                        onCancel={backToTicket}
+                        onSent={() => setSent(true)}
+                        insertedDraft={insertedDraft}
+                      />
+                    )
+                  }
+                />
               )}
-            </section>
+              <aside
+                className="consumer-surface consumer-detail-panel consumer-stack staff-reply-context"
+                aria-label="Contexto do atendimento"
+                tabIndex={0}
+              >
+                <div className="flex flex-wrap items-center gap-4 border-b pb-5">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                    {name ? (
+                      initials(name)
+                    ) : (
+                      <UserRoundIcon aria-hidden="true" className="size-5" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-semibold">
+                      {name ?? 'Identificação do consumidor indisponível'}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {events.isPending
+                        ? 'Carregando identificação do consumidor…'
+                        : events.isError
+                          ? 'Não foi possível consultar os dados de identificação.'
+                          : name
+                            ? 'Consumidor'
+                            : 'O atendimento não possui nome do consumidor disponível.'}
+                    </p>
+                  </div>
+                  {events.isError ? (
+                    <QueryError
+                      message={messageForError(
+                        events.error,
+                        'Não foi possível carregar a identificação do consumidor.',
+                      )}
+                      onRetry={() => void events.refetch()}
+                    />
+                  ) : null}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm text-muted-foreground">Assunto do atendimento</p>
+                  <h2 className="text-lg font-semibold leading-snug wrap-anywhere">
+                    {ticket.data.problem}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Atendimento registrado em {formatDateTime(ticket.data.createdAt)}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <StatusBadge status={ticket.data.status} />
+                  <SlaBadge status={ticket.data.slaStatus} />
+                  {ticket.data.priority && <PriorityBadge priority={ticket.data.priority} />}
+                </div>
+                <p className="consumer-caption">
+                  {ticket.data.categoryName} · {ticket.data.sectorName ?? 'Sem setor'}
+                </p>
+              </aside>
+            </div>
           )}
         </>
       ) : null}

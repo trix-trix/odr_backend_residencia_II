@@ -1,22 +1,17 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import {
-  ArrowUpRightIcon,
-  BellIcon,
-  CheckCheckIcon,
-  CheckIcon,
-  CircleIcon,
-} from 'lucide-react';
+import { ArrowUpRightIcon, BellIcon, CheckCheckIcon } from 'lucide-react';
 
-import type { NotificationResponse, NotificationType } from '@residencia/contracts';
+import type { NotificationResponse } from '@residencia/contracts';
 
+import { useSession } from '@/features/auth/queries';
+import { notificationTypes } from '@/features/notifications/notification-types';
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   useMarkAllNotificationsRead,
@@ -28,17 +23,9 @@ import { messageForError } from '@/lib/error-messages';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-const notificationTypeLabels: Record<NotificationType, string> = {
-  STATUS_CHANGED: 'Alteração de situação',
-  MEDIATION_STARTED: 'Mediação iniciada',
-  AGREEMENT_PENDING: 'Acordo pendente',
-  NEW_MESSAGE: 'Nova mensagem',
-  MISSING_TOP_LEVEL_ALERT: 'Alerta pendente',
-  EMAIL_DELIVERY_FAILED: 'Falha no envio de e-mail',
-};
-
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const employee = useSession().data?.account?.kind === 'EMPLOYEE';
   const [page, setPage] = useState(1);
   const [onlyUnread, setOnlyUnread] = useState(false);
   const notifications = useNotifications({ page, unread: onlyUnread ? true : undefined });
@@ -59,10 +46,15 @@ export function NotificationsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack consumer-inbox">
       <PageHeading
         title="Notificações"
-        description="Acompanhe avisos relacionados aos seus atendimentos."
+        className="consumer-page-title"
+        description={
+          employee
+            ? 'Acompanhe atualizações, mensagens e alertas da sua operação.'
+            : 'Acompanhe avisos relacionados aos seus atendimentos.'
+        }
       />
 
       <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -96,20 +88,36 @@ export function NotificationsPage() {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-          <Button
-            variant={onlyUnread ? 'secondary' : 'outline'}
-            aria-pressed={onlyUnread}
-            onClick={() => {
-              setOnlyUnread((current) => !current);
-              setPage(1);
-            }}
-          >
-            {onlyUnread ? 'Mostrando não lidas' : 'Somente não lidas'}
-          </Button>
+          <div role="group" aria-label="Filtrar notificações" className="consumer-filters">
+            <Button
+              variant="ghost"
+              className="consumer-filter"
+              aria-pressed={!onlyUnread}
+              onClick={() => {
+                setOnlyUnread(false);
+                setPage(1);
+              }}
+            >
+              Todas
+            </Button>
+            <Button
+              variant="ghost"
+              className="consumer-filter"
+              aria-pressed={onlyUnread}
+              onClick={() => {
+                setOnlyUnread(true);
+                setPage(1);
+              }}
+            >
+              Não lidas
+            </Button>
+          </div>
           <Button
             variant="outline"
             disabled={
-              markAllRead.isPending || unreadCount.isPending || (unreadCount.isSuccess && unread === 0)
+              markAllRead.isPending ||
+              unreadCount.isPending ||
+              (unreadCount.isSuccess && unread === 0)
             }
             onClick={() => markAllRead.mutate()}
           >
@@ -158,43 +166,58 @@ export function NotificationsPage() {
             onRetry={() => void notifications.refetch()}
           />
         ) : items.length === 0 ? (
-          <Empty className="rounded-xl border bg-card">
-            <EmptyDescription>
-              {onlyUnread ? 'Você não tem notificações não lidas.' : 'Você não tem notificações.'}
-            </EmptyDescription>
+          <Empty className="consumer-surface border-solid">
+            <EmptyHeader>
+              <span className="consumer-icon">
+                <BellIcon aria-hidden />
+              </span>
+              <EmptyTitle>
+                {onlyUnread ? 'Você não tem notificações não lidas.' : 'Você não tem notificações.'}
+              </EmptyTitle>
+              <EmptyDescription>
+                {onlyUnread
+                  ? 'Selecione Todas para consultar as notificações já lidas.'
+                  : 'As atualizações dos seus atendimentos aparecerão aqui.'}
+              </EmptyDescription>
+            </EmptyHeader>
           </Empty>
         ) : (
-          <ul className="flex flex-col gap-3">
+          <ul className="consumer-surface consumer-notification-list">
             {items.map((item) => {
               const isUnread = item.readAt === null;
+              const { icon: Icon, label } = notificationTypes[item.type];
               return (
                 <li key={item.id}>
-                  <article
-                    className={cn(
-                      'flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm transition-colors sm:flex-row sm:items-start sm:justify-between sm:p-5',
-                      isUnread && 'border-primary/40 bg-primary/[0.025]',
-                    )}
-                  >
+                  <article data-unread={isUnread} className="consumer-notification-row">
                     <div className="flex min-w-0 gap-3">
-                      <span className="mt-1 shrink-0 text-primary" aria-hidden="true">
-                        {isUnread ? <CircleIcon className="size-2.5 fill-current" /> : <CheckIcon className="size-4 text-muted-foreground" />}
+                      <span
+                        className="consumer-icon"
+                        data-tone={
+                          item.type === 'AGREEMENT_PENDING'
+                            ? 'amber'
+                            : item.type === 'NEW_MESSAGE'
+                              ? 'blue'
+                              : 'slate'
+                        }
+                      >
+                        <Icon aria-hidden />
                       </span>
                       <div className="flex min-w-0 flex-col gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={isUnread ? 'default' : 'outline'}>
-                            {notificationTypeLabels[item.type]}
-                          </Badge>
+                          <h2 className="font-semibold">{label}</h2>
                           <span className="text-xs text-muted-foreground">
                             {isUnread ? 'Não lida' : 'Lida'}
                           </span>
                         </div>
-                        <p className={cn('break-words text-sm leading-relaxed', isUnread && 'font-medium')}>
+                        <p
+                          className={cn(
+                            'break-words text-sm leading-relaxed',
+                            isUnread && 'font-medium',
+                          )}
+                        >
                           {item.content}
                         </p>
-                        <time
-                          dateTime={item.createdAt}
-                          className="text-xs text-muted-foreground"
-                        >
+                        <time dateTime={item.createdAt} className="text-xs text-muted-foreground">
                           {formatDateTime(item.createdAt)}
                         </time>
                       </div>

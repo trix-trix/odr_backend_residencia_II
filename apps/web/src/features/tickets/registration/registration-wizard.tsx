@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CheckIcon } from 'lucide-react';
 import { detectOffensiveLanguage } from '@residencia/contracts';
 
 import { PageHeading } from '@/components/page-heading';
@@ -40,28 +41,26 @@ interface Created {
   notice: string;
 }
 
-function stepClassName(isCurrent: boolean, isDone: boolean): string {
-  const base = 'rounded-full border px-3 py-1';
-  if (isCurrent) return `${base} border-primary bg-primary/10 font-semibold text-primary`;
-  if (isDone) return `${base} text-foreground before:mr-1.5 before:content-['✓']`;
-  return `${base} text-muted-foreground`;
-}
-
 function Stepper({ current }: { current: RegistrationStep }) {
   const currentIndex = REGISTRATION_STEPS.indexOf(current);
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm text-muted-foreground">
-        {`Etapa ${currentIndex + 1} de ${REGISTRATION_STEPS.length}`}
+    <div className="consumer-progress">
+      <p className="consumer-caption">
+        Etapa {currentIndex + 1} de {REGISTRATION_STEPS.length}
       </p>
-      <ol aria-label="Etapas" className="flex flex-wrap gap-2 text-sm">
+      <ol aria-label="Etapas" className="consumer-stepper">
         {REGISTRATION_STEPS.map((step, index) => (
           <li
             key={step}
             aria-current={index === currentIndex ? 'step' : undefined}
-            className={stepClassName(index === currentIndex, index < currentIndex)}
+            data-done={index < currentIndex}
           >
-            {`${index + 1}. ${STEP_TITLES[step]}`}
+            <span className="consumer-step-number">
+              {index + 1}
+              {index < currentIndex && <CheckIcon aria-hidden className="consumer-step-check" />}
+            </span>{' '}
+            <span className="consumer-step-label">{STEP_TITLES[step]}</span>
+            {index < currentIndex && <span className="sr-only">Concluída</span>}
           </li>
         ))}
       </ol>
@@ -209,81 +208,87 @@ function WizardRun({
   const isReview = step === 'review';
 
   return (
-    <section className="flex flex-col gap-6">
-      <PageHeading title="Nova reclamação" />
+    <section className="consumer-stack consumer-wizard">
+      <PageHeading
+        title="Nova reclamação"
+        description="Registre uma reclamação ou denúncia e acompanhe pelo portal."
+        className="consumer-page-title"
+      />
       <Stepper current={step} />
 
-      <div ref={stepRef} tabIndex={-1} className="outline-none">
-        {step === 'problem' && (
-          <>
-            <ProblemStep values={values} errors={errors} onChange={handleChange} />
-            <ComplaintAssistant
+      <div className="consumer-surface consumer-form-panel consumer-stack">
+        <div ref={stepRef} tabIndex={-1} className="min-w-0 outline-none">
+          {step === 'problem' && (
+            <>
+              <ProblemStep values={values} errors={errors} onChange={handleChange} />
+              <ComplaintAssistant
+                values={values}
+                optedOut={aiOptOut}
+                onOptOutChange={setAiOptOut}
+                onApply={handleChange}
+                autoTriggerKey={aiTriggerKey}
+                onModerationBlockChange={handleModerationBlockChange}
+              />
+            </>
+          )}
+          {step === 'category' && (
+            <CategoryStep
               values={values}
-              optedOut={aiOptOut}
-              onOptOutChange={setAiOptOut}
-              onApply={handleChange}
-              autoTriggerKey={aiTriggerKey}
-              onModerationBlockChange={handleModerationBlockChange}
+              errors={errors}
+              onChange={handleChange}
+              categories={categories}
+              loading={categoriesQuery.isPending}
+              loadError={
+                categoriesQuery.error
+                  ? messageForError(
+                      categoriesQuery.error,
+                      'Não foi possível carregar as categorias. Use o botão Tentar de novo.',
+                    )
+                  : null
+              }
+              onRetry={() => void categoriesQuery.refetch()}
             />
-          </>
-        )}
-        {step === 'category' && (
-          <CategoryStep
-            values={values}
-            errors={errors}
-            onChange={handleChange}
-            categories={categories}
-            loading={categoriesQuery.isPending}
-            loadError={
-              categoriesQuery.error
-                ? messageForError(
-                    categoriesQuery.error,
-                    'Não foi possível carregar as categorias. Use o botão Tentar de novo.',
-                  )
-                : null
-            }
-            onRetry={() => void categoriesQuery.refetch()}
-          />
-        )}
-        {step === 'details' && (
-          <DetailsStep values={values} errors={errors} onChange={handleChange} />
-        )}
-        {step === 'media' && <MediaStep files={files} onChange={setFiles} />}
-        {step === 'review' && (
-          <ReviewStep
-            values={values}
-            files={files}
-            categoryName={categoryName ?? null}
-            errors={errors}
-            onEdit={setStep}
-          />
-        )}
-      </div>
-
-      {submitError !== null && (
-        <Alert variant="destructive">
-          <AlertDescription>{submitError}</AlertDescription>
-        </Alert>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-3">
-          <Button type="button" variant="outline" disabled={stepIndex === 0} onClick={goBack}>
-            Voltar
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => setCancelOpen(true)}>
-            Cancelar
-          </Button>
+          )}
+          {step === 'details' && (
+            <DetailsStep values={values} errors={errors} onChange={handleChange} />
+          )}
+          {step === 'media' && <MediaStep files={files} onChange={setFiles} />}
+          {step === 'review' && (
+            <ReviewStep
+              values={values}
+              files={files}
+              categoryName={categoryName ?? null}
+              errors={errors}
+              onEdit={setStep}
+            />
+          )}
         </div>
-        {isReview ? (
-          <Button type="button" disabled={createTicket.isPending} onClick={() => void submit()}>
-            {createTicket.isPending ? 'Enviando…' : 'Enviar reclamação'}
-          </Button>
-        ) : (
-          <Button type="button" onClick={goNext}>
-            Continuar
-          </Button>
+
+        {submitError !== null && (
+          <Alert variant="destructive">
+            <AlertDescription>{submitError}</AlertDescription>
+          </Alert>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" disabled={stepIndex === 0} onClick={goBack}>
+              Voltar
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setCancelOpen(true)}>
+              Cancelar
+            </Button>
+          </div>
+          {isReview ? (
+            <Button type="button" disabled={createTicket.isPending} onClick={() => void submit()}>
+              {createTicket.isPending ? 'Enviando…' : 'Enviar reclamação'}
+            </Button>
+          ) : (
+            <Button type="button" onClick={goNext}>
+              Continuar
+            </Button>
+          )}
+        </div>
       </div>
 
       <CancelRegistrationDialog

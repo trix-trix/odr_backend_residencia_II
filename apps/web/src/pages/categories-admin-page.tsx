@@ -49,10 +49,11 @@ export function CategoriesAdminPage() {
   const sectorNames = new Map(sectorList.map((sector) => [sector.id, sector.name]));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="consumer-stack staff-admin">
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
+          className="consumer-page-title"
           title="Categorias"
           actions={<Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>}
         />
@@ -87,7 +88,7 @@ export function CategoriesAdminPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col divide-y rounded-xl border">
+        <ul className="consumer-surface staff-admin-list">
           {list.map((category) => (
             <CategoryItem
               key={category.id}
@@ -133,15 +134,13 @@ function CategoryItem({
   onToggle: () => void;
 }) {
   return (
-    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
+    <li className="staff-admin-row">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-medium">{category.name}</p>
-          {category.enabled ? null : (
-            <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              Desativada
-            </span>
-          )}
+          <span className="staff-record-status" data-enabled={category.enabled}>
+            {category.enabled ? 'Ativa' : 'Desativada'}
+          </span>
         </div>
         {category.description ? (
           <p className="text-sm text-muted-foreground">{category.description}</p>
@@ -259,7 +258,7 @@ function CategoryFormDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} className="staff-dialog">
         <DialogHeader>
           <DialogTitle>{category ? 'Editar categoria' : 'Nova categoria'}</DialogTitle>
         </DialogHeader>

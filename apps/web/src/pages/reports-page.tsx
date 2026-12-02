@@ -113,7 +113,7 @@ function ReportsSkeleton() {
         ))}
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
         {[0, 1, 2, 3, 4, 5].map((index) => (
           <Card key={index} className="border-border/80 bg-card shadow-sm">
             <CardHeader className="pb-2">
@@ -162,10 +162,7 @@ export function ReportsPage() {
       URL.revokeObjectURL(url);
     } catch (error) {
       setExportError(
-        messageForError(
-          error,
-          'Não foi possível exportar o relatório CSV. Tente novamente.',
-        ),
+        messageForError(error, 'Não foi possível exportar o relatório CSV. Tente novamente.'),
       );
     } finally {
       setExporting(false);
@@ -175,7 +172,9 @@ export function ReportsPage() {
   const description =
     account?.scope === 'INSTALLATION'
       ? 'Indicadores gerais de toda a empresa.'
-      : 'Indicadores restritos ao seu setor.';
+      : account?.scope === 'SELF'
+        ? 'Indicadores disponíveis para o seu escopo.'
+        : 'Indicadores restritos ao seu setor.';
 
   const breakdowns = useMemo(
     () => (report.data ? buildBreakdowns(report.data) : null),
@@ -183,9 +182,10 @@ export function ReportsPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="consumer-stack staff-page">
       <PageHeading
         title="Relatórios"
+        className="consumer-page-title"
         description={description}
         actions={
           canExport ? (
@@ -238,7 +238,10 @@ export function ReportsPage() {
         <>
           <KpiSummaryGrid data={report.data} />
 
-          <section aria-label="Detalhamento dos indicadores" className="grid gap-5 md:grid-cols-2">
+          <section
+            aria-label="Detalhamento dos indicadores"
+            className="grid min-w-0 gap-5 xl:grid-cols-2"
+          >
             <BreakdownCard
               title="Chamados por situação"
               items={breakdowns.byStatus}
@@ -246,6 +249,7 @@ export function ReportsPage() {
             />
             <BreakdownCard
               title="Chamados por tipo"
+              variant="donut"
               items={breakdowns.byType}
               empty={report.data.total === 0}
             />
@@ -256,16 +260,19 @@ export function ReportsPage() {
             />
             <BreakdownCard
               title="Chamados por setor"
+              variant="columns"
               items={breakdowns.bySector}
               empty={report.data.total === 0}
             />
             <BreakdownCard
               title="Caminho de resolução"
+              variant="donut"
               items={breakdowns.byResolutionPath}
               empty={report.data.total === 0}
             />
             <BreakdownCard
               title="Distribuição da satisfação"
+              variant="columns"
               items={breakdowns.satisfactionDistribution}
               empty={report.data.satisfaction.responses === 0}
             />

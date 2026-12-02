@@ -21,7 +21,11 @@ const badgeTextClass = 'h-auto min-h-5 min-w-max whitespace-nowrap px-2.5 py-1 l
 
 export function StatusBadge({ status, className }: { status: TicketStatus; className?: string }) {
   return (
-    <Badge variant={STATUS_VARIANTS[status]} className={cn(badgeTextClass, className)}>
+    <Badge
+      data-ticket-status={status}
+      variant={STATUS_VARIANTS[status]}
+      className={cn(badgeTextClass, className)}
+    >
       {ticketStatusLabels[status]}
     </Badge>
   );
@@ -36,6 +40,7 @@ export function PriorityBadge({
 }) {
   return (
     <Badge
+      data-ticket-priority={priority}
       variant={priority === 'HIGH' ? 'destructive' : 'outline'}
       className={cn(badgeTextClass, className)}
     >

@@ -39,12 +39,12 @@ export function useAllCategories() {
   return useQuery({ queryKey: catalogKeys.allCategories, queryFn: listAllCategories });
 }
 
-export function useSectors() {
-  return useQuery({ queryKey: catalogKeys.sectors, queryFn: listSectors });
+export function useSectors(enabled = true) {
+  return useQuery({ queryKey: catalogKeys.sectors, queryFn: listSectors, enabled });
 }
 
-export function useAssignees() {
-  return useQuery({ queryKey: catalogKeys.assignees, queryFn: listAssignees });
+export function useAssignees(enabled = true) {
+  return useQuery({ queryKey: catalogKeys.assignees, queryFn: listAssignees, enabled });
 }
 
 export function useCreateCategory() {

@@ -1,3 +1,4 @@
+import { endOfDay, parseISO, startOfDay } from 'date-fns';
 import type { DashboardQuery } from '@residencia/contracts';
 
 const EMPTY = '—';
@@ -53,12 +54,12 @@ export function formatSatisfactionResponses(count: number): string {
   return `${count} avaliações`;
 }
 
-/** Converts `<input type="date">` values (`YYYY-MM-DD`) into ISO datetime bounds for the API. */
+/** Converts inclusive calendar days in the browser’s time zone to UTC bounds for the API. */
 export function dateInputToRange(fromDate: string, toDate: string): DashboardQuery {
   const from = fromDate.trim();
   const to = toDate.trim();
   const range: DashboardQuery = {};
-  if (from !== '') range.from = `${from}T00:00:00.000Z`;
-  if (to !== '') range.to = `${to}T23:59:59.999Z`;
+  if (from !== '') range.from = startOfDay(parseISO(from)).toISOString();
+  if (to !== '') range.to = endOfDay(parseISO(to)).toISOString();
   return range;
 }

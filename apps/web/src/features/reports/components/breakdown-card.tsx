@@ -7,58 +7,112 @@ export interface BreakdownItem {
   count: number;
 }
 
+const percentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+const palette = ['#2454d6', '#0f766e', '#7255ae', '#a3540d', '#397796', '#526481'];
+
+const statusColors: Record<string, string> = {
+  SUBMITTED: '#1f74a1',
+  ROUTED: '#13808a',
+  IN_SERVICE: '#2454d6',
+  IN_NEGOTIATION: '#514a9f',
+  IN_MEDIATION: '#7846a6',
+  RESOLVED: '#0f766e',
+  CLOSED: '#526481',
+};
+
 interface BreakdownCardProps {
   title: string;
   items: readonly BreakdownItem[];
   empty?: boolean;
-  barClassName?: string;
+  variant?: 'bars' | 'donut' | 'columns';
 }
 
-export function BreakdownCard({ title, items, empty = false, barClassName }: BreakdownCardProps) {
-  const isEmpty = empty || items.length === 0;
+export function BreakdownCard({
+  title,
+  items,
+  empty = false,
+  variant = 'bars',
+}: BreakdownCardProps) {
   const total = items.reduce((sum, item) => sum + item.count, 0);
+  const maximum = items.reduce((max, item) => Math.max(max, item.count), 1);
+  const values = items.map((item, index) => {
+    const color = statusColors[item.key] ?? palette[index % palette.length] ?? '#2454d6';
+    const ratio = total > 0 ? (item.count / total) * 100 : 0;
+    const previousCount = items.slice(0, index).reduce((sum, previous) => sum + previous.count, 0);
+    const start = total > 0 ? (previousCount / total) * 100 : 0;
+    return { ...item, color, ratio, stop: `${color} ${start}% ${start + ratio}%` };
+  });
 
   return (
-    <Card className="border-border/80 bg-card shadow-sm">
+    <Card className="consumer-surface staff-chart">
       <CardHeader className="pb-2">
-        <h2 className="font-heading text-base font-medium">{title}</h2>
+        <h2 className="font-heading text-lg font-semibold">{title}</h2>
       </CardHeader>
       <CardContent>
-        {isEmpty ? (
+        {empty || total === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">Sem dados no período.</p>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {items.map((item) => {
-              const ratio = total > 0 ? (item.count / total) * 100 : 0;
-              const share = Math.round(ratio);
-              return (
-                <li key={item.key} className="flex flex-col gap-1.5">
+          <div
+            className={cn('staff-chart-body', variant === 'donut' && 'staff-chart-donut-layout')}
+          >
+            {variant === 'donut' && (
+              <div
+                className="staff-chart-donut"
+                aria-hidden
+                style={{
+                  backgroundImage: `conic-gradient(${values.map(({ stop }) => stop).join(', ')})`,
+                }}
+              >
+                <span>{total}</span>
+              </div>
+            )}
+            {variant === 'columns' && (
+              <div className="staff-chart-columns" aria-hidden>
+                {values.map(({ key, label, color, count }, index) => (
+                  <span key={key} title={label}>
+                    <i style={{ height: `${(count / maximum) * 100}%`, backgroundColor: color }} />
+                    <b>{index + 1}</b>
+                  </span>
+                ))}
+              </div>
+            )}
+            <ul className="flex min-w-0 flex-col gap-3">
+              {values.map(({ key, label, count, ratio, color }, index) => (
+                <li key={key} className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="min-w-0 truncate font-medium text-foreground">
-                      {item.label}
+                    <span className="flex min-w-0 items-baseline font-medium">
+                      {variant === 'donut' && (
+                        <i
+                          className="staff-chart-dot shrink-0"
+                          aria-hidden
+                          style={{ backgroundColor: color }}
+                        />
+                      )}
+                      {variant === 'columns' && (
+                        <span className="consumer-caption mr-2 shrink-0" aria-hidden>
+                          {index + 1}.
+                        </span>
+                      )}
+                      <span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span>
                     </span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
-                      <strong className="font-semibold text-foreground">{item.count}</strong> (
-                      {share}%)
+                      <strong className="font-semibold text-foreground">{count}</strong> (
+                      {percentage.format(ratio)}%)
                     </span>
                   </div>
-                  <div
-                    aria-hidden="true"
-                    className="h-2 w-full overflow-hidden rounded-full bg-muted"
-                  >
-                    <div
-                      className={cn(
-                        'h-full rounded-full bg-primary transition-[width]',
-                        item.count > 0 && 'min-w-1',
-                        barClassName,
-                      )}
-                      style={{ width: `${ratio}%` }}
-                    />
-                  </div>
+                  {variant === 'bars' && (
+                    <div aria-hidden className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn('h-full rounded-full', count > 0 && 'min-w-1')}
+                        style={{ width: `${ratio}%`, backgroundColor: color }}
+                      />
+                    </div>
+                  )}
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </div>
         )}
       </CardContent>
     </Card>

@@ -1,3 +1,4 @@
+import { MessageSquareIcon, ShieldAlertIcon } from 'lucide-react';
 import { useId } from 'react';
 
 import { Label } from '@/components/ui/label';
@@ -37,7 +38,7 @@ export function ProblemStep({ values, errors, onChange }: StepProps) {
           {TICKET_TYPE_OPTIONS.map((option) => (
             <Label
               key={option.value}
-              className="items-start gap-3 rounded-lg border p-3 leading-normal font-normal has-[:checked]:border-primary"
+              className="consumer-choice items-start gap-3 rounded-xl border p-4 leading-normal font-normal"
             >
               <input
                 type="radio"
@@ -47,7 +48,14 @@ export function ProblemStep({ values, errors, onChange }: StepProps) {
                 onChange={() => onChange({ type: option.value })}
                 className="mt-0.5 size-4 accent-primary"
               />
-              <span className="flex flex-col gap-0.5">
+              <span className="flex flex-col gap-1">
+                <span className="consumer-icon">
+                  {option.value === 'DENUNCIA' ? (
+                    <ShieldAlertIcon aria-hidden />
+                  ) : (
+                    <MessageSquareIcon aria-hidden />
+                  )}
+                </span>
                 <span className="text-sm font-medium">{option.label}</span>
                 <span className="text-sm text-muted-foreground">{option.description}</span>
               </span>
@@ -67,6 +75,7 @@ export function ProblemStep({ values, errors, onChange }: StepProps) {
           id={fieldId}
           name="problem"
           rows={5}
+          placeholder="Ex.: fiz uma compra e o produto não chegou na data combinada."
           maxLength={TICKET_PROBLEM_MAX_LENGTH}
           value={values.problem}
           onChange={(event) => onChange({ problem: event.target.value })}

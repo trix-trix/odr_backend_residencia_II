@@ -1,5 +1,6 @@
-import type { TicketStatus, TicketSummary } from '@residencia/contracts';
-import { ArrowUpRightIcon } from 'lucide-react';
+import type { AccountResponse, TicketStatus, TicketSummary } from '@residencia/contracts';
+import { Link } from '@tanstack/react-router';
+import { ArrowUpRightIcon, InboxIcon } from 'lucide-react';
 
 import { SkeletonGroup } from '@/components/loading';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { conversationReadOnlyReason } from '@/features/conversations/can-write';
 import { formatDateTime } from '@/lib/format';
 import { ticketTypeLabels } from '@/lib/labels';
 
@@ -37,6 +39,9 @@ type StaffTicketListProps = {
   onRetry?: () => void;
   onOpen: (ticket: TicketSummary) => void;
   emptyMessage: string;
+  account?: AccountResponse;
+  names?: ReadonlyMap<string, string>;
+  sectorNames?: ReadonlyMap<string, string>;
 };
 
 export function StaffTicketList({
@@ -46,6 +51,9 @@ export function StaffTicketList({
   onRetry,
   onOpen,
   emptyMessage,
+  account,
+  names,
+  sectorNames,
 }: StaffTicketListProps) {
   if (loading) {
     return (
@@ -82,6 +90,9 @@ export function StaffTicketList({
       {tickets.length === 0 && !error ? (
         <div className="rounded-xl border bg-card p-5 shadow-sm">
           <Empty>
+            <span className="consumer-icon">
+              <InboxIcon aria-hidden />
+            </span>
             <EmptyDescription>{emptyMessage}</EmptyDescription>
           </Empty>
         </div>
@@ -92,9 +103,9 @@ export function StaffTicketList({
           role="region"
           aria-label="Tabela de atendimentos"
           tabIndex={0}
-          className="overflow-x-auto rounded-xl border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="consumer-surface staff-table-wrap"
         >
-          <Table className="min-w-[1100px]">
+          <Table className="staff-ticket-table">
             <TableHeader className="bg-muted/30">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="h-12 px-4 text-xs font-semibold tracking-wide text-muted-foreground">
@@ -122,9 +133,12 @@ export function StaffTicketList({
                   Atribuição
                 </TableHead>
                 <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
+                  Setor
+                </TableHead>
+                <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
                   Atualizado
                 </TableHead>
-                <TableHead className="sticky right-0 z-20 h-12 min-w-32 border-l bg-muted px-4 text-right text-xs font-semibold tracking-wide text-muted-foreground">
+                <TableHead className="staff-table-action h-12 min-w-32 px-4 text-right text-xs font-semibold tracking-wide text-muted-foreground">
                   Ação
                 </TableHead>
               </TableRow>
@@ -138,7 +152,7 @@ export function StaffTicketList({
                   <TableCell className="py-3 text-muted-foreground">
                     {ticketTypeLabels[ticket.type]}
                   </TableCell>
-                  <TableCell className="max-w-80 whitespace-normal py-3 font-medium leading-snug">
+                  <TableCell className="max-w-80 whitespace-normal wrap-anywhere py-3 font-medium leading-snug">
                     {ticket.problem}
                   </TableCell>
                   <TableCell className="max-w-56 whitespace-normal py-3 text-muted-foreground">
@@ -163,12 +177,22 @@ export function StaffTicketList({
                   <TableCell
                     className={`py-3 ${ticket.assigneeId === null ? 'text-muted-foreground' : ''}`}
                   >
-                    {ticket.assigneeId === null ? 'Sem responsável' : 'Responsável definido'}
+                    {ticket.assigneeId === null
+                      ? 'Sem responsável'
+                      : ticket.assigneeId === account?.id
+                        ? (account?.name ?? 'Você')
+                        : (names?.get(ticket.assigneeId) ?? 'Responsável definido')}
+                  </TableCell>
+                  <TableCell className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground">
+                    {ticket.sectorId !== null && <span className="sm:hidden">Setor: </span>}
+                    {ticket.sectorId === null
+                      ? 'Sem setor'
+                      : (sectorNames?.get(ticket.sectorId) ?? 'Setor definido')}
                   </TableCell>
                   <TableCell className="py-3 text-muted-foreground">
                     {formatDateTime(ticket.updatedAt)}
                   </TableCell>
-                  <TableCell className="sticky right-0 z-10 min-w-32 border-l bg-card px-4 py-3 text-right group-hover:bg-muted">
+                  <TableCell className="staff-table-action min-w-32 px-4 py-3 text-right group-hover:bg-muted">
                     <Button
                       type="button"
                       variant="ghost"
@@ -180,12 +204,30 @@ export function StaffTicketList({
                       <span>Detalhes</span>
                       <ArrowUpRightIcon aria-hidden="true" />
                     </Button>
+                    {account &&
+                      conversationReadOnlyReason(
+                        {
+                          status: ticket.status,
+                          assignee: ticket.assigneeId
+                            ? { id: ticket.assigneeId, kind: 'EMPLOYEE', name: null }
+                            : null,
+                        },
+                        account,
+                      ) === null && (
+                        <Link
+                          to="/atendimentos/$ticketId/responder"
+                          params={{ ticketId: ticket.id }}
+                          className="consumer-text-link inline-flex px-2 py-1"
+                        >
+                          Responder
+                        </Link>
+                      )}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="border-t px-4 py-2 text-xs text-muted-foreground md:hidden">
+          <p className="hidden border-t px-4 py-2 text-xs text-muted-foreground sm:block 2xl:hidden">
             Deslize a tabela horizontalmente para consultar as demais colunas.
           </p>
         </div>

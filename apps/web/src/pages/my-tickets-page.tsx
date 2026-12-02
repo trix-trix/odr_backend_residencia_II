@@ -1,14 +1,15 @@
-import { getRouteApi, useNavigate } from '@tanstack/react-router';
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { FilePlus2Icon } from 'lucide-react';
 import { useState } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { UpgradeAccountForm } from '@/features/auth/components/upgrade-account-form';
 import { useSession } from '@/features/auth/queries';
 import { TicketList } from '@/features/tickets/components/ticket-list';
 import { TrackingCodeLookupForm } from '@/features/tickets/components/tracking-code-lookup';
-import { useMyTickets } from '@/features/tickets/queries';
+import { ticketGroups, useConsumerTickets } from '@/features/consumer/ticket-groups';
 import { messageForError } from '@/lib/error-messages';
 
 const myTicketsRoute = getRouteApi('/reclamacoes');
@@ -19,13 +20,30 @@ export function MyTicketsPage() {
   const { data: session } = useSession();
   const anonymous = session?.account?.anonymous ?? false;
   const [upgraded, setUpgraded] = useState(false);
-  const [page, setPage] = useState(1);
-  const tickets = useMyTickets({ page });
+  const [paginationState, setPaginationState] = useState({ group: search.situacao, page: 1 });
+  const page = paginationState.group === search.situacao ? paginationState.page : 1;
+  const group = anonymous ? 'all' : (search.situacao ?? 'all');
+  const tickets = useConsumerTickets(group, page);
+  const canCreate = !anonymous || tickets.data?.pagination.total === 0;
   const pagination = tickets.data?.pagination;
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeading title={anonymous ? 'Minha reclamação' : 'Minhas reclamações'} />
+    <div className="consumer-stack">
+      <PageHeading
+        title={anonymous ? 'Minha reclamação' : 'Minhas reclamações'}
+        description="Consulte, acompanhe e responda aos seus atendimentos."
+        className="consumer-page-title"
+        actions={
+          canCreate ? (
+            <Link
+              to="/reclamacoes/nova"
+              className={buttonVariants({ className: 'consumer-action' })}
+            >
+              <FilePlus2Icon aria-hidden /> Nova reclamação
+            </Link>
+          ) : null
+        }
+      />
 
       {!anonymous ? <TrackingCodeLookupForm /> : null}
       {search.codigoNaoEncontrado ? (
@@ -47,10 +65,36 @@ export function MyTicketsPage() {
         </Alert>
       ) : null}
 
+      {!anonymous && (
+        <nav aria-label="Filtrar reclamações por situação" className="consumer-filters">
+          {ticketGroups.map(({ value, label }) => (
+            <Link
+              key={value}
+              to="/reclamacoes"
+              activeOptions={{ exact: true }}
+              search={(previous) => ({
+                ...previous,
+                situacao: value === 'all' ? undefined : value,
+              })}
+              aria-current={group === value ? 'true' : undefined}
+              data-selected={group === value}
+              className="consumer-filter"
+              onClick={() =>
+                setPaginationState({ group: value === 'all' ? undefined : value, page: 1 })
+              }
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       <TicketList
         tickets={tickets.data?.data ?? []}
         loading={tickets.isPending}
-        canCreate={!anonymous || (tickets.data?.data.length ?? 0) === 0}
+        canCreate={canCreate && group === 'all'}
+        showNew={false}
+        filtered={group !== 'all'}
         error={
           tickets.error
             ? messageForError(
@@ -75,16 +119,14 @@ export function MyTicketsPage() {
         </Alert>
       ) : null}
 
-      {anonymous && !upgraded ? (
-        <UpgradeAccountForm onUpgraded={() => setUpgraded(true)} />
-      ) : null}
+      {anonymous && !upgraded ? <UpgradeAccountForm onUpgraded={() => setUpgraded(true)} /> : null}
 
       {pagination && pagination.totalPages > 1 ? (
         <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
           <Button
             variant="outline"
             disabled={page <= 1}
-            onClick={() => setPage((current) => current - 1)}
+            onClick={() => setPaginationState({ group: search.situacao, page: page - 1 })}
           >
             Anterior
           </Button>
@@ -92,7 +134,7 @@ export function MyTicketsPage() {
           <Button
             variant="outline"
             disabled={page >= pagination.totalPages}
-            onClick={() => setPage((current) => current + 1)}
+            onClick={() => setPaginationState({ group: search.situacao, page: page + 1 })}
           >
             Próxima
           </Button>

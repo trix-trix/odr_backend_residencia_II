@@ -1,15 +1,31 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
-import { PaperclipIcon, UploadIcon } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
+import { PaperclipIcon, SendIcon, UploadIcon } from 'lucide-react';
 
 import { MESSAGE_MAX_LENGTH, type MessageResponse } from '@residencia/contracts';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
 import { uploadMessageAttachment } from '@/features/attachments/api';
 import { conversationKeys, useSendMessage } from '@/features/conversations/queries';
+import { useMessageDraft } from '@/features/conversations/use-message-draft';
 import {
   ATTACHMENT_ALLOWED_TYPES,
   ATTACHMENT_MAX_BYTES,
@@ -42,27 +58,22 @@ function patchAt(items: Upload[], index: number, patch: Partial<Upload>): Upload
 
 export function MessageComposer({
   conversationId,
+  accountId = null,
   closed = false,
   readOnly = null,
   fieldLabel = 'Mensagem',
   submitLabel = 'Enviar',
-  rows = 3,
-  dropzone = false,
-  className,
   onCancel,
   onSent,
   insertedDraft = null,
 }: {
   conversationId: string;
+  accountId?: string | null;
   closed?: boolean;
   /** Why this account may not write here; null when it may. */
   readOnly?: string | null;
   fieldLabel?: string;
   submitLabel?: string;
-  rows?: number;
-  /** Adds an optional drag-and-drop surface around the existing file input. */
-  dropzone?: boolean;
-  className?: string;
   onCancel?: () => void;
   /** Runs only after the message and every selected attachment finish successfully. */
   onSent?: () => void;
@@ -80,12 +91,11 @@ export function MessageComposer({
   }
   return (
     <ComposerForm
+      key={JSON.stringify([accountId, conversationId])}
       conversationId={conversationId}
+      accountId={accountId}
       fieldLabel={fieldLabel}
       submitLabel={submitLabel}
-      rows={rows}
-      dropzone={dropzone}
-      className={className}
       onCancel={onCancel}
       onSent={onSent}
       insertedDraft={insertedDraft}
@@ -95,21 +105,17 @@ export function MessageComposer({
 
 function ComposerForm({
   conversationId,
+  accountId,
   fieldLabel,
   submitLabel,
-  rows,
-  dropzone,
-  className,
   onCancel,
   onSent,
   insertedDraft,
 }: {
   conversationId: string;
+  accountId: string | null;
   fieldLabel: string;
   submitLabel: string;
-  rows: number;
-  dropzone: boolean;
-  className?: string;
   onCancel?: () => void;
   onSent?: () => void;
   insertedDraft: { text: string } | null;
@@ -118,8 +124,8 @@ function ComposerForm({
   const fileInputId = useId();
   const queryClient = useQueryClient();
   const send = useSendMessage(conversationId);
-
-  const [text, setText] = useState('');
+  const { draft, update, clearSent } = useMessageDraft(accountId, conversationId);
+  const text = draft?.text ?? '';
   const [textError, setTextError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [selected, setSelected] = useState<File[]>([]);
@@ -131,17 +137,24 @@ function ComposerForm({
   const [uploads, setUploads] = useState<Upload[]>([]);
   // Set before the message is sent, so a second submit cannot start while one is running.
   const [busy, setBusy] = useState(false);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   // Adjusted while rendering rather than in an effect, so the field never shows the old text.
   const [appliedDraft, setAppliedDraft] = useState(insertedDraft);
   if (insertedDraft !== appliedDraft) {
     setAppliedDraft(insertedDraft);
     if (insertedDraft) {
-      setText(insertedDraft.text.slice(0, MESSAGE_MAX_LENGTH));
       setTextError(null);
       setFeedback(null);
     }
   }
+
+  const lastInsertedDraft = useRef(insertedDraft);
+  useLayoutEffect(() => {
+    if (lastInsertedDraft.current === insertedDraft) return;
+    lastInsertedDraft.current = insertedDraft;
+    if (insertedDraft) update(insertedDraft.text.slice(0, MESSAGE_MAX_LENGTH));
+  }, [insertedDraft, update]);
 
   function addFiles(chosen: File[]) {
     setFeedback(null);
@@ -173,7 +186,7 @@ function ComposerForm({
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
-    if (dropzone && !busy && !(onSent && uploads.length > 0)) {
+    if (!attachmentsDisabled) {
       addFiles(Array.from(event.dataTransfer.files));
     }
   }
@@ -238,8 +251,7 @@ function ComposerForm({
         return;
       }
 
-      // Text typed while the message was in flight stays in the box.
-      setText((current) => (current.trim() === content ? '' : current));
+      clearSent(draft);
       setMessageId(message.id);
       setUploads(selected.map((file) => ({ file, status: 'pending', error: null })));
       const targets = selected.map((file, index) => ({ index, file }));
@@ -279,187 +291,207 @@ function ComposerForm({
   }
 
   const failedCount = uploads.filter((item) => item.status === 'error').length;
+  const waitingForUploads = Boolean(onSent && uploads.length > 0);
+  const attachmentsDisabled = busy || waitingForUploads;
 
-  return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className={cn('flex flex-col gap-4 rounded-xl border bg-muted/20 p-3 sm:p-4', className)}
-    >
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={textId}>{fieldLabel}</Label>
-        <Textarea
-          id={textId}
-          rows={rows}
-          maxLength={MESSAGE_MAX_LENGTH}
-          disabled={Boolean(onSent && uploads.length > 0)}
-          value={text}
-          aria-invalid={textError !== null}
-          onChange={(event) => {
-            setText(event.currentTarget.value);
-            setFeedback(null);
-          }}
-        />
-        <div className="flex flex-wrap items-start justify-between gap-2 text-sm text-muted-foreground">
-          {textError !== null ? (
-            <p role="alert" className="text-destructive">
-              {textError}
-            </p>
-          ) : (
-            <span />
-          )}
-          <span className="shrink-0">
-            {text.length} de {MESSAGE_MAX_LENGTH} caracteres
-          </span>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={fileInputId} className="flex items-center gap-2">
-          <PaperclipIcon aria-hidden="true" className="size-4" />
-          Anexar arquivos
-        </Label>
-        {dropzone ? (
-          <div
-            onDragOver={(event) => {
-              event.preventDefault();
-              if (!busy && !(onSent && uploads.length > 0)) setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={handleDrop}
-            className={cn(
-              'flex flex-col items-center gap-2 rounded-xl border-2 border-dashed bg-muted/20 p-5 text-center transition-colors sm:p-7',
-              dragging ? 'border-primary bg-primary/5' : 'border-border',
-            )}
-          >
-            <UploadIcon aria-hidden="true" className="size-6 text-primary" />
-            <p className="text-sm font-medium">Arraste os arquivos para esta área</p>
-            <p className="text-xs text-muted-foreground">ou selecione no dispositivo</p>
-            <input
-              id={fileInputId}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              disabled={busy || Boolean(onSent && uploads.length > 0)}
-              onChange={handleSelect}
-              className="w-full min-w-0 rounded-lg border bg-background p-2 text-sm file:mr-2 file:rounded-md file:border file:bg-muted file:px-2.5 file:py-1.5 file:text-foreground"
-            />
-            <p className="text-xs text-muted-foreground">
-              JPEG, PNG, WebP ou PDF · até {ATTACHMENT_MAX_FILES} arquivos de{' '}
-              {formatFileSize(ATTACHMENT_MAX_BYTES)} cada.
-            </p>
-          </div>
-        ) : (
-          <input
-            id={fileInputId}
-            type="file"
-            multiple
-            accept={ACCEPT}
-            disabled={busy || Boolean(onSent && uploads.length > 0)}
-            onChange={handleSelect}
-            className="w-full min-w-0 rounded-lg border bg-background p-2 text-sm file:mr-2 file:rounded-md file:border file:bg-muted file:px-2.5 file:py-1.5 file:text-foreground"
-          />
-        )}
-      </div>
-
-      {rejections.length > 0 && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <ul className="flex flex-col gap-1">
-              {rejections.map((reason, index) => (
-                // The same name can be refused twice, so the index is the key.
-                <li key={index}>{reason}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {selected.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {selected.map((file, index) => (
-            // Removal is by position, so the index is the only stable key for a File.
-            <li
-              key={index}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm"
-            >
-              <span className="min-w-0 flex-1 break-all">{file.name}</span>
-              <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label={`Remover ${file.name}`}
-                disabled={busy}
-                onClick={() => setSelected(selected.filter((_, i) => i !== index))}
-              >
-                Remover
-              </Button>
-            </li>
+  const attachmentErrors = rejections.length > 0 && (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <ul className="flex flex-col gap-1 wrap-anywhere">
+          {rejections.map((reason, index) => (
+            <li key={index}>{reason}</li>
           ))}
         </ul>
-      )}
+      </AlertDescription>
+    </Alert>
+  );
 
-      {uploads.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {uploads.map((item, index) => (
-            <li
-              key={index}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-sm"
-            >
-              <span className="min-w-0 flex-1 break-all">{item.file.name}</span>
-              {item.status === 'error' ? (
-                <span className="min-w-0 break-words text-destructive">{item.error}</span>
-              ) : (
-                <span className="shrink-0 text-muted-foreground">{STATUS_LABELS[item.status]}</span>
-              )}
-              {item.status === 'error' && (
+  return (
+    <form onSubmit={(event) => void handleSubmit(event)} className="chat-composer">
+      <div className="chat-compose-feedback">
+        {!attachmentOpen && attachmentErrors}
+
+        {selected.length > 0 && (
+          <ul className="chat-pending">
+            {selected.map((file, index) => (
+              // Removal is by position, so the index is the only stable key for a File.
+              <li key={index} className="chat-pending-file">
+                <span className="min-w-0 flex-1 break-all">{file.name}</span>
+                <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  aria-label={`Remover ${file.name}`}
                   disabled={busy}
-                  onClick={() => void retry(index)}
+                  onClick={() => setSelected(selected.filter((_, i) => i !== index))}
                 >
-                  Tentar de novo
+                  Remover
                 </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {uploads.length > 0 && (
+          <ul className="chat-pending">
+            {uploads.map((item, index) => (
+              <li key={index} className="chat-pending-file">
+                <span className="min-w-0 flex-1 break-all">{item.file.name}</span>
+                {item.status === 'error' ? (
+                  <span className="min-w-0 break-words text-destructive">{item.error}</span>
+                ) : (
+                  <span className="shrink-0 text-muted-foreground">
+                    {STATUS_LABELS[item.status]}
+                  </span>
+                )}
+                {item.status === 'error' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void retry(index)}
+                  >
+                    Tentar de novo
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!busy && failedCount > 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            A mensagem foi enviada, mas {failedCount} anexo(s) não subiram.
+          </p>
+        )}
+
+        {!busy && feedback !== null ? (
+          <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+            {feedback}
+          </p>
+        ) : null}
+
+        {messageError !== null && (
+          <Alert variant="destructive">
+            <AlertDescription>{messageError}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+
+      <div className="chat-compose-row">
+        <Popover
+          open={attachmentOpen}
+          onOpenChange={(open) => {
+            setAttachmentOpen(open);
+            if (!open) setDragging(false);
+          }}
+        >
+          <PopoverTrigger
+            render={<Button type="button" variant="outline" size="icon" />}
+            aria-label="Ações da mensagem"
+            disabled={attachmentsDisabled}
+          >
+            <PaperclipIcon aria-hidden />
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            align="start"
+            className="max-h-[min(70dvh,24rem)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto"
+          >
+            <PopoverTitle>Anexar arquivo</PopoverTitle>
+            <PopoverDescription id={`${fileInputId}-limits`}>
+              JPEG, PNG, WebP ou PDF · até {ATTACHMENT_MAX_FILES} arquivos de{' '}
+              {formatFileSize(ATTACHMENT_MAX_BYTES)} cada.
+            </PopoverDescription>
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (!attachmentsDisabled) setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+              className={cn(
+                'grid min-w-0 gap-2 rounded-lg border border-dashed p-3',
+                dragging ? 'border-primary bg-primary/5' : 'border-border',
               )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {!busy && failedCount > 0 && (
-        <p role="status" className="text-sm text-muted-foreground">
-          A mensagem foi enviada, mas {failedCount} anexo(s) não subiram.
-        </p>
-      )}
-
-      {!busy && feedback !== null ? (
-        <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {feedback}
-        </p>
-      ) : null}
-
-      {messageError !== null && (
-        <Alert variant="destructive">
-          <AlertDescription>{messageError}</AlertDescription>
-        </Alert>
-      )}
-
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        {onCancel ? (
+            >
+              <Label htmlFor={fileInputId}>
+                <UploadIcon className="size-4" aria-hidden />
+                Anexar arquivos
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Arraste os arquivos para esta área ou selecione no dispositivo.
+              </p>
+              <input
+                id={fileInputId}
+                type="file"
+                multiple
+                accept={ACCEPT}
+                aria-describedby={`${fileInputId}-limits`}
+                disabled={attachmentsDisabled}
+                onChange={handleSelect}
+                className="w-full min-w-0 rounded-md border p-1.5 text-xs file:mr-2 file:rounded-sm file:bg-muted file:px-2 file:py-1.5 focus-visible:outline-2"
+              />
+            </div>
+            {selected.length > 0 && (
+              <p role="status">{selected.length} arquivo(s) selecionado(s)</p>
+            )}
+            {attachmentErrors}
+          </PopoverContent>
+        </Popover>
+        <Label htmlFor={textId} className="sr-only">
+          {fieldLabel}
+        </Label>
+        <Textarea
+          id={textId}
+          rows={1}
+          placeholder={fieldLabel}
+          className="chat-input"
+          maxLength={MESSAGE_MAX_LENGTH}
+          disabled={waitingForUploads}
+          value={text}
+          aria-invalid={textError !== null}
+          aria-describedby={textError ? `${textId}-error ${textId}-count` : `${textId}-count`}
+          onChange={(event) => {
+            update(event.currentTarget.value);
+            setFeedback(null);
+          }}
+        />
+        <Button
+          type="submit"
+          disabled={busy}
+          size="icon"
+          aria-label={busy ? 'Enviando…' : submitLabel}
+          title={submitLabel}
+        >
+          <SendIcon aria-hidden />
+        </Button>
+      </div>
+      <div className="chat-compose-meta">
+        {textError && (
+          <p id={`${textId}-error`} role="alert" className="me-auto text-destructive">
+            {textError}
+          </p>
+        )}
+        {onCancel && (
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
+            size="xs"
             disabled={busy || Boolean(onSent && messageId !== null)}
             onClick={onCancel}
           >
             Cancelar
           </Button>
-        ) : null}
-        <Button type="submit" disabled={busy} className="w-full sm:w-auto">
-          {busy ? 'Enviando…' : submitLabel}
-        </Button>
+        )}
+        <span
+          id={`${textId}-count`}
+          className={text.length === 0 ? 'sr-only' : 'text-xs text-muted-foreground'}
+        >
+          {text.length} de {MESSAGE_MAX_LENGTH} caracteres
+        </span>
       </div>
     </form>
   );

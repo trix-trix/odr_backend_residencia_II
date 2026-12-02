@@ -76,10 +76,11 @@ export function EmployeesAdminPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack staff-admin">
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
         <PageHeading
+          className="consumer-page-title"
           title="Funcionários"
           actions={
             canManage ? <Button onClick={() => openDialog(null)}>Novo funcionário</Button> : null
@@ -263,17 +264,15 @@ function EmployeeList({
   }
 
   return (
-    <ul className="flex flex-col divide-y rounded-xl border">
+    <ul className="consumer-surface staff-admin-list">
       {employees.map((employee) => (
-        <li key={employee.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+        <li key={employee.id} className="staff-admin-row">
           <div className="flex min-w-0 flex-col gap-1 text-sm">
             <p className="flex flex-wrap items-center gap-2 font-medium">
               {employee.name}
-              {employee.enabled ? null : (
-                <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-normal">
-                  Desativado
-                </span>
-              )}
+              <span className="staff-record-status" data-enabled={employee.enabled}>
+                {employee.enabled ? 'Ativo' : 'Desativado'}
+              </span>
             </p>
             <MetaLine
               items={[

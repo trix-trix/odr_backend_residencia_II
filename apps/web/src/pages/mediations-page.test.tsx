@@ -175,7 +175,8 @@ describe('MediationsPage', () => {
 
   it('shows a service error and retries the queue when asked', async () => {
     let chamadasDaLista = 0;
-    renderApp(sessaoAutenticada, () => {
+    renderApp(sessaoAutenticada, (url) => {
+      if (url.searchParams.get('pageSize') === '1') return json(pagina([]));
       chamadasDaLista += 1;
       if (chamadasDaLista === 1) {
         return json({ message: 'indisponivel', fieldErrors: {} }, 503);
@@ -188,7 +189,7 @@ describe('MediationsPage', () => {
       'O serviço está temporariamente indisponível. Tente novamente em alguns minutos.',
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    await userEvent.click(within(alerta).getByRole('button', { name: 'Tentar de novo' }));
 
     expect(await screen.findByRole('button', { name: 'Abrir caso' })).toBeTruthy();
     expect(chamadasDaLista).toBe(2);

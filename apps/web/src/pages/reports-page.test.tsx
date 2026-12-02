@@ -190,6 +190,16 @@ describe('ReportsPage', () => {
     expect(kpis.getByText('Satisfação média')).toBeTruthy();
     expect(kpis.getByText('4,3 / 5')).toBeTruthy();
     expect(kpis.getByText('4 avaliações')).toBeTruthy();
+    const rating = kpis.getByText('4,3 / 5').parentElement!;
+    const fills = Array.from(rating.querySelectorAll<SVGSVGElement>('svg.fill-current'));
+    expect(fills.map((star) => star.style.clipPath.match(/([\d.]+)%/)?.[1])).toEqual([
+      '0',
+      '0',
+      '0',
+      '0',
+      '75',
+    ]);
+    expect(fills[4]?.closest('[aria-hidden="true"]')).toBeTruthy();
 
     const details = within(screen.getByRole('region', { name: 'Detalhamento dos indicadores' }));
     expect(details.getByRole('heading', { name: 'Chamados por situação' })).toBeTruthy();
@@ -246,9 +256,25 @@ describe('ReportsPage', () => {
     expect(kpis.getByText('0')).toBeTruthy();
     expect(kpis.getAllByText('—')).toHaveLength(3);
     expect(kpis.getByText('Sem avaliações')).toBeTruthy();
+    expect(
+      kpis.getByText('Sem avaliações').parentElement?.querySelector('svg.fill-current'),
+    ).toBeNull();
 
     const details = within(screen.getByRole('region', { name: 'Detalhamento dos indicadores' }));
     expect(details.getAllByText('Sem dados no período.')).toHaveLength(6);
+  });
+
+  it('identifies a long sector in the chart without abbreviating the legend', async () => {
+    const sector = sampleDashboard.bySector[0]!;
+    const sectorName = 'Atendimento especializado e acompanhamento de serviços';
+    renderReports(makeSession(['REPORT_VIEW'], 'INSTALLATION'), () =>
+      json({ ...sampleDashboard, bySector: [{ ...sector, sectorName }] }),
+    );
+
+    const legend = await screen.findByText(sectorName);
+    const card = legend.closest('[data-slot=card]')!;
+    expect(legend.classList.contains('wrap-anywhere')).toBe(true);
+    expect(within(card as HTMLElement).getByTitle(sectorName)).toBeTruthy();
   });
 
   it('converts date inputs to ISO datetimes, rejects inverted ranges, and clears filters', async () => {
@@ -268,8 +294,8 @@ describe('ReportsPage', () => {
       expect(
         reportCalls.some(
           (url) =>
-            url.searchParams.get('from') === '2026-10-01T00:00:00.000Z' &&
-            url.searchParams.get('to') === '2026-10-31T23:59:59.999Z',
+            url.searchParams.get('from') === new Date(2026, 9, 1).toISOString() &&
+            url.searchParams.get('to') === new Date(2026, 9, 31, 23, 59, 59, 999).toISOString(),
         ),
       ).toBe(true),
     );
@@ -297,17 +323,24 @@ describe('ReportsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Últimos 7 dias' }));
 
-    await waitFor(() =>
-      expect(
-        reportCalls.some(
-          (url) =>
-            /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(url.searchParams.get('from') ?? '') &&
-            /^\d{4}-\d{2}-\d{2}T23:59:59\.999Z$/.test(url.searchParams.get('to') ?? ''),
-        ),
-      ).toBe(true),
-    );
+    const from = (screen.getByLabelText('Data inicial') as HTMLInputElement).value;
+    const to = (screen.getByLabelText('Data final') as HTMLInputElement).value;
+    await waitFor(() => {
+      expect(reportCalls.at(-1)?.searchParams.get('from')).toBe(
+        new Date(`${from}T00:00:00.000`).toISOString(),
+      );
+      expect(reportCalls.at(-1)?.searchParams.get('to')).toBe(
+        new Date(`${to}T23:59:59.999`).toISOString(),
+      );
+    });
     expect(
       screen.getByRole('button', { name: 'Últimos 7 dias' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Todo o período' }));
+    expect(screen.getByLabelText('Data inicial')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Data final')).toHaveProperty('value', '');
+    expect(
+      screen.getByRole('button', { name: 'Todo o período' }).getAttribute('aria-pressed'),
     ).toBe('true');
   });
 
@@ -343,7 +376,7 @@ describe('ReportsPage', () => {
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
 
-    const { exportCalls } = renderReports(
+    const { exportCalls, reportCalls } = renderReports(
       makeSession(['REPORT_VIEW', 'REPORT_EXPORT'], 'INSTALLATION'),
     );
     await screen.findByRole('region', { name: 'Indicadores principais' });
@@ -354,8 +387,11 @@ describe('ReportsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
 
     await waitFor(() => expect(exportCalls).toHaveLength(1));
-    expect(exportCalls[0]?.searchParams.get('from')).toBe('2026-10-01T00:00:00.000Z');
-    expect(exportCalls[0]?.searchParams.get('to')).toBe('2026-10-31T23:59:59.999Z');
+    expect(exportCalls[0]?.searchParams.get('from')).toBe(new Date(2026, 9, 1).toISOString());
+    expect(exportCalls[0]?.searchParams.get('to')).toBe(
+      new Date(2026, 9, 31, 23, 59, 59, 999).toISOString(),
+    );
+    expect(exportCalls[0]?.search).toBe(reportCalls.at(-1)?.search);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/test-csv');
   });

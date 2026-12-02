@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
+import { SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -41,8 +42,11 @@ export function TrackingCodeLookupForm() {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm">
-      <div className="flex flex-col gap-2">
+    <form onSubmit={submit} className="consumer-surface consumer-code-lookup">
+      <span className="consumer-icon hidden sm:inline-grid">
+        <SearchIcon aria-hidden />
+      </span>
+      <div className="min-w-0 flex flex-col gap-2">
         <Label htmlFor="tracking-code-lookup">Código de acompanhamento</Label>
         <Input
           id="tracking-code-lookup"
@@ -55,14 +59,14 @@ export function TrackingCodeLookupForm() {
           aria-describedby={error ? 'tracking-code-error' : undefined}
         />
       </div>
+      <Button type="submit" disabled={pending} className="consumer-action self-end">
+        {pending ? 'Consultando…' : 'Consultar'}
+      </Button>
       {error ? (
-        <Alert variant="destructive" id="tracking-code-error">
+        <Alert variant="destructive" id="tracking-code-error" className="col-span-full">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" disabled={pending} className="self-start">
-        {pending ? 'Consultando…' : 'Consultar'}
-      </Button>
     </form>
   );
 }

@@ -21,15 +21,15 @@ export function DetailsStep({ values, errors, onChange }: StepProps) {
   const incidentDateError = errors.incidentDate;
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
+    <section className="grid min-w-0 gap-6 sm:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
         <h2 className="text-lg font-semibold">Adicionar detalhes</h2>
         <p className="text-sm text-muted-foreground">
           Estes campos são opcionais, mas ajudam a empresa a entender e resolver seu caso.
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
         <Label htmlFor={`${id}-details`}>Detalhes do ocorrido (opcional)</Label>
         <Textarea
           id={`${id}-details`}
@@ -43,7 +43,7 @@ export function DetailsStep({ values, errors, onChange }: StepProps) {
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <Label htmlFor={`${id}-incident-date`}>Data do ocorrido (opcional)</Label>
         <Input
           id={`${id}-incident-date`}
@@ -61,7 +61,7 @@ export function DetailsStep({ values, errors, onChange }: StepProps) {
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <Label htmlFor={`${id}-involved`}>Pessoas ou setores envolvidos (opcional)</Label>
         <Input
           id={`${id}-involved`}
@@ -71,7 +71,7 @@ export function DetailsStep({ values, errors, onChange }: StepProps) {
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
         <Label htmlFor={`${id}-proposed-solution`}>Solução que você propõe (opcional)</Label>
         <Textarea
           id={`${id}-proposed-solution`}
