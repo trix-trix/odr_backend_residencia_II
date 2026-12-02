@@ -182,7 +182,10 @@ export function EmployeesAdminPage() {
         togglePending={update.isPending}
         onEdit={(employee) => openDialog(employee)}
         onToggle={(employee) =>
-          update.mutate({ id: employee.id, body: { enabled: !employee.enabled } })
+          update.mutate({
+            id: employee.id,
+            body: { enabled: !employee.enabled, version: employee.version },
+          })
         }
       />
 

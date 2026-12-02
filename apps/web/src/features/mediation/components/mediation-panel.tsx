@@ -21,7 +21,7 @@ import {
   useTicketMediations,
 } from '@/features/mediation/queries';
 import { messageForError } from '@/lib/error-messages';
-import { formatDateTime } from '@/lib/format';
+import { formatCountdown, formatDateTime } from '@/lib/format';
 import { mediationStatusLabels } from '@/lib/labels';
 import { hasPermission } from '@/lib/permissions';
 import { validate } from '@/lib/validate';
@@ -179,6 +179,7 @@ function MediationItem({ ticketId, mediation, canConduct }: MediationItemProps) 
       {responseDeadlineAt !== null ? (
         <p className="text-sm text-muted-foreground">
           {`Prazo de resposta: ${formatDateTime(responseDeadlineAt)}`}
+          {status === 'FORWARDED' ? ` (${formatCountdown(responseDeadlineAt)})` : null}
         </p>
       ) : null}
       {startedAt !== null ? (

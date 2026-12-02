@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { MediationListQuery } from '@residencia/contracts';
+import type { MediationListQuery, UpdateMediationSettingsRequest } from '@residencia/contracts';
 
 import { conversationKeys } from '@/features/conversations/queries';
 import { ticketKeys } from '@/features/tickets/queries';
@@ -12,12 +12,14 @@ import {
   createAgreement,
   createExternalEnvelope,
   forwardToMediation,
+  getMediationSettings,
   getSignatureProviderStatus,
   listMediations,
   listTicketAgreements,
   listTicketMediations,
   recordNoAgreement,
   refuseMediation,
+  updateMediationSettings,
 } from './api';
 
 type ListQuery = Partial<Pick<MediationListQuery, 'page' | 'pageSize' | 'status'>>;
@@ -64,6 +66,8 @@ function useRefreshAfter(ticketId: string) {
       queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
       queryClient.invalidateQueries({ queryKey: ticketKeys.events(ticketId) }),
       queryClient.invalidateQueries({ queryKey: conversationKeys.forTicket(ticketId) }),
+      // An agreement taking effect resolves the chamado and opens its survey.
+      queryClient.invalidateQueries({ queryKey: ticketKeys.satisfaction(ticketId) }),
     ]);
 }
 
@@ -157,5 +161,19 @@ export function useCreateExternalEnvelope(ticketId: string) {
   return useMutation({
     mutationFn: (agreementId: string) => createExternalEnvelope(agreementId),
     onSuccess: refresh,
+  });
+}
+
+const mediationSettingsKey = ['mediation', 'settings'] as const;
+
+export function useMediationSettings() {
+  return useQuery({ queryKey: mediationSettingsKey, queryFn: getMediationSettings });
+}
+
+export function useUpdateMediationSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateMediationSettingsRequest) => updateMediationSettings(body),
+    onSuccess: (saved) => queryClient.setQueryData(mediationSettingsKey, saved),
   });
 }

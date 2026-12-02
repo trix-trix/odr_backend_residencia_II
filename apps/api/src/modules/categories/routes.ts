@@ -14,6 +14,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import { category, sector } from '../../db/schema';
 import { companyOf } from '../../plugins/company';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
+
+const categoryChanged = 'The category changed meanwhile; reload and try again';
 
 const selection = {
   id: category.id,
@@ -22,6 +25,7 @@ const selection = {
   defaultSectorId: category.defaultSectorId,
   defaultPriority: category.defaultPriority,
   enabled: category.enabled,
+  version: category.version,
 };
 
 // A body reference to a sector of another company, or none, is a client error. Row-level security
@@ -131,6 +135,7 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
           if (!current) {
             throw httpErrors.notFound('Category not found');
           }
+          assertExpectedVersion(patch.version, current.version, categoryChanged);
           if (patch.defaultSectorId) {
             await requireSector(tx, patch.defaultSectorId);
           }
@@ -148,7 +153,7 @@ export const categoryRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(category.id, request.params.id), eq(category.version, current.version)))
             .returning(selection);
           if (!updated) {
-            throw httpErrors.conflict('The category changed meanwhile; reload and try again');
+            throw versionConflict(categoryChanged);
           }
           return updated;
         });

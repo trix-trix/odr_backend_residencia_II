@@ -147,8 +147,20 @@ describe('TicketTriageActions', () => {
 
   it('routes the chamado to an enabled sector only', async () => {
     vi.mocked(listSectors).mockResolvedValue([
-      { id: SECTOR_ID, name: 'Atendimento ao cliente', description: null, enabled: true },
-      { id: DISABLED_SECTOR_ID, name: 'Jurídico antigo', description: null, enabled: false },
+      {
+        id: SECTOR_ID,
+        name: 'Atendimento ao cliente',
+        description: null,
+        enabled: true,
+        version: 0,
+      },
+      {
+        id: DISABLED_SECTOR_ID,
+        name: 'Jurídico antigo',
+        description: null,
+        enabled: false,
+        version: 0,
+      },
     ]);
     const user = userEvent.setup();
     renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));
@@ -169,7 +181,12 @@ describe('TicketTriageActions', () => {
   it('assigns the chamado to another mediator from the picker', async () => {
     const OTHER_EMPLOYEE_ID = '99999999-9999-9999-9999-999999999999';
     vi.mocked(listAssignees).mockResolvedValue([
-      { id: OTHER_EMPLOYEE_ID, name: 'Carlos Mediador', sectorId: SECTOR_ID, sectorName: 'Setor A' },
+      {
+        id: OTHER_EMPLOYEE_ID,
+        name: 'Carlos Mediador',
+        sectorId: SECTOR_ID,
+        sectorName: 'Setor A',
+      },
     ]);
     const user = userEvent.setup();
     renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));

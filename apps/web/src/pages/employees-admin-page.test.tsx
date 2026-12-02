@@ -59,6 +59,7 @@ const paulo: EmployeeResponse = {
   sectorName: 'Atendimento ao cliente',
   enabled: true,
   createdAt: new Date(2026, 8, 1, 9, 0).toISOString(),
+  version: 0,
 };
 
 const semSetor: EmployeeResponse = {
@@ -125,12 +126,19 @@ function renderApp(
             permissions: ['TICKET_RESPOND'],
             description: null,
             systemRole: false,
+            version: 0,
           },
         ]);
       }
       if (url.includes('/api/company/sectors')) {
         return json([
-          { id: SETOR_ID, name: 'Atendimento ao cliente', description: null, enabled: true },
+          {
+            id: SETOR_ID,
+            name: 'Atendimento ao cliente',
+            description: null,
+            enabled: true,
+            version: 0,
+          },
         ]);
       }
       return json({ message: 'nao encontrado', fieldErrors: {} }, 404);
@@ -208,7 +216,7 @@ describe('EmployeesAdminPage', () => {
 
     expect(await screen.findByText('Desativado')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ativar' })).toBeTruthy();
-    expect(atualizacoes).toEqual([{ id: PAULO_ID, body: { enabled: false } }]);
+    expect(atualizacoes).toEqual([{ id: PAULO_ID, body: { enabled: false, version: 0 } }]);
   });
 
   it('opens the dialog empty for a new employee and with the employee to edit it', async () => {

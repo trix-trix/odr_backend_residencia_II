@@ -14,6 +14,7 @@ const COBRANCA: CategoryResponse = {
   defaultSectorId: null,
   defaultPriority: null,
   enabled: true,
+  version: 0,
 };
 const OUTROS: CategoryResponse = {
   id: '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21',
@@ -22,6 +23,7 @@ const OUTROS: CategoryResponse = {
   defaultSectorId: null,
   defaultPriority: null,
   enabled: true,
+  version: 0,
 };
 const ANTIGA: CategoryResponse = {
   id: '5c1d7e33-8a2f-4b6e-9c04-7f3a2b1d9e52',
@@ -30,6 +32,7 @@ const ANTIGA: CategoryResponse = {
   defaultSectorId: null,
   defaultPriority: null,
   enabled: false,
+  version: 0,
 };
 
 type Props = Parameters<typeof CategoryStep>[0];

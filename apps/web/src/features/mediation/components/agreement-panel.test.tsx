@@ -182,7 +182,7 @@ describe('AgreementPanel', () => {
       await screen.findByRole('heading', { level: 2, name: 'Acordo e Assinaturas' }),
     ).toBeTruthy();
     expect(screen.getByText('Aguardando assinaturas')).toBeTruthy();
-    expect(screen.getByText('Prazo para assinatura: 20/10/2026 23:59')).toBeTruthy();
+    expect(screen.getByText(/^Prazo para assinatura: 20\/10\/2026 23:59/)).toBeTruthy();
     expect(screen.getByText('A empresa devolve o valor em 5 dias.')).toBeTruthy();
     expect(screen.getByText('Consumidor: Aguardando assinatura')).toBeTruthy();
     expect(screen.getByText('Empresa: Assinou')).toBeTruthy();

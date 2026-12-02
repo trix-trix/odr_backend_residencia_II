@@ -145,7 +145,10 @@ function EmployeeForm({
 
     try {
       if (employee) {
-        await update.mutateAsync({ id: employee.id, body: editBody });
+        await update.mutateAsync({
+          id: employee.id,
+          body: { ...editBody, version: employee.version },
+        });
       } else {
         await create.mutateAsync(createBody);
       }

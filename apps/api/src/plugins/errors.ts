@@ -1,4 +1,4 @@
-import type { ApiError } from '@residencia/contracts';
+import { type ApiError, ErrorCode } from '@residencia/contracts';
 import type { FastifyError } from 'fastify';
 import fp from 'fastify-plugin';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
@@ -6,9 +6,14 @@ import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { databaseErrorLog } from '../db';
 import { storageErrorLog } from '../storage/failure';
 
-export const apiError = (message: string, fieldErrors: Record<string, string> = {}): ApiError => ({
+export const apiError = (
+  message: string,
+  fieldErrors: Record<string, string> = {},
+  code?: ErrorCode,
+): ApiError => ({
   message,
   fieldErrors,
+  ...(code ? { code } : {}),
 });
 
 /**
@@ -35,7 +40,11 @@ export default fp(
       const exposed = status === 503 && (error as { expose?: unknown }).expose === true;
       if ((status >= 400 && status < 500) || exposed) {
         const fieldErrors = (error as { fieldErrors?: Record<string, string> }).fieldErrors;
-        return reply.code(status).send(apiError(error.message, fieldErrors));
+        // `errorCode`, not Fastify's own `code` (FST_ERR_…), carries a contracts ErrorCode.
+        const code = ErrorCode.safeParse((error as { errorCode?: unknown }).errorCode);
+        return reply
+          .code(status)
+          .send(apiError(error.message, fieldErrors, code.success ? code.data : undefined));
       }
       // A failed query's error carries its bound parameters and a storage error its key or path,
       // so each is logged as identifiers or class names only.

@@ -13,6 +13,7 @@ import {
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -32,10 +33,18 @@ const NOTE_MAX_LENGTH = 500;
 const RESOLUTION_MAX_LENGTH = 5000;
 const IN_WORK: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION'];
 
+interface Note {
+  text: string;
+  /** Shown to the consumer; staff notes are internal otherwise. */
+  isPublic: boolean;
+}
+
+const EMPTY_NOTE: Note = { text: '', isPublic: false };
+
 /** An empty note is left out of the request rather than sent as "". */
-function optionalNote(note: string): { note?: string } {
-  const trimmed = note.trim();
-  return trimmed === '' ? {} : { note: trimmed };
+function optionalNote(note: Note): { note?: string; notePublic?: boolean } {
+  const trimmed = note.text.trim();
+  return trimmed === '' ? {} : { note: trimmed, notePublic: note.isPublic };
 }
 
 /** Each block owns its hooks and state, so one block's error never shows in another. */
@@ -163,14 +172,15 @@ function ResolutionPathSelect({
   );
 }
 
+/** A staff note: internal unless the box is ticked, as the andamento shows it. */
 function NoteField({
   id,
   value,
   onChange,
 }: {
   id: string;
-  value: string;
-  onChange: (value: string) => void;
+  value: Note;
+  onChange: (value: Note) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -179,9 +189,22 @@ function NoteField({
         id={id}
         rows={2}
         maxLength={NOTE_MAX_LENGTH}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+        value={value.text}
+        onChange={(event) => onChange({ ...value, text: event.target.value })}
       />
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${id}-public`}
+          checked={value.isPublic}
+          onCheckedChange={(checked) => onChange({ ...value, isPublic: checked })}
+        />
+        <Label htmlFor={`${id}-public`} className="font-normal">
+          Mostrar esta observação ao consumidor
+        </Label>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Sem marcar, só a equipe vê a observação no andamento.
+      </p>
     </div>
   );
 }
@@ -191,7 +214,7 @@ function ChoosePathBlock({ ticketId }: { ticketId: string }) {
   const titleId = `${id}-title`;
   const mutation = useChooseResolutionPath(ticketId);
   const [path, setPath] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<Note>(EMPTY_NOTE);
   const [errors, setErrors] = useState<FieldErrors>({});
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -205,7 +228,7 @@ function ChoosePathBlock({ ticketId }: { ticketId: string }) {
     mutation.mutate(result.data, {
       onSuccess: () => {
         setPath('');
-        setNote('');
+        setNote(EMPTY_NOTE);
       },
     });
   }
@@ -245,14 +268,14 @@ function MediationBlock({ ticketId }: { ticketId: string }) {
   const id = useId();
   const titleId = `${id}-title`;
   const mutation = useForwardToMediation(ticketId);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<Note>(EMPTY_NOTE);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = validate(ForwardToMediationRequest, optionalNote(note));
     if (result.errors !== null) return;
     mutation.mutate(result.data, {
-      onSuccess: () => setNote(''),
+      onSuccess: () => setNote(EMPTY_NOTE),
     });
   }
 
@@ -355,7 +378,7 @@ function CloseBlock({ ticketId }: { ticketId: string }) {
   const id = useId();
   const titleId = `${id}-title`;
   const mutation = useCloseTicket(ticketId);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<Note>(EMPTY_NOTE);
   const [confirming, setConfirming] = useState(false);
 
   // Closing is final for the team, so the first click only asks for confirmation.
@@ -367,7 +390,7 @@ function CloseBlock({ ticketId }: { ticketId: string }) {
     }
     mutation.mutate(result.data, {
       onSuccess: () => {
-        setNote('');
+        setNote(EMPTY_NOTE);
         setConfirming(false);
       },
     });

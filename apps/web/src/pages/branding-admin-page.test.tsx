@@ -60,6 +60,7 @@ const baseBranding: AdminCompanyBrandingResponse = {
   termsOfUse: 'Termos atuais da empresa.',
   supportChannels: 'SAC: 0800 123 4567',
   updatedAt: null,
+  version: null,
 };
 
 interface RecordedCall {
@@ -210,6 +211,7 @@ describe('BrandingAdminPage', () => {
       logoUrl: null,
       primaryColor: '#aa11bb',
       secondaryColor: null,
+      version: null,
     });
 
     expect(await screen.findByRole('status')).toBeTruthy();

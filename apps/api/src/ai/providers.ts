@@ -10,10 +10,9 @@ import {
 } from '@residencia/contracts';
 import { z } from 'zod';
 
-import type { AiConfig } from '../config';
 import { combineModeration, moderate } from './moderation';
 import { redact, redactText } from './redact';
-import type { AiClient, ComplaintAssistInput, TicketContext } from './types';
+import type { AiClient, ComplaintAssistInput, ProviderConfig, TicketContext } from './types';
 
 // Gemini, OpenAI-compatible and Anthropic chat models over plain fetch. Every free text and
 // category label is scrubbed for structured PII and known participant names first, and structured
@@ -98,13 +97,13 @@ const GeminiResponse = z.object({
 });
 
 /** Gemini's generateContent. The key travels in `x-goog-api-key`, never in the URL. */
-export function geminiTransport(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
+export function geminiTransport(config: ProviderConfig, fetchFn: Fetch = fetch): ModelTransport {
   return async (request) => {
     const url = `${config.baseUrl}/v1beta/models/${encodeURIComponent(config.model)}:generateContent`;
     const body = await post(
       fetchFn,
       url,
-      { 'x-goog-api-key': config.apiKey ?? '' },
+      { 'x-goog-api-key': config.apiKey },
       {
         systemInstruction: { parts: [{ text: request.system }] },
         contents: [{ role: 'user', parts: [{ text: request.user }] }],
@@ -127,12 +126,12 @@ const ChatResponse = z.object({
 });
 
 /** An OpenAI-compatible chat completions endpoint with strict structured output. */
-export function openAiTransport(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
+export function openAiTransport(config: ProviderConfig, fetchFn: Fetch = fetch): ModelTransport {
   return async (request) => {
     const body = await post(
       fetchFn,
       `${config.baseUrl}/chat/completions`,
-      { authorization: `Bearer ${config.apiKey ?? ''}` },
+      { authorization: `Bearer ${config.apiKey}` },
       {
         model: config.model,
         temperature: 0.2,
@@ -168,7 +167,7 @@ const AnthropicResponse = z.object({
 });
 
 /** Anthropic's Messages API with native structured JSON Schema outputs. */
-export function anthropicTransport(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
+export function anthropicTransport(config: ProviderConfig, fetchFn: Fetch = fetch): ModelTransport {
   const url = config.baseUrl.endsWith('/v1')
     ? `${config.baseUrl}/messages`
     : `${config.baseUrl}/v1/messages`;
@@ -176,7 +175,7 @@ export function anthropicTransport(config: AiConfig, fetchFn: Fetch = fetch): Mo
     const body = await post(
       fetchFn,
       url,
-      { 'x-api-key': config.apiKey ?? '', 'anthropic-version': ANTHROPIC_VERSION },
+      { 'x-api-key': config.apiKey, 'anthropic-version': ANTHROPIC_VERSION },
       {
         model: config.model,
         max_tokens: ANTHROPIC_MAX_TOKENS,
@@ -416,7 +415,7 @@ export function remoteAiClient(provider: AiProvider, transport: ModelTransport):
   };
 }
 
-export function transportFor(config: AiConfig, fetchFn: Fetch = fetch): ModelTransport {
+export function transportFor(config: ProviderConfig, fetchFn: Fetch = fetch): ModelTransport {
   switch (config.provider) {
     case 'gemini':
       return geminiTransport(config, fetchFn);

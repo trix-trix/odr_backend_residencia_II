@@ -231,6 +231,8 @@ There are three ways in, and none of them can produce staff access:
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
 | `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
+| `POST /api/auth/password-reset/request` | Public with CSRF. Accepts `email`; always `204`, whether or not an identified, enabled consumer of the company holds it. When one does, e-mails a link to `<PUBLIC_WEB_URL>/e/<slug>/redefinir-senha#token=…` valid for 30 minutes, replacing any earlier link. The token sits in the fragment so it never reaches a server log or `Referer`. |
+| `POST /api/auth/password-reset/confirm` | Public with CSRF. Accepts `token` and `password` (12–128 characters); `204` sets the password, uses the token up and ends every session of the account (on its next request). An unknown, used, replaced, expired or other company's token is the same `400`. Does not sign in. |
 | `POST /api/auth/simulated-staff-login` | Development only: installed only when `STAFF_LOGIN_SIMULATION=true` and no Gov.br client is configured, otherwise the path does not exist. Public with CSRF, throttled per IP like `/api/auth/login`. Accepts `cpf` (eleven digits with valid check digits; formatting is ignored). Signs in the enabled employee of the request's company with that CPF, with their role's permissions, and returns the account. It never binds or changes the Gov.br subject. An unknown CPF, a disabled employee and another company's employee all answer the same `401`. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
 | `POST /api/auth/logout` | Requires CSRF, no company needed; ends the Redis session, clears the cookie, and returns `204`. |
@@ -397,12 +399,20 @@ needed. The account itself is read from the database on every request that
 resolves a company: an employee or consumer who is disabled or gone gets `401`
 and their session is deleted, and a change to an employee's role, sector or name
 or to a role's permissions or scope applies from their next request. The stored
-principal holds no password, hash, key or CPF. Password recovery and email
-verification are not implemented.
+principal holds no password, hash, key or CPF. A consumer's principal also holds
+the `session_generation` it was issued at; a password reset raises the column, so
+every older session counts as gone. Email verification is not implemented.
 
-The four public credential endpoints are rate-limited per client IP (`429` beyond,
+Password reset stores only the SHA-256 of a 32-byte random token
+(`password_reset_token`), and its e-mail is sent directly through the mailer after
+the transaction commits, not through `notification_outbox`: the link carries the
+token, which must never rest in the database. A failed send is logged by error
+class only, and the request still answers `204`.
+
+The public credential endpoints are rate-limited per client IP (`429` beyond,
 per minute): `AUTH_LOGIN_RATE_LIMIT` and `AUTH_KEY_RATE_LIMIT` (10),
-`AUTH_REGISTER_RATE_LIMIT` and `AUTH_ANONYMOUS_RATE_LIMIT` (5). Behind a proxy,
+`AUTH_REGISTER_RATE_LIMIT`, `AUTH_ANONYMOUS_RATE_LIMIT` and
+`AUTH_PASSWORD_RESET_RATE_LIMIT` (5, shared by both reset endpoints). Behind a proxy,
 `TRUST_PROXY=true` is needed or every caller shares the proxy's IP. A Gov.br
 login for an employee already bound to a different Gov.br subject is refused
 rather than rebinding it.
@@ -474,7 +484,7 @@ are the contracts' `TicketResponse`, `TicketPage`, `TicketEventList`,
 | `GET /api/tickets` | The caller's readable chamados, paged (`TicketListQuery`: `status`, `type`, `categoryId`, `sectorId`, `assigneeId`, `q`, `from`, `to`, `sort`, `page`, `pageSize`). `q` matches the problem text literally and case-insensitively; `from` and `to` bound `createdAt`. Scope, count, order and paging run in SQL. |
 | `GET /api/tickets/by-code/{trackingCode}` | Finds a ticket by its tracking code only after authentication, and only when the account may already read that ticket. Returns `404` for malformed, unknown or unreadable codes. Limited to 30 lookups per account per minute. |
 | `GET /api/tickets/{id}` | One chamado; `404` when it does not exist or the caller may not read it. |
-| `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. |
+| `GET /api/tickets/{id}/events` | The andamento, oldest first. `actor.name` is the employee's or identified consumer's name, and null for the system and for an anonymous consumer. `notePublic` says whether the consumer reads the note: staff notes are internal unless the action sent `notePublic: true` (resolution path, mediation forward, reopen, close), except on events addressed to the consumer (resolution and mediation outcomes); the consumer's own and the system's notes are always public. A consumer receives `note: null` for an internal note; every event kind and date still shows. |
 | `POST /api/tickets/{id}/route` | `RouteTicketRequest`. `TICKET_ASSIGN`. Moves the chamado to an enabled sector of the company (`400` otherwise); `SUBMITTED` becomes `ROUTED`. |
 | `POST /api/tickets/{id}/assign` | `AssignTicketRequest`. Taking it yourself needs `TICKET_RESPOND` or `TICKET_ASSIGN`; handing it to someone else needs `TICKET_ASSIGN`, and below `INSTALLATION` scope only to an employee of your own sector (`400` otherwise). Status becomes `IN_SERVICE`; an unrouted chamado takes the assignee's sector. |
 | `POST /api/tickets/{id}/priority` | `PrioritizeTicketRequest`. `TICKET_PRIORITIZE`. No status change. |
@@ -576,26 +586,58 @@ notified. A chamado holds at most one active mediation (`FORWARDED`,
 | `POST /api/tickets/{id}/mediations` | `ForwardToMediationRequest`. `TICKET_RESPOND`, by the assignee or a holder of `TICKET_ASSIGN`, while `IN_SERVICE`, `IN_NEGOTIATION` or `IN_MEDIATION`. Opens a `FORWARDED` mediation (`409` if one is active); the chamado becomes `IN_MEDIATION` with path `MEDIATION`. `201`. |
 | `POST /api/mediations/{id}/accept` | `MEDIATION_CONDUCT`. A `FORWARDED` mediation becomes `IN_PROGRESS` with the caller as mediator, who also becomes the assignee if there was none. Opens the chamado's `MEDIATION` conversation, or reopens the one a previous mediation closed. `MEDIATION_ACCEPTED`. |
 | `POST /api/mediations/{id}/refuse` | `RefuseMediationRequest`. `MEDIATION_CONDUCT`. A `FORWARDED` mediation becomes `REFUSED` with the justification; the chamado returns to `IN_SERVICE`. `MEDIATION_REFUSED`. |
-| `POST /api/mediations/{id}/close` | `CloseMediationRequest`. `MEDIATION_CONDUCT`, by the mediator, the assignee or a holder of `TICKET_ASSIGN` (`403`). An `IN_PROGRESS` or `AGREEMENT_PENDING` mediation becomes `CLOSED` and its conversation closes. `NO_AGREEMENT` expires pending agreements and returns the chamado to `IN_SERVICE` (`NO_AGREEMENT_RECORDED`); `AGREEMENT` keeps it `IN_MEDIATION` for staff to resolve (`RESULT_FORMALISED`). |
+| `POST /api/mediations/{id}/close` | `CloseMediationRequest`. `MEDIATION_CONDUCT`, by the mediator, the assignee or a holder of `TICKET_ASSIGN` (`403`). An `IN_PROGRESS` or `AGREEMENT_PENDING` mediation becomes `CLOSED` and its conversation closes. `NO_AGREEMENT` expires pending agreements and returns the chamado to `IN_SERVICE` (`NO_AGREEMENT_RECORDED`); `AGREEMENT` needs an agreement in effect, which normally has already resolved the chamado and closed the mediation, so it only serves one that took effect before that rule; it keeps the chamado `IN_MEDIATION` for staff to resolve (`RESULT_FORMALISED`). |
+| `GET /api/admin/mediation-settings`, `PUT` | `MediationSettingsResponse` / `UpdateMediationSettingsRequest`: the company's `responseDays` and `agreementAcceptanceDays` (calendar days, 1–90, 10 by default, `version` null until saved; a stale one is `409 VERSION_CONFLICT`). A mediation forwarded afterwards gets `responseDeadlineAt`; if no mediator takes it by then, the sweep (`MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS`, 60 s) or a late `accept` (`409`) marks it `DEADLINE_EXPIRED`, closes its conversation, returns an `IN_MEDIATION` chamado to `IN_SERVICE` with a system `NO_AGREEMENT_RECORDED`, and tells the consumer and the assignee. An agreement proposed without `acceptanceDeadlineAt` gets now plus `agreementAcceptanceDays`. |
 | `GET /api/tickets/{id}/agreements` | `AgreementResponse[]`, newest first, with each party's answer. Pending agreements past their deadline are marked `EXPIRED` as they are read. |
 | `POST /api/tickets/{id}/agreements` | `CreateAgreementRequest`. `MEDIATION_FORMALIZE`, by the assignee, the active mediator or a holder of `TICKET_ASSIGN`, while `IN_SERVICE`, `IN_NEGOTIATION` or `IN_MEDIATION`. The deadline must be in the future (`400`); one pending agreement per chamado (`409`). Links the running mediation (or `mediationId`, which must belong to the chamado and be under way), which becomes `AGREEMENT_PENDING`. The company's acceptance is recorded with the terms; the consumer's is pending. `AGREEMENT_RECORDED`, `201`. |
-| `POST /api/agreements/{id}/accept` | `AcceptAgreementRequest`. The consumer answers for `CONSUMER`; staff with `MEDIATION_FORMALIZE` who work the case answer for `COMPANY`. `termsHash` must be the SHA-256 of the terms (`409`); an answer already given is `409`. Past the deadline the agreement is marked `EXPIRED` and the answer is `409`. A refusal expires it (`NO_AGREEMENT_RECORDED`, the mediation goes back to `IN_PROGRESS`); every party accepting makes it `EFFECTIVE` (`RESULT_FORMALISED`). The other side is notified. |
+| `POST /api/agreements/{id}/accept` | `AcceptAgreementRequest`. The consumer answers for `CONSUMER`; staff with `MEDIATION_FORMALIZE` who work the case answer for `COMPANY`. `termsHash` must be the SHA-256 of the terms (`409`); an answer already given is `409`. Past the deadline the agreement is marked `EXPIRED` and the answer is `409`. A refusal expires it (`NO_AGREEMENT_RECORDED`, the mediation goes back to `IN_PROGRESS`); every party accepting makes it `EFFECTIVE` (`RESULT_FORMALISED`). The other side is notified. An agreement in effect on a chamado in work resolves it: the terms become the `resolution`, `resolutionPath` is `MEDIATION` (or the path chosen, `NEGOTIATION` by default, outside a mediation), any open mediation closes with its conversation, the satisfaction survey opens, a `RESOLVED` event follows, and the consumer is told. A signature provider's webhook does the same as the system. Staff who may reopen (`TICKET_ASSIGN`) still can. |
 | `POST /api/tickets/{id}/no-agreement` | `NoAgreementRequest`. `MEDIATION_FORMALIZE`, by the assignee, the active mediator or a holder of `TICKET_ASSIGN`, while in work. Expires pending agreements, closes any active mediation and its conversation, and returns an `IN_MEDIATION` chamado to `IN_SERVICE`. `NO_AGREEMENT_RECORDED`, `201`. |
 
 ## AI assistance
 
-Optional and off by default. `AI_PROVIDER` picks the provider (`apps/api/.env.example`
-lists every setting):
+Optional and off by default, and set **per company**: each company's administrator picks
+a provider, a model and, optionally, a custom endpoint, and brings the company's own API key
+(`/api/admin/ai-settings`). The platform never calls a provider on a company's behalf
+without that company's key. `AI_PROVIDER` only chooses what a company without settings of
+its own gets (`apps/api/.env.example` lists every setting):
 
-| `AI_PROVIDER` | Behavior |
+| `AI_PROVIDER` | A company without its own settings |
 | --- | --- |
 | `disabled` (default) | `GET /api/ai/status` reports `enabled: false`, the web app hides every AI control, and the other routes answer `503`. |
 | `mock` | A deterministic Portuguese stand-in in the process (`src/ai/mock.ts`): keyword category matching, reclamação/denúncia classification, moderation, text polishing, summaries and toned drafts. For development, demos and tests. |
-| `gemini` | Gemini `generateContent` at `AI_BASE_URL` (default `https://generativelanguage.googleapis.com`), model `AI_MODEL` (default `gemini-2.5-flash`). The key goes in the `x-goog-api-key` header, never the URL. |
-| `openai` | Any OpenAI-compatible `chat/completions` at `AI_BASE_URL` (default `https://api.openai.com/v1`), model `AI_MODEL` (default `gpt-4o-mini`), with a bearer key and a strict JSON schema. |
-| `anthropic` | Anthropic Messages API at `AI_BASE_URL` (default `https://api.anthropic.com`), model `AI_MODEL` (default `claude-haiku-4-5`). Sends `x-api-key` and `anthropic-version: 2023-06-01` headers with native `output_config` JSON schema structured output. |
 
-`gemini`, `openai` and `anthropic` need `AI_API_KEY`, and the API refuses to start without it. All three
+`gemini`, `openai` and `anthropic` are refused there, so a deployment that still names a
+remote provider fails at startup instead of silently losing AI. The providers a company may
+choose:
+
+| Provider | Official endpoint and default model |
+| --- | --- |
+| `openai` | `chat/completions` at `https://api.openai.com/v1`, `gpt-4o-mini`, with a bearer key and a strict JSON schema. Any OpenAI-compatible service works through a custom endpoint. |
+| `gemini` | `generateContent` at `https://generativelanguage.googleapis.com`, `gemini-2.5-flash`. The key goes in the `x-goog-api-key` header, never the URL. |
+| `anthropic` | Messages API at `https://api.anthropic.com`, `claude-haiku-4-5`. Sends `x-api-key` and `anthropic-version: 2023-06-01`, with native `output_config` JSON schema output. |
+
+**Keys.** A company's key is sealed with AES-256-GCM under `AI_SECRETS_KEY` (32 bytes,
+base64), bound to the company's id, and stored in `company_ai_settings`. It is write-only:
+responses carry `keyConfigured` and `keyHint` (the last four characters), never the key, and
+the audit entry (`AI_SETTINGS_UPDATED`) records only what kind of change was made. Without
+`AI_SECRETS_KEY` no key can be saved (`409`, and `keyStorageAvailable: false`). Losing or
+changing that key makes every stored key unreadable; such a company's AI is off (logged as
+`key_unreadable`) until its administrator enters the key again.
+
+**Custom endpoints.** `customBaseUrl` must be `https://`, carry no credentials, query or
+fragment, and name a public host: `localhost`, `.local`, `.internal`, single-label names and
+private, loopback, link-local, CGNAT and reserved addresses are refused with `400`. Calls to a
+custom endpoint go through `src/ai/endpoint-guard.ts`, which checks every address the name
+resolves to at connection time (so a name re-pointed at a private address later is still
+refused), follows no redirect and caps the answer at 2 MiB.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/admin/ai-settings` | `AdminAiSettingsResponse`: `enabled`, `provider`, `model`, `customBaseUrl`, `keyConfigured`, `keyHint`, `keyStorageAvailable` and `version` (null fields until the first save). |
+| `PUT /api/admin/ai-settings` | `UpdateAiSettingsRequest`, replacing the settings. `apiKey` omitted keeps the stored key; it is required (`400` on `apiKey`) when none is stored and `enabled` is true, or when the provider changes. `version` mismatch is `409 VERSION_CONFLICT`. |
+| `DELETE /api/admin/ai-settings` | Removes the settings and the key; the company falls back to `AI_PROVIDER`. `204`. |
+
+All three providers
 use Node's `fetch` with `AbortSignal.timeout(AI_TIMEOUT_MS)` (15 s) and ask for JSON
 against a schema, parsed strictly with Zod. An upstream error status, a timeout, a
 network failure or output outside the schema becomes `503 AI assistance is
@@ -609,7 +651,7 @@ period-grouped numbers and tracking codes) as well as known account/participant 
 the chamado from free text and category labels, replacing them with markers such as
 `[CPF]` or `[NOME]`. Arbitrary third-party names typed spontaneously into free text are not
 guaranteed to be caught by pattern matching alone, which is why remote providers are opt-in
-and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
+per company and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
 responses and keys are never logged.
 
 Every result is a suggestion: the API never edits a chamado, files one or sends a
@@ -671,6 +713,13 @@ the path that is not (another company's is indistinguishable from a missing
 one); `409` for a duplicate (employee CPF per company, role, sector or category
 name per company), for a row that changed between being read and written, and
 for the lockout guard below.
+
+**Concurrent edits.** Sectors, categories, employees, roles and the admin
+branding carry `version` (branding's is `null` before the first edit). Every
+PATCH, and the role permissions PUT, may send the `version` it read; when the row
+has changed since, the answer is `409` with `code: "VERSION_CONFLICT"`, and the
+same code marks a write that lost a race with another. A body holding only
+`version` is `400`, like `{}`. Omitting it skips the check.
 
 **Lockout guard.** A change that would leave the company with no enabled
 employee whose role holds `INSTALLATION_CONFIGURE` is `409`: disabling an

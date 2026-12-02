@@ -19,15 +19,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { type Executor, withCompany } from '../../db';
-import {
-  type Ticket,
-  employee,
-  role,
-  satisfactionSurvey,
-  sector,
-  ticket,
-  ticketEvent,
-} from '../../db/schema';
+import { type Ticket, employee, role, sector, ticket, ticketEvent } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { type Account, can } from '../auth/account';
@@ -40,6 +32,7 @@ import {
 } from '../notifications/outbox';
 import { publishNotification } from '../realtime/publish';
 import { queryTickets, readable, response } from './routes';
+import { openSatisfactionSurvey } from '../surveys/open';
 import { DEFAULT_CONSUMER_REPLY_DAYS, addCalendarDays } from './sla';
 import { type TicketAction, assertTransitionAllowed, nextStatusFor } from './state-machine';
 
@@ -87,6 +80,8 @@ interface Change {
     >;
   event: TicketEventKind;
   note?: string | null;
+  /** Staff chose to show the note to the consumer; internal otherwise. */
+  notePublic?: boolean;
   /** Extra notifications beyond the consumer's status notice (e.g. telling a new assignee). */
   notify?: NotifyInput[];
 }
@@ -137,6 +132,7 @@ async function act(
       actorKind: account.kind,
       actorId: account.id,
       note: change.note ?? null,
+      notePublic: change.notePublic ?? false,
       occurredAt: now,
     });
     const status = change.set.status;
@@ -299,6 +295,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           set: { resolutionPath: path, status },
           event: 'RESOLUTION_PATH_CHOSEN',
           note: request.body.note ?? null,
+          notePublic: request.body.notePublic ?? false,
         };
       }),
   );
@@ -317,22 +314,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         if (await activeMediation(tx, current.id)) {
           throw httpErrors.conflict('Ticket has an open mediation');
         }
-        // Open the satisfaction survey for the consumer. It does not gate closure (see TODO.md);
-        // onConflictDoNothing keeps it idempotent if a chamado is resolved more than once.
-        await tx
-          .insert(satisfactionSurvey)
-          .values({
-            id: randomUUID(),
-            version: 0,
-            companyId: current.companyId,
-            ticketId: current.id,
-            consumerId: current.consumerId,
-            status: 'PENDING',
-            createdAt: now,
-          })
-          .onConflictDoNothing({
-            target: [satisfactionSurvey.companyId, satisfactionSurvey.ticketId],
-          });
+        await openSatisfactionSurvey(tx, current, now);
         return {
           set: {
             status,
@@ -366,6 +348,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
         },
         event: 'STATUS_CHANGED',
         note: request.body.reason,
+        notePublic: request.body.notePublic ?? false,
         notify:
           account.kind === 'CONSUMER' && current.assigneeId
             ? [
@@ -396,6 +379,7 @@ export const ticketActionRoutes: FastifyPluginAsyncZod = async (app) => {
           set: { status, closedAt: now },
           event: 'CLOSED',
           note: request.body.note || null,
+          notePublic: request.body.notePublic ?? false,
         };
       }),
   );

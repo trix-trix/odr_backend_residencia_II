@@ -242,31 +242,35 @@ function BrandingAdminForm({
     setConflictError(false);
     setSavedNotice(null);
 
-    update.mutate(validation.data, {
-      onSuccess: () => {
-        setDraft({});
-        setErrors({});
-        setFormError(null);
-        setConflictError(false);
-        setSavedNotice('Identidade visual salva com sucesso.');
+    // The version read with the form, so an edit saved elsewhere meanwhile is refused (409).
+    update.mutate(
+      { ...validation.data, version: data.version },
+      {
+        onSuccess: () => {
+          setDraft({});
+          setErrors({});
+          setFormError(null);
+          setConflictError(false);
+          setSavedNotice('Identidade visual salva com sucesso.');
+        },
+        onError: (error) => {
+          const failure = toFormFailure(
+            error,
+            'Não foi possível salvar a identidade visual. Confira os dados e tente novamente.',
+          );
+          const isConflict = error instanceof ApiRequestError && error.status === 409;
+          setConflictError(isConflict);
+          setFormError(
+            isConflict
+              ? 'Outra pessoa alterou a identidade visual antes de você. Recarregue os dados e tente novamente.'
+              : failure.message,
+          );
+          if (Object.keys(failure.fieldErrors).length > 0) {
+            setErrors(failure.fieldErrors);
+          }
+        },
       },
-      onError: (error) => {
-        const failure = toFormFailure(
-          error,
-          'Não foi possível salvar a identidade visual. Confira os dados e tente novamente.',
-        );
-        const isConflict = error instanceof ApiRequestError && error.status === 409;
-        setConflictError(isConflict);
-        setFormError(
-          isConflict
-            ? 'Outra pessoa alterou a identidade visual antes de você. Recarregue os dados e tente novamente.'
-            : failure.message,
-        );
-        if (Object.keys(failure.fieldErrors).length > 0) {
-          setErrors(failure.fieldErrors);
-        }
-      },
-    });
+    );
   }
 
   return (

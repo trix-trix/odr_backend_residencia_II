@@ -7,8 +7,13 @@ import { RouteError } from '@/app/route-error';
 import { adminPermissions } from '@/features/admin/sections';
 import { formatTitle } from '@/lib/document-title';
 import { AdminPage } from '@/pages/admin-page';
+import { AuditAdminPage } from '@/pages/audit-admin-page';
+import { ForgotPasswordPage } from '@/pages/forgot-password-page';
+import { ResetPasswordPage } from '@/pages/reset-password-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
+import { AiSettingsAdminPage } from '@/pages/ai-settings-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
+import { MediationSettingsAdminPage } from '@/pages/mediation-settings-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
@@ -48,6 +53,7 @@ const homeRoute = createRoute({
 const loginSearch = z.object({
   registered: z.boolean().optional(),
   expired: z.boolean().optional(),
+  passwordReset: z.boolean().optional(),
 });
 
 const loginRoute = createRoute({
@@ -81,6 +87,22 @@ const anonymousRoute = createRoute({
   beforeLoad: requireGuest,
   head: () => ({ meta: [{ title: formatTitle('Continuar sem login') }] }),
   component: AnonymousPage,
+});
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/esqueci-senha',
+  beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Esqueci minha senha') }] }),
+  component: ForgotPasswordPage,
+});
+
+// Not guest-only: someone still signed in on this browser may be the one who asked for the link.
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/redefinir-senha',
+  head: () => ({ meta: [{ title: formatTitle('Criar nova senha') }] }),
+  component: ResetPasswordPage,
 });
 
 const keyLoginRoute = createRoute({
@@ -220,11 +242,37 @@ const brandingAdminRoute = createRoute({
   component: BrandingAdminPage,
 });
 
+const mediationSettingsAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/prazos-de-mediacao',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Prazos de mediação') }] }),
+  component: MediationSettingsAdminPage,
+});
+
+const aiSettingsAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/inteligencia-artificial',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Inteligência artificial') }] }),
+  component: AiSettingsAdminPage,
+});
+
+const auditAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/auditoria',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Auditoria') }] }),
+  component: AuditAdminPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
   staffLoginRoute,
   registerRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
   anonymousRoute,
   keyLoginRoute,
   myTicketsRoute,
@@ -242,4 +290,7 @@ export const routeTree = rootRoute.addChildren([
   employeesAdminRoute,
   rolesAdminRoute,
   brandingAdminRoute,
+  aiSettingsAdminRoute,
+  mediationSettingsAdminRoute,
+  auditAdminRoute,
 ]);

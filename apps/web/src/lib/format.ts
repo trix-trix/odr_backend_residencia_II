@@ -44,3 +44,15 @@ export function formatCpfCnpj(value: string): string {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : EMPTY;
 }
+
+const DAY_MS = 86_400_000;
+
+/** How long until a deadline, in whole days: "vence hoje", "vence em 3 dias", "venceu". */
+export function formatCountdown(iso: string, now: number = Date.now()): string {
+  const remaining = Date.parse(iso) - now;
+  if (remaining <= 0) return 'venceu';
+  const days = Math.floor(remaining / DAY_MS);
+  if (days === 0) return 'vence hoje';
+  if (days === 1) return 'vence amanhã';
+  return `vence em ${days} dias`;
+}

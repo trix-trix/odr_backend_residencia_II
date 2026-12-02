@@ -1,16 +1,24 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { AiReplyTone, ComplaintAssistRequest } from '@residencia/contracts';
+import type {
+  AiReplyTone,
+  ComplaintAssistRequest,
+  UpdateAiSettingsRequest,
+} from '@residencia/contracts';
 
 import {
+  deleteAdminAiSettings,
+  getAdminAiSettings,
   getAiStatus,
   requestComplaintAssist,
   requestReplyDraft,
   requestTicketSummary,
+  updateAdminAiSettings,
 } from './api';
 
 export const aiKeys = {
   status: ['ai', 'status'] as const,
+  adminSettings: ['ai', 'admin-settings'] as const,
 };
 
 export function useAiStatus() {
@@ -37,4 +45,32 @@ export function useTicketSummary(ticketId: string) {
 
 export function useReplyDraft(ticketId: string) {
   return useMutation({ mutationFn: (tone: AiReplyTone) => requestReplyDraft(ticketId, tone) });
+}
+
+export function useAdminAiSettings() {
+  return useQuery({ queryKey: aiKeys.adminSettings, queryFn: getAdminAiSettings });
+}
+
+/** Saving or removing the settings changes what `/api/ai/status` says, so it is read again. */
+export function useUpdateAdminAiSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateAiSettingsRequest) => updateAdminAiSettings(body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(aiKeys.adminSettings, updated);
+      return queryClient.invalidateQueries({ queryKey: aiKeys.status });
+    },
+  });
+}
+
+export function useDeleteAdminAiSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteAdminAiSettings,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: aiKeys.adminSettings }),
+        queryClient.invalidateQueries({ queryKey: aiKeys.status }),
+      ]),
+  });
 }

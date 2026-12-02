@@ -17,6 +17,8 @@ const ConsumerAccount = z.object({
   name: z.string().nullable(),
   email: z.string().nullable(),
   anonymous: z.boolean(),
+  // The consumer's `session_generation` at sign-in. Defaults for sessions written before it existed.
+  sessionGeneration: z.number().int().min(0).default(0),
 });
 
 const StaffAccount = z.object({
@@ -44,6 +46,7 @@ export function consumerAccount(consumer: Consumer): Account {
     name: consumer.name,
     email: anonymous ? null : consumer.email,
     anonymous,
+    sessionGeneration: consumer.sessionGeneration,
   };
 }
 

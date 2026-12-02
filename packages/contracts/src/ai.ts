@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { RowVersion } from './common';
 import { MESSAGE_MAX_LENGTH } from './conversations';
 import { TicketType } from './enums';
 import { TICKET_PROBLEM_MAX_LENGTH } from './tickets';
@@ -16,6 +17,74 @@ export const AiStatusResponse = z.object({
   provider: AiProvider,
 });
 export type AiStatusResponse = z.infer<typeof AiStatusResponse>;
+
+/** The providers a company may bring its own key for. */
+export const CompanyAiProvider = z.enum(['openai', 'gemini', 'anthropic']);
+export type CompanyAiProvider = z.infer<typeof CompanyAiProvider>;
+
+/** The model suggested for each provider when an administrator leaves it to the default. */
+export const AI_DEFAULT_MODELS: Record<CompanyAiProvider, string> = {
+  openai: 'gpt-4o-mini',
+  gemini: 'gemini-2.5-flash',
+  anthropic: 'claude-haiku-4-5',
+};
+
+/** The provider's own address, used unless the company switched to a custom one. */
+export const AI_OFFICIAL_BASE_URLS: Record<CompanyAiProvider, string> = {
+  openai: 'https://api.openai.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com',
+  anthropic: 'https://api.anthropic.com',
+};
+
+export const AI_MODEL_MAX_LENGTH = 100;
+export const AI_API_KEY_MAX_LENGTH = 512;
+
+/**
+ * A company's AI settings. The key itself is never returned: `keyConfigured` says one is stored
+ * and `keyHint` holds its last four characters. `keyStorageAvailable` is false when the
+ * installation has no encryption key, in which case no key can be saved. `version` is null until
+ * the company first saves.
+ */
+export const AdminAiSettingsResponse = z.object({
+  enabled: z.boolean(),
+  provider: CompanyAiProvider.nullable(),
+  model: z.string().nullable(),
+  customBaseUrl: z.string().nullable(),
+  keyConfigured: z.boolean(),
+  keyHint: z.string().nullable(),
+  keyStorageAvailable: z.boolean(),
+  version: RowVersion.nullable(),
+});
+export type AdminAiSettingsResponse = z.infer<typeof AdminAiSettingsResponse>;
+
+/**
+ * Replaces a company's AI settings. `apiKey` omitted keeps the stored key; it is required when none
+ * is stored or the provider changes. `customBaseUrl` null uses the provider's official address; a
+ * custom one must be a public HTTPS address (the API refuses private and local ones).
+ */
+export const UpdateAiSettingsRequest = z.object({
+  enabled: z.boolean(),
+  provider: CompanyAiProvider,
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(AI_MODEL_MAX_LENGTH)
+    .regex(/^[A-Za-z0-9._:/@-]+$/, 'Use only letters, digits and . _ : / @ -'),
+  customBaseUrl: z
+    .url({ protocol: /^https$/, error: 'Use an https:// address' })
+    .max(500)
+    .nullable(),
+  apiKey: z
+    .string()
+    .trim()
+    .min(8)
+    .max(AI_API_KEY_MAX_LENGTH)
+    .regex(/^\S+$/, 'The key cannot contain spaces')
+    .optional(),
+  version: RowVersion.optional(),
+});
+export type UpdateAiSettingsRequest = z.infer<typeof UpdateAiSettingsRequest>;
 
 /** `CAUTION` asks the author to revise; `BLOCKED` text should not be used as written. */
 export const AiModerationStatus = z.enum(['NONE', 'CAUTION', 'BLOCKED']);

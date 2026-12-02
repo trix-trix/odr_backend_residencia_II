@@ -100,7 +100,12 @@ export function SectorsAdminPage() {
               sector={sector}
               canEdit={canEditSector(sector)}
               onEdit={() => setForm({ sector })}
-              onToggle={() => toggle.mutate({ id: sector.id, body: { enabled: !sector.enabled } })}
+              onToggle={() =>
+                toggle.mutate({
+                  id: sector.id,
+                  body: { enabled: !sector.enabled, version: sector.version },
+                })
+              }
             />
           ))}
         </ul>
@@ -181,7 +186,10 @@ function SectorFormDialog({
     // An empty description is sent as null, so clearing it actually clears it.
     const body = { name: result.data.name, description: result.data.description || null };
     if (sector) {
-      update.mutate({ id: sector.id, body }, { onSuccess: onClose });
+      update.mutate(
+        { id: sector.id, body: { ...body, version: sector.version } },
+        { onSuccess: onClose },
+      );
     } else {
       create.mutate(body, { onSuccess: onClose });
     }

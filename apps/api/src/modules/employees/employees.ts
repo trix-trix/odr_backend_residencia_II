@@ -14,6 +14,7 @@ import type { Executor, Transaction } from '../../db';
 import { escapeLike } from '../../lib/like';
 import { employee, role, sector } from '../../db/schema';
 import { assertAdministratorRemains, lockAdministrators } from '../permissions/lockout';
+import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
 
 const selection = { employee, roleName: role.name, sectorName: sector.name };
 
@@ -27,7 +28,9 @@ function queryEmployees(tx: Executor) {
 
 type Row = Awaited<ReturnType<typeof queryEmployees>>[number];
 
-// Never the CPF, the Gov.br subject or the version.
+const employeeChanged = 'The employee changed meanwhile; reload and try again';
+
+// Never the CPF or the Gov.br subject.
 const toResponse = (row: Row): EmployeeResponse => ({
   id: row.employee.id,
   name: row.employee.name,
@@ -38,6 +41,7 @@ const toResponse = (row: Row): EmployeeResponse => ({
   sectorName: row.sectorName,
   enabled: row.employee.enabled,
   createdAt: row.employee.createdAt.toISOString(),
+  version: row.employee.version,
 });
 
 async function readEmployee(tx: Executor, id: string): Promise<EmployeeResponse> {
@@ -105,7 +109,9 @@ export async function listAssignees(
         ? eq(employee.sectorId, account.sectorId)
         : undefined,
     );
-    const rows = await queryEmployees(tx).where(where).orderBy(asc(employee.name), asc(employee.id));
+    const rows = await queryEmployees(tx)
+      .where(where)
+      .orderBy(asc(employee.name), asc(employee.id));
     return rows.map((row) => ({
       id: row.employee.id,
       name: row.employee.name,
@@ -161,6 +167,7 @@ export async function updateEmployee(
   if (!current) {
     throw httpErrors.notFound('Employee not found');
   }
+  assertExpectedVersion(patch.version, current.version, employeeChanged);
   if (patch.roleId !== undefined) {
     await requireRole(tx, patch.roleId);
   }
@@ -181,7 +188,7 @@ export async function updateEmployee(
     .where(and(eq(employee.id, id), eq(employee.version, current.version)))
     .returning({ id: employee.id });
   if (!updated) {
-    throw httpErrors.conflict('The employee changed meanwhile; reload and try again');
+    throw versionConflict(employeeChanged);
   }
   if (mayRemoveAdministrator) {
     await assertAdministratorRemains(tx, companyId);
