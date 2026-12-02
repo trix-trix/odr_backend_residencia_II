@@ -135,10 +135,12 @@ WebSocket signaling later, using separate keys/channels.
   never a credential. `GET /api/tickets/by-code/:trackingCode` requires an
   authenticated session and enforces `canReadTicket` (`404` for unreadable,
   malformed, and unknown codes).
-- [ ] Specify unauthenticated anonymous tracking-code access, anonymous
-  reply authorization without an account session, and whether an anonymous case
-  can later be linked to an identified account. There is deliberately no
-  recovery of the access key: only its hash is stored.
+- [x] Specify unauthenticated anonymous tracking-code access (decided
+  2026-12-02): a visitor types the code on `/chave`, which is also the anonymous
+  consumer's access key once they have filed, and is signed in as that consumer;
+  replies go through that session. No lookup or reply works without signing in.
+  Upgrading the account (`POST /api/auth/upgrade`) keeps the case. There is
+  deliberately no recovery of the access key: only its hash is stored.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
 - [ ] Confirm AI opt-in/opt-out wording and moderation behavior from the sticky
@@ -186,8 +188,8 @@ WebSocket signaling later, using separate keys/channels.
 
 - [x] Replace blanket `/api/**` access with explicit public auth endpoints,
   authenticated defaults, and an ADMIN boundary for `/api/admin/**`.
-- [ ] Add explicit anonymous Call submission/tracking routes when implemented;
-  authorize individual cases using the agreed tracking-code rules.
+- [x] Anonymous submission and tracking go through the anonymous consumer's
+  session (`POST /api/auth/anonymous`, then `POST /api/auth/key` with the code).
 - [x] Provision privileged accounts without public role escalation or default
   credentials. Because staff rows must pre-exist a Gov.br login, a company's
   first administrator is created by its signup (`POST /api/companies`), which
@@ -288,9 +290,8 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Provide authenticated tracking-code lookup (`GET /api/tickets/by-code/:trackingCode`)
   with the same ownership and staff-scope checks as ticket detail, plus a
   one-step access-key + code lookup UI for anonymous consumers.
-- [ ] Provide unauthenticated anonymous code-based lookup and replies without an
-  access-key session (if ever desired; undecided because the code alone cannot
-  authorize access).
+- [x] Unauthenticated code-based lookup without a session: decided against
+  (2026-12-02). The code signs its anonymous consumer in instead.
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
   with ownership checks. List, detail and andamento exist (`GET /api/tickets`,
   `/{id}`, `/{id}/events`); replies do not.
@@ -486,9 +487,10 @@ Settled by the product owner; each still needs implementing unless marked done.
 - **Password recovery (done):** e-mail reset link with a single-use hashed token (~30 min),
   sent through the notification outbox; the same answer whether or not the e-mail
   exists; a reset ends every session of the account. No e-mail verification yet.
-- **Public tracking:** an unauthenticated page takes the tracking code and the
-  anonymous access key together and signs that anonymous consumer in. The code alone
-  grants nothing.
+- **Public tracking (already built):** an unauthenticated page takes the
+  anonymous consumer's code and signs them in; for a consumer who has filed, the
+  access key *is* the tracking code, so this is the existing `/chave` flow. For an
+  identified account the code alone grants nothing.
 - **Andamento notes:** each staff note is internal by default or marked public;
   consumers always see event kinds and dates, and a note's text only when it is public.
 - **Anonymous contact details:** not added; upgrading to an identified account is the

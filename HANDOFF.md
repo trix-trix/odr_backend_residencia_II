@@ -105,12 +105,10 @@ mediator via the assignee picker.
 
 1. Mediation follow-ups: response deadlines, automatic agreement expiry, whether an effective
    agreement should resolve the chamado (TODO.md, section 7).
-2. Unauthenticated tracking-code lookup: decide what the code is paired with before exposing any
-   public lookup endpoint.
-3. AI follow-ups: settle the legal basis for remote providers and finalize moderation word lists and
+2. AI follow-ups: settle the legal basis for remote providers and finalize moderation word lists and
    opt-in wording (TODO.md, section 9).
-4. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
-5. Real Gov.br provider integration and confiability level (selo) verification.
+3. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
+4. Real Gov.br provider integration and confiability level (selo) verification.
 
 ## Known open items
 
