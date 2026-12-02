@@ -231,6 +231,8 @@ There are three ways in, and none of them can produce staff access:
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
 | `POST /api/auth/login` | Public with CSRF. Accepts `email`, `password`; returns `200` with the account and rotates the session ID. |
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
+| `POST /api/auth/password-reset/request` | Public with CSRF. Accepts `email`; always `204`, whether or not an identified, enabled consumer of the company holds it. When one does, e-mails a link to `<PUBLIC_WEB_URL>/e/<slug>/redefinir-senha#token=…` valid for 30 minutes, replacing any earlier link. The token sits in the fragment so it never reaches a server log or `Referer`. |
+| `POST /api/auth/password-reset/confirm` | Public with CSRF. Accepts `token` and `password` (12–128 characters); `204` sets the password, uses the token up and ends every session of the account (on its next request). An unknown, used, replaced, expired or other company's token is the same `400`. Does not sign in. |
 | `POST /api/auth/simulated-staff-login` | Development only: installed only when `STAFF_LOGIN_SIMULATION=true` and no Gov.br client is configured, otherwise the path does not exist. Public with CSRF, throttled per IP like `/api/auth/login`. Accepts `cpf` (eleven digits with valid check digits; formatting is ignored). Signs in the enabled employee of the request's company with that CPF, with their role's permissions, and returns the account. It never binds or changes the Gov.br subject. An unknown CPF, a disabled employee and another company's employee all answer the same `401`. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
 | `POST /api/auth/logout` | Requires CSRF, no company needed; ends the Redis session, clears the cookie, and returns `204`. |
@@ -397,12 +399,20 @@ needed. The account itself is read from the database on every request that
 resolves a company: an employee or consumer who is disabled or gone gets `401`
 and their session is deleted, and a change to an employee's role, sector or name
 or to a role's permissions or scope applies from their next request. The stored
-principal holds no password, hash, key or CPF. Password recovery and email
-verification are not implemented.
+principal holds no password, hash, key or CPF. A consumer's principal also holds
+the `session_generation` it was issued at; a password reset raises the column, so
+every older session counts as gone. Email verification is not implemented.
 
-The four public credential endpoints are rate-limited per client IP (`429` beyond,
+Password reset stores only the SHA-256 of a 32-byte random token
+(`password_reset_token`), and its e-mail is sent directly through the mailer after
+the transaction commits, not through `notification_outbox`: the link carries the
+token, which must never rest in the database. A failed send is logged by error
+class only, and the request still answers `204`.
+
+The public credential endpoints are rate-limited per client IP (`429` beyond,
 per minute): `AUTH_LOGIN_RATE_LIMIT` and `AUTH_KEY_RATE_LIMIT` (10),
-`AUTH_REGISTER_RATE_LIMIT` and `AUTH_ANONYMOUS_RATE_LIMIT` (5). Behind a proxy,
+`AUTH_REGISTER_RATE_LIMIT`, `AUTH_ANONYMOUS_RATE_LIMIT` and
+`AUTH_PASSWORD_RESET_RATE_LIMIT` (5, shared by both reset endpoints). Behind a proxy,
 `TRUST_PROXY=true` is needed or every caller shares the proxy's IP. A Gov.br
 login for an employee already bound to a different Gov.br subject is refused
 rather than rebinding it.

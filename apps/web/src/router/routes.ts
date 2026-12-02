@@ -8,6 +8,8 @@ import { adminPermissions } from '@/features/admin/sections';
 import { formatTitle } from '@/lib/document-title';
 import { AdminPage } from '@/pages/admin-page';
 import { AuditAdminPage } from '@/pages/audit-admin-page';
+import { ForgotPasswordPage } from '@/pages/forgot-password-page';
+import { ResetPasswordPage } from '@/pages/reset-password-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
@@ -49,6 +51,7 @@ const homeRoute = createRoute({
 const loginSearch = z.object({
   registered: z.boolean().optional(),
   expired: z.boolean().optional(),
+  passwordReset: z.boolean().optional(),
 });
 
 const loginRoute = createRoute({
@@ -82,6 +85,22 @@ const anonymousRoute = createRoute({
   beforeLoad: requireGuest,
   head: () => ({ meta: [{ title: formatTitle('Continuar sem login') }] }),
   component: AnonymousPage,
+});
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/esqueci-senha',
+  beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Esqueci minha senha') }] }),
+  component: ForgotPasswordPage,
+});
+
+// Not guest-only: someone still signed in on this browser may be the one who asked for the link.
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/redefinir-senha',
+  head: () => ({ meta: [{ title: formatTitle('Criar nova senha') }] }),
+  component: ResetPasswordPage,
 });
 
 const keyLoginRoute = createRoute({
@@ -233,6 +252,8 @@ export const routeTree = rootRoute.addChildren([
   loginRoute,
   staffLoginRoute,
   registerRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
   anonymousRoute,
   keyLoginRoute,
   myTicketsRoute,

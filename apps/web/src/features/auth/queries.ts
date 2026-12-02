@@ -3,12 +3,14 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import type { AuthSessionResponse } from '@residencia/contracts';
 
 import {
+  confirmPasswordReset,
   fetchSession,
   login,
   loginWithKey,
   logout,
   register,
   registerAnonymous,
+  requestPasswordReset,
   simulatedStaffLogin,
   upgradeAnonymousAccount,
 } from './api';
@@ -31,6 +33,19 @@ export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: login,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
+  });
+}
+
+export function useRequestPasswordReset() {
+  return useMutation({ mutationFn: requestPasswordReset });
+}
+
+export function useConfirmPasswordReset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: confirmPasswordReset,
+    // Any session this browser held for the account has just ended.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
   });
 }

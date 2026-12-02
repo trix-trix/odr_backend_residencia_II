@@ -4,6 +4,8 @@ import {
   AuthSessionResponse,
   type KeyLoginRequest,
   type LoginRequest,
+  type PasswordResetConfirmRequest,
+  type PasswordResetRequest,
   type RegisterRequest,
   type SimulatedStaffLoginRequest,
   type UpgradeAnonymousRequest,
@@ -86,6 +88,16 @@ export async function simulatedStaffLogin(
   // Signing in rotates the session and discards the CSRF secret with it.
   resetCsrfToken();
   return account;
+}
+
+/** Asks for a reset link. The API answers the same whether or not the e-mail has an account. */
+export async function requestPasswordReset(body: PasswordResetRequest): Promise<void> {
+  await apiRequest({ path: '/api/auth/password-reset/request', method: 'POST', body });
+}
+
+/** Sets a new password from the link's token; every session of the account ends. */
+export async function confirmPasswordReset(body: PasswordResetConfirmRequest): Promise<void> {
+  await apiRequest({ path: '/api/auth/password-reset/confirm', method: 'POST', body });
 }
 
 export async function logout(): Promise<void> {

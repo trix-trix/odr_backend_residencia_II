@@ -127,8 +127,10 @@ WebSocket signaling later, using separate keys/channels.
   staff login, `STAFF_LOGIN_SIMULATION`, which replaces nothing in production and
   does not close this item). The Node callback answers a refused login
   with a 401 JSON error rather than redirecting; confirm what the frontend wants.
-- [ ] Implement password recovery and email verification for identified
-  consumers. Employees need neither, holding no password.
+- [x] Implement password recovery for identified consumers (e-mail link,
+  `/esqueci-senha` and `/redefinir-senha` in the web app). Employees need none,
+  holding no password.
+- [ ] Decide whether identified consumers must verify their e-mail.
 - [x] Settle authenticated tracking-code lookup: the code is an identifier,
   never a credential. `GET /api/tickets/by-code/:trackingCode` requires an
   authenticated session and enforces `canReadTicket` (`404` for unreadable,
@@ -481,7 +483,7 @@ Settled by the product owner; each still needs implementing unless marked done.
 - **Concurrent admin edits (done):** responses for categories, sectors, employees, roles and
   branding carry `version`; PATCH accepts an optional `version` and answers 409 when it
   no longer matches. Supersedes "the contracts carry no version".
-- **Password recovery:** e-mail reset link with a single-use hashed token (~30 min),
+- **Password recovery (done):** e-mail reset link with a single-use hashed token (~30 min),
   sent through the notification outbox; the same answer whether or not the e-mail
   exists; a reset ends every session of the account. No e-mail verification yet.
 - **Public tracking:** an unauthenticated page takes the tracking code and the

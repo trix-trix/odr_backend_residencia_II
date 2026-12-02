@@ -469,9 +469,12 @@ tree when this guide was last revised, not permanent architectural requirements.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.
-- Password recovery remains in the backlog. Staff are provisioned through `POST /api/admin/employees`. Only the
-  four public credential endpoints are throttled, per IP (`AUTH_*_RATE_LIMIT`);
-  other throttling remains.
+- Consumers recover a password through an e-mailed, single-use link
+  (`modules/auth/password-reset.ts`); a reset raises `consumer.session_generation`,
+  which ends every older session. Its e-mail bypasses `notification_outbox` on
+  purpose, since the link carries the token. Staff are provisioned through
+  `POST /api/admin/employees`. Only the public credential endpoints are throttled,
+  per IP (`AUTH_*_RATE_LIMIT`); other throttling remains.
 - Roles can be listed, renamed, rescoped and given new permissions through
   `/api/admin/roles`, but not created or deleted; the lockout guard exists.
   Scope is enforced for ticket reads and sectors only. A signed-in account is

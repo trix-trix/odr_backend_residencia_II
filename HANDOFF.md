@@ -117,7 +117,7 @@ mediator via the assignee picker.
 - **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
-- **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
+- **Undecided product rules:** e-mail verification for identified consumers.
 - **AI support:** optional assistance exists (consumer suggestions, staff summaries and toned
   drafts; `mock`, `gemini` or `openai`, off by default; see the README). The moderation word list
   and the opt-in wording are placeholders, and the legal basis for a remote provider is open.
