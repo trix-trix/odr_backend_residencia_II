@@ -3,6 +3,7 @@ import {
   BriefcaseBusinessIcon,
   Building2Icon,
   PaletteIcon,
+  ScrollTextIcon,
   ShieldCheckIcon,
   TagsIcon,
   type LucideIcon,
@@ -48,6 +49,13 @@ export const adminSections = [
     title: 'Identidade visual',
     description:
       'Personalize o logotipo, as cores, os termos de uso e os canais de atendimento da empresa.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/auditoria',
+    icon: ScrollTextIcon,
+    title: 'Auditoria',
+    description: 'Consulte quem alterou funcionários e cargos ou exportou relatórios, e quando.',
     permission: 'INSTALLATION_CONFIGURE',
   },
 ] as const satisfies readonly {

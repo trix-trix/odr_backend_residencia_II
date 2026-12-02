@@ -1,6 +1,7 @@
 import type {
   AccessScope,
   AgreementParty,
+  AuditAction,
   AgreementStatus,
   ConversationType,
   ExternalSignatureStatus,
@@ -136,4 +137,12 @@ export const ticketEventKindLabels: Record<TicketEventKind, string> = {
   RESULT_FORMALISED: 'Resultado formalizado',
   RESOLVED: 'Caso resolvido',
   CLOSED: 'Caso encerrado',
+};
+
+export const auditActionLabels: Record<AuditAction, string> = {
+  REPORT_EXPORTED: 'Relatório exportado',
+  ROLE_UPDATED: 'Cargo alterado',
+  ROLE_PERMISSIONS_UPDATED: 'Permissões de cargo alteradas',
+  EMPLOYEE_CREATED: 'Funcionário cadastrado',
+  EMPLOYEE_UPDATED: 'Funcionário alterado',
 };

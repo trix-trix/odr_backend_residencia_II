@@ -11,7 +11,9 @@ import type {
 import { sessionQueryOptions } from '@/features/auth/queries';
 
 import {
+  type AuditLogFilters,
   createEmployee,
+  listAuditLogs,
   listEmployees,
   listRoles,
   updateEmployee,
@@ -28,12 +30,20 @@ export const adminKeys = {
   employeeList: (filters?: EmployeeFilters) =>
     ['admin', 'employees', 'list', filters ?? {}] as const,
   roles: ['admin', 'roles'] as const,
+  auditList: (filters?: AuditLogFilters) => ['admin', 'audit', 'list', filters ?? {}] as const,
 };
 
 export function useEmployees(filters?: EmployeeFilters) {
   return useQuery({
     queryKey: adminKeys.employeeList(filters),
     queryFn: () => listEmployees(filters),
+  });
+}
+
+export function useAuditLogs(filters?: AuditLogFilters) {
+  return useQuery({
+    queryKey: adminKeys.auditList(filters),
+    queryFn: () => listAuditLogs(filters),
   });
 }
 

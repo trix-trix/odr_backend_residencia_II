@@ -1,8 +1,10 @@
 import {
+  AuditLogPage,
   EmployeePage,
   EmployeeResponse,
   RoleDetail,
   RoleList,
+  type AuditLogQuery,
   type CreateEmployeeRequest,
   type EmployeeListQuery,
   type UpdateEmployeeRequest,
@@ -77,5 +79,24 @@ export function updateRolePermissions(
     method: 'PUT',
     body,
     schema: RoleDetail,
+  });
+}
+
+export type AuditLogFilters = Partial<
+  Pick<AuditLogQuery, 'page' | 'pageSize' | 'action' | 'employeeId' | 'from' | 'to'>
+>;
+
+export function listAuditLogs(filters: AuditLogFilters = {}): Promise<AuditLogPage> {
+  return apiRequest({
+    path: '/api/admin/audit',
+    query: {
+      page: filters.page,
+      pageSize: filters.pageSize,
+      action: filters.action,
+      employeeId: filters.employeeId,
+      from: filters.from,
+      to: filters.to,
+    },
+    schema: AuditLogPage,
   });
 }
