@@ -162,6 +162,20 @@
       "when": 1796240174218,
       "tag": "0022_ticket_event_note_public",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796241293886,
+      "tag": "0023_company_ai_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796241294655,
+      "tag": "0024_company_ai_settings_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import type {
   ActorKind,
   AiProvider,
   AiReplyTone,
+  CompanyAiProvider,
   ComplaintAssistResponse,
   MediationStatus,
   ResolutionPath,
@@ -14,6 +15,19 @@ import type {
 } from '@residencia/contracts';
 
 /** An enabled category of the requesting company, the only ones a suggestion may name. */
+/** Where and how to reach one company's remote provider. The key leaves only as a header. */
+export interface ProviderConfig {
+  provider: CompanyAiProvider;
+  apiKey: string;
+  model: string;
+  /** No trailing slash. */
+  baseUrl: string;
+  timeoutMs: number;
+}
+
+/** What a client is built from: a remote provider, or one of the two local stand-ins. */
+export type AiClientConfig = ProviderConfig | { provider: 'disabled' | 'mock' };
+
 export interface AiCategory {
   id: string;
   name: string;

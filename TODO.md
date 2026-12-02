@@ -391,7 +391,7 @@ WebSocket signaling later, using separate keys/channels.
   (`POST /api/ai/complaint-assist`, `features/ai` in the web app). Works for
   anonymous and identified consumers alike.
 - [x] Keep manual submission available: the assistant is off unless
-  `AI_PROVIDER` is set, hidden when `GET /api/ai/status` says so, can be turned
+  the company configured a provider, hidden when `GET /api/ai/status` says so, can be turned
   off for the whole registration, and a provider failure (`503`) only shows a
   notice.
 - [x] Provider configuration: `disabled` (default), a deterministic `mock`,
@@ -399,6 +399,13 @@ WebSocket signaling later, using separate keys/channels.
   (CPF, CNPJ, e-mail, phone, card and account numbers, tracking codes) before it
   reaches a remote provider, and prompts carry no names, e-mails, CPFs, tracking
   codes or keys.
+- [x] Per-company provider (2026-12-02): each administrator picks OpenAI, Gemini or
+  Anthropic, a model, and either the official endpoint or (behind a switch) a custom
+  public HTTPS one, and brings the company's own key, sealed with `AI_SECRETS_KEY` and
+  never returned. Without settings a company has no AI (or the mock in development);
+  the platform pays for nothing (`/api/admin/ai-settings`).
+- [ ] Per-company consumer opt-in checkbox with its LGPD note, and the editable
+  moderation word list (decided 2026-12-02, not built).
 - [x] Staff assistance: an on-demand case summary and toned reply drafts that
   staff insert into the reply field themselves (`POST /api/tickets/:id/ai/summary`,
   `.../ai/reply-draft`), never sent or stored automatically.

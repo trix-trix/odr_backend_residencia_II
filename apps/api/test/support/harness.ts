@@ -37,6 +37,7 @@ import {
   category,
   passwordResetToken,
   company,
+  companyAiSettings,
   companyBranding,
   consumer,
   conversation,
@@ -119,6 +120,7 @@ export async function startHarness(
   extras: {
     govBr?: GovBrClient;
     ai?: AiClient;
+    aiFetch?: typeof fetch;
     logger?: FastifyServerOptions['logger'];
     realtime?: { heartbeatIntervalMs?: number };
     reports?: { exportMaxRows?: number };
@@ -164,6 +166,7 @@ export async function startHarness(
     mailer,
     govBr: extras.govBr ?? null,
     ai: extras.ai,
+    aiFetch: extras.aiFetch,
     logger: extras.logger ?? false,
     realtime: extras.realtime,
     reports: extras.reports,
@@ -239,6 +242,7 @@ export async function clearDatabase(db: Database): Promise<void> {
     consumer,
     role,
     companyBranding,
+    companyAiSettings,
     company,
   ]) {
     await db.delete(table);

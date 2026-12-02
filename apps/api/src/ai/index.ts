@@ -6,18 +6,24 @@ import {
 } from '@residencia/contracts';
 import type { z } from 'zod';
 
-import type { AiConfig } from '../config';
 import { mockAiClient } from './mock';
 import { AiProviderError, remoteAiClient, transportFor } from './providers';
-import type { AiCategory, AiClient } from './types';
+import type { AiCategory, AiClient, AiClientConfig } from './types';
 
-export type { AiCategory, AiClient, ComplaintAssistInput, TicketContext } from './types';
+export type {
+  AiCategory,
+  AiClient,
+  AiClientConfig,
+  ComplaintAssistInput,
+  ProviderConfig,
+  TicketContext,
+} from './types';
 
 /** 503 with its message kept: the error plugin hides other 5xx bodies, but this one is ours. */
 export const aiUnavailable = () =>
   httpErrors.createError(503, 'AI assistance is unavailable', { expose: true });
 
-function disabledAiClient(): AiClient {
+export function disabledAiClient(): AiClient {
   const refuse = () => Promise.reject(aiUnavailable());
   return {
     provider: 'disabled',
@@ -29,7 +35,7 @@ function disabledAiClient(): AiClient {
 }
 
 /** The client the configuration names; `fetch` is replaceable for tests. */
-export function createAiClient(config: AiConfig, fetchFn: typeof fetch = fetch): AiClient {
+export function createAiClient(config: AiClientConfig, fetchFn: typeof fetch = fetch): AiClient {
   switch (config.provider) {
     case 'disabled':
       return disabledAiClient();

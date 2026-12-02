@@ -397,9 +397,14 @@ credentials in Compose are local development values; keep real ones out of
 source control.
 
 The API migrates at startup by default (`DATABASE_MIGRATE_ON_START`). AI
-assistance is optional and off by default (`AI_PROVIDER=disabled`): `src/ai/`
-holds a deterministic `mock` provider and Gemini and OpenAI-compatible clients
-over plain `fetch`, with no SDK dependency. Free text is redacted
+assistance is optional and set per company: each administrator picks the
+provider, model and an optional custom HTTPS endpoint and brings the company's
+own key, sealed with `AI_SECRETS_KEY` (`modules/ai/settings.ts`, never
+returned); `AI_PROVIDER` is only the fallback for a company without settings,
+`disabled` or the local `mock`. `src/ai/` holds the mock and Gemini,
+OpenAI-compatible and Anthropic clients over plain `fetch`, with no SDK
+dependency; a custom endpoint is called through `ai/endpoint-guard.ts`, which
+refuses private addresses at connection time. Free text is redacted
 (`ai/redact.ts`) before it reaches a remote provider, prompts never carry
 names, e-mails, CPFs, tracking codes or keys, and neither prompts, responses
 nor keys are logged. Every result is a suggestion a person applies; the API

@@ -48,6 +48,7 @@ const COMPANY_OWNED = [
   'agreement_acceptance',
   'audit_log',
   'password_reset_token',
+  'company_ai_settings',
 ];
 
 /**

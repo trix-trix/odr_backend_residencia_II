@@ -594,18 +594,49 @@ notified. A chamado holds at most one active mediation (`FORWARDED`,
 
 ## AI assistance
 
-Optional and off by default. `AI_PROVIDER` picks the provider (`apps/api/.env.example`
-lists every setting):
+Optional and off by default, and set **per company**: each company's administrator picks
+a provider, a model and, optionally, a custom endpoint, and brings the company's own API key
+(`/api/admin/ai-settings`). The platform never calls a provider on a company's behalf
+without that company's key. `AI_PROVIDER` only chooses what a company without settings of
+its own gets (`apps/api/.env.example` lists every setting):
 
-| `AI_PROVIDER` | Behavior |
+| `AI_PROVIDER` | A company without its own settings |
 | --- | --- |
 | `disabled` (default) | `GET /api/ai/status` reports `enabled: false`, the web app hides every AI control, and the other routes answer `503`. |
 | `mock` | A deterministic Portuguese stand-in in the process (`src/ai/mock.ts`): keyword category matching, reclamação/denúncia classification, moderation, text polishing, summaries and toned drafts. For development, demos and tests. |
-| `gemini` | Gemini `generateContent` at `AI_BASE_URL` (default `https://generativelanguage.googleapis.com`), model `AI_MODEL` (default `gemini-2.5-flash`). The key goes in the `x-goog-api-key` header, never the URL. |
-| `openai` | Any OpenAI-compatible `chat/completions` at `AI_BASE_URL` (default `https://api.openai.com/v1`), model `AI_MODEL` (default `gpt-4o-mini`), with a bearer key and a strict JSON schema. |
-| `anthropic` | Anthropic Messages API at `AI_BASE_URL` (default `https://api.anthropic.com`), model `AI_MODEL` (default `claude-haiku-4-5`). Sends `x-api-key` and `anthropic-version: 2023-06-01` headers with native `output_config` JSON schema structured output. |
 
-`gemini`, `openai` and `anthropic` need `AI_API_KEY`, and the API refuses to start without it. All three
+`gemini`, `openai` and `anthropic` are refused there, so a deployment that still names a
+remote provider fails at startup instead of silently losing AI. The providers a company may
+choose:
+
+| Provider | Official endpoint and default model |
+| --- | --- |
+| `openai` | `chat/completions` at `https://api.openai.com/v1`, `gpt-4o-mini`, with a bearer key and a strict JSON schema. Any OpenAI-compatible service works through a custom endpoint. |
+| `gemini` | `generateContent` at `https://generativelanguage.googleapis.com`, `gemini-2.5-flash`. The key goes in the `x-goog-api-key` header, never the URL. |
+| `anthropic` | Messages API at `https://api.anthropic.com`, `claude-haiku-4-5`. Sends `x-api-key` and `anthropic-version: 2023-06-01`, with native `output_config` JSON schema output. |
+
+**Keys.** A company's key is sealed with AES-256-GCM under `AI_SECRETS_KEY` (32 bytes,
+base64), bound to the company's id, and stored in `company_ai_settings`. It is write-only:
+responses carry `keyConfigured` and `keyHint` (the last four characters), never the key, and
+the audit entry (`AI_SETTINGS_UPDATED`) records only what kind of change was made. Without
+`AI_SECRETS_KEY` no key can be saved (`409`, and `keyStorageAvailable: false`). Losing or
+changing that key makes every stored key unreadable; such a company's AI is off (logged as
+`key_unreadable`) until its administrator enters the key again.
+
+**Custom endpoints.** `customBaseUrl` must be `https://`, carry no credentials, query or
+fragment, and name a public host: `localhost`, `.local`, `.internal`, single-label names and
+private, loopback, link-local, CGNAT and reserved addresses are refused with `400`. Calls to a
+custom endpoint go through `src/ai/endpoint-guard.ts`, which checks every address the name
+resolves to at connection time (so a name re-pointed at a private address later is still
+refused), follows no redirect and caps the answer at 2 MiB.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/admin/ai-settings` | `AdminAiSettingsResponse`: `enabled`, `provider`, `model`, `customBaseUrl`, `keyConfigured`, `keyHint`, `keyStorageAvailable` and `version` (null fields until the first save). |
+| `PUT /api/admin/ai-settings` | `UpdateAiSettingsRequest`, replacing the settings. `apiKey` omitted keeps the stored key; it is required (`400` on `apiKey`) when none is stored and `enabled` is true, or when the provider changes. `version` mismatch is `409 VERSION_CONFLICT`. |
+| `DELETE /api/admin/ai-settings` | Removes the settings and the key; the company falls back to `AI_PROVIDER`. `204`. |
+
+All three providers
 use Node's `fetch` with `AbortSignal.timeout(AI_TIMEOUT_MS)` (15 s) and ask for JSON
 against a schema, parsed strictly with Zod. An upstream error status, a timeout, a
 network failure or output outside the schema becomes `503 AI assistance is
@@ -619,7 +650,7 @@ period-grouped numbers and tracking codes) as well as known account/participant 
 the chamado from free text and category labels, replacing them with markers such as
 `[CPF]` or `[NOME]`. Arbitrary third-party names typed spontaneously into free text are not
 guaranteed to be caught by pattern matching alone, which is why remote providers are opt-in
-and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
+per company and choosing one for real consumers still needs a legal decision; see TODO.md. Prompts,
 responses and keys are never logged.
 
 Every result is a suggestion: the API never edits a chamado, files one or sends a

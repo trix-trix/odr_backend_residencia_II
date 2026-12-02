@@ -1,15 +1,9 @@
+import { AI_DEFAULT_MODELS, AI_OFFICIAL_BASE_URLS } from '@residencia/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type AiFailureLog, createAiClient, guardAiClient } from '../../src/ai';
 import { mockAiClient } from '../../src/ai/mock';
-import type { AiClient, TicketContext } from '../../src/ai/types';
-import { loadConfig } from '../../src/config';
-
-const required = {
-  DATABASE_URL: 'postgresql://localhost/residencia',
-  REDIS_URL: 'redis://localhost:6379',
-  SESSION_SECRET: 'x'.repeat(32),
-};
+import type { AiClient, ProviderConfig, TicketContext } from '../../src/ai/types';
 const KEY = 'test-provider-key-not-real';
 const CATEGORY = {
   id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10',
@@ -17,10 +11,18 @@ const CATEGORY = {
   description: null,
 };
 
+/** A company's provider settings, as `aiClientFor` builds them. */
 const aiConfig = (
   provider: 'gemini' | 'openai' | 'anthropic',
-  extra: Record<string, string> = {},
-) => loadConfig({ ...required, AI_PROVIDER: provider, AI_API_KEY: KEY, ...extra }).ai;
+  extra: Partial<ProviderConfig> = {},
+): ProviderConfig => ({
+  provider,
+  apiKey: KEY,
+  model: AI_DEFAULT_MODELS[provider],
+  baseUrl: AI_OFFICIAL_BASE_URLS[provider],
+  timeoutMs: 15_000,
+  ...extra,
+});
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -198,7 +200,7 @@ describe('OpenAI-compatible', () => {
       .mockResolvedValue(
         openai({ draft: 'Olá, consumidor.', moderationStatus: 'NONE', moderationWarnings: [] }),
       );
-    const config = aiConfig('openai', { AI_BASE_URL: 'http://localhost:1234/v1', AI_MODEL: 'm' });
+    const config = aiConfig('openai', { baseUrl: 'http://localhost:1234/v1', model: 'm' });
     const { client } = guarded(createAiClient(config, fetchMock));
 
     expect(await client.replyDraft(CONTEXT, 'FORMAL')).toStrictEqual({
@@ -273,7 +275,7 @@ describe('Anthropic', () => {
     });
   });
 
-  it('normalizes trailing /v1 on AI_BASE_URL and forwards custom AI_MODEL', async () => {
+  it('normalizes a trailing /v1 on the base URL and forwards a custom model', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       anthropic({
         summary: 'Resumo.',
@@ -283,8 +285,8 @@ describe('Anthropic', () => {
       }),
     );
     const config = aiConfig('anthropic', {
-      AI_BASE_URL: 'http://localhost:1234/v1',
-      AI_MODEL: 'claude-haiku-4-5-20251001',
+      baseUrl: 'http://localhost:1234/v1',
+      model: 'claude-haiku-4-5-20251001',
     });
     const { client } = guarded(createAiClient(config, fetchMock));
 
@@ -363,7 +365,7 @@ describe('failures', () => {
           init.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
         }),
     );
-    const config = aiConfig('openai', { AI_TIMEOUT_MS: '20' });
+    const config = aiConfig('openai', { timeoutMs: 20 });
     const { client, failures } = guarded(createAiClient(config, fetchMock as typeof fetch));
 
     expect(await statusOf(client.summarize(CONTEXT))).toBe(503);
@@ -371,7 +373,7 @@ describe('failures', () => {
   });
 
   it('answers 503 when assistance is disabled, and checks fakes against the contracts', async () => {
-    const disabled = guarded(createAiClient(loadConfig(required).ai));
+    const disabled = guarded(createAiClient({ provider: 'disabled' }));
     expect(disabled.client.enabled).toBe(false);
     expect(await statusOf(disabled.client.summarize(CONTEXT))).toBe(503);
     expect(disabled.failures).toHaveLength(0);

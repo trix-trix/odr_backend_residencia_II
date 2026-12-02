@@ -18,6 +18,7 @@ import {
   AgreementStatus,
   AttachmentStatus,
   AuditAction,
+  CompanyAiProvider,
   ConversationType,
   ExternalSignatureStatus,
   MediationStatus,
@@ -717,6 +718,45 @@ export const companyBranding = pgTable(
     ),
   ],
 );
+
+// A company's own AI provider. The key is sealed with AI_SECRETS_KEY (lib/secret-box.ts), bound to
+// the company id, and never returned; `api_key_hint` holds its last four characters for display.
+export const companyAiSettings = pgTable(
+  'company_ai_settings',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    provider: varchar('provider', { length: 16, enum: values(CompanyAiProvider) }).notNull(),
+    model: varchar('model', { length: 100 }).notNull(),
+    customBaseUrl: varchar('custom_base_url', { length: 500 }),
+    apiKeyCiphertext: text('api_key_ciphertext'),
+    apiKeyHint: varchar('api_key_hint', { length: 4 }),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [
+    unique('company_ai_settings_company_unique').on(t.companyId),
+    companyOwner('company_ai_settings_company_fk', t.companyId),
+    check('company_ai_settings_provider_valid', oneOf(t.provider, CompanyAiProvider.options)),
+    check(
+      'company_ai_settings_custom_base_url_https',
+      sql`${t.customBaseUrl} IS NULL OR ${t.customBaseUrl} ~ '^https://'`,
+    ),
+    check(
+      'company_ai_settings_key_and_hint',
+      sql`(${t.apiKeyCiphertext} IS NULL) = (${t.apiKeyHint} IS NULL)`,
+    ),
+    // Turned on only with a key to use.
+    check(
+      'company_ai_settings_enabled_needs_key',
+      sql`NOT ${t.enabled} OR ${t.apiKeyCiphertext} IS NOT NULL`,
+    ),
+  ],
+);
+
+export type CompanyAiSettings = typeof companyAiSettings.$inferSelect;
 
 export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
 export type SatisfactionSurvey = typeof satisfactionSurvey.$inferSelect;

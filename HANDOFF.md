@@ -52,8 +52,9 @@ What exists:
   `GET /api/admin/audit`) of employee and role changes and report exports.
 - **Later additions:** formal ticket state machine with SLA badges and reopening, the `/denunciar`
   intake, anonymous-account upgrade, electronic agreement signatures, CSV report export.
-- **AI assistance (optional):** off by default (`AI_PROVIDER=disabled`); supports `mock`, `gemini`
-  and `openai` for consumer complaint drafting/categorization/moderation, staff case summaries, and
+- **AI assistance (optional):** per company: each administrator brings a provider (OpenAI, Gemini,
+  Anthropic), model, optional custom HTTPS endpoint and API key (sealed with `AI_SECRETS_KEY`);
+  `AI_PROVIDER` is only the fallback (`disabled` or `mock`). Used for consumer complaint drafting/categorization/moderation, staff case summaries, and
   toned reply drafts, with LGPD redaction before external calls (`modules/ai`, `src/ai/`).
 - **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
   e-mails via log or real SMTP transport (`MAIL_TRANSPORT=log|smtp`, PR #23), with optional local

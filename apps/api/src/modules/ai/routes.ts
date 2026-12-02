@@ -12,7 +12,7 @@ import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
-import { type AiClient, type TicketContext, aiUnavailable } from '../../ai';
+import { type AiClient, type TicketContext, aiUnavailable, guardAiClient } from '../../ai';
 import { type Executor, withCompany } from '../../db';
 import {
   type Mediation,
@@ -32,6 +32,7 @@ import { rateLimit } from '../../plugins/rate-limit';
 import { type Account, can } from '../auth/account';
 import { ACTIVE_MEDIATION } from '../mediation/mediations';
 import { canReadTicket } from '../tickets/access';
+import { type AiResolution, aiClientFor } from './settings';
 
 // Optional AI assistance. Every answer is a suggestion for a person to review: nothing here
 // changes a chamado, sends a message or files anything. The provider call runs outside any
@@ -142,9 +143,23 @@ function mayReply(account: Account, found: Ticket, running: Mediation | undefine
   );
 }
 
-export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { ai }) => {
-  const requireEnabled = async () => {
-    if (!ai.enabled) throw aiUnavailable();
+export const aiRoutes: FastifyPluginAsyncZod<AiResolution> = async (app, resolution) => {
+  // The client is the request's company's, resolved once per request. Failures log a reason code
+  // only: prompts, responses and keys stay out of the logs.
+  const clients = new WeakMap<FastifyRequest, AiClient>();
+  const clientOf = async (request: FastifyRequest): Promise<AiClient> => {
+    let client = clients.get(request);
+    if (!client) {
+      const resolved = await aiClientFor(app, companyOf(request).id, resolution);
+      client = guardAiClient(resolved, (failure) =>
+        request.log.warn({ ai: failure }, 'AI provider request failed'),
+      );
+      clients.set(request, client);
+    }
+    return client;
+  };
+  const requireEnabled = async (request: FastifyRequest) => {
+    if (!(await clientOf(request)).enabled) throw aiUnavailable();
   };
   const requireEmployee = async (request: FastifyRequest) => {
     if (accountOf(request).kind !== 'EMPLOYEE') {
@@ -154,10 +169,14 @@ export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { a
   // One bucket per account for every AI call: each may cost a provider request.
   const limit = rateLimit(app, { name: 'ai', max: app.config.ai.rateLimit, windowSeconds: 60 });
 
-  app.get('/api/ai/status', { schema: { response: { 200: AiStatusResponse } } }, () => ({
-    enabled: ai.enabled,
-    provider: ai.provider,
-  }));
+  app.get(
+    '/api/ai/status',
+    { schema: { response: { 200: AiStatusResponse } } },
+    async (request) => {
+      const ai = await clientOf(request);
+      return { enabled: ai.enabled, provider: ai.provider };
+    },
+  );
 
   app.post(
     '/api/ai/complaint-assist',
@@ -175,6 +194,7 @@ export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { a
           .orderBy(asc(category.name), asc(category.id)),
       );
       const account = accountOf(request);
+      const ai = await clientOf(request);
       return ai.complaintAssist({
         problem: request.body.problem,
         request: request.body.request || undefined,
@@ -194,7 +214,7 @@ export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { a
       const { context } = await withCompany(app.db, companyOf(request).id, (tx) =>
         readableContext(tx, accountOf(request), request.params.id),
       );
-      return ai.summarize(context);
+      return (await clientOf(request)).summarize(context);
     },
   );
 
@@ -217,7 +237,7 @@ export const aiRoutes: FastifyPluginAsyncZod<{ ai: AiClient }> = async (app, { a
         throw httpErrors.forbidden('Only the staff working the case reply to the consumer');
       }
       if (found.ticket.status === 'CLOSED') throw httpErrors.conflict('This chamado is closed');
-      return ai.replyDraft(found.context, request.body.tone);
+      return (await clientOf(request)).replyDraft(found.context, request.body.tone);
     },
   );
 };
