@@ -474,3 +474,37 @@ WebSocket signaling later, using separate keys/channels.
   `UPDATE … WHERE version`): the contracts carry no `version`, so a form that sat
   open cannot detect another administrator's edit. Add `version` to the responses
   and an optional one to the requests if that matters.
+
+## Product decisions, 2026-12-02
+
+Settled by the product owner; each still needs implementing unless marked done.
+
+- **Concurrent admin edits:** responses for categories, sectors, employees, roles and
+  branding carry `version`; PATCH accepts an optional `version` and answers 409 when it
+  no longer matches. Supersedes "the contracts carry no version".
+- **Password recovery:** e-mail reset link with a single-use hashed token (~30 min),
+  sent through the notification outbox; the same answer whether or not the e-mail
+  exists; a reset ends every session of the account. No e-mail verification yet.
+- **Public tracking:** an unauthenticated page takes the tracking code and the
+  anonymous access key together and signs that anonymous consumer in. The code alone
+  grants nothing.
+- **Andamento notes:** each staff note is internal by default or marked public;
+  consumers always see event kinds and dates, and a note's text only when it is public.
+- **Anonymous contact details:** not added; upgrading to an identified account is the
+  only path.
+- **Agreement in effect:** resolves the chamado automatically and opens the survey;
+  staff may reopen.
+- **Mediation deadlines:** per-company settings for the mediation response and
+  agreement-acceptance deadlines, default 10 days; expiry marks `DEADLINE_EXPIRED`;
+  the UI shows countdowns.
+- **Satisfaction survey:** final as built: 1–5 rating plus optional comment, optional,
+  never gates closure.
+- **"Outra solução" (`OTHER`):** staff write a proposed solution; the consumer
+  accepts (the chamado resolves) or refuses (back to `IN_SERVICE`).
+- **AI assistance:** opt-in per company; consumers see an unchecked "Usar sugestões de
+  IA (opcional)" with an LGPD note that text is anonymised; administrators edit the
+  moderation word list.
+- **Reports:** add sector/category/type/status filters to the dashboard and export,
+  a PDF export of the dashboard, and SLA indicators (on time vs. late) per sector.
+- **Tenancy:** logo upload through presigned storage, custom domains resolved from the
+  host name, and filiais (branches under a company, each with its own sectors).
