@@ -2,6 +2,7 @@ import type {
   AccessScope,
   AgreementParty,
   AgreementStatus,
+  AuditAction,
   ConversationType,
   ExternalSignatureStatus,
   MediationStatus,
@@ -78,6 +79,14 @@ export const accessScopeLabels: Record<AccessScope, string> = {
   SECTOR: 'Do setor',
   FILIAL: 'Da filial',
   INSTALLATION: 'De toda a instalação',
+};
+
+export const auditActionLabels: Record<AuditAction, string> = {
+  REPORT_EXPORTED: 'Relatório exportado',
+  ROLE_UPDATED: 'Cargo alterado',
+  ROLE_PERMISSIONS_UPDATED: 'Permissões de cargo alteradas',
+  EMPLOYEE_CREATED: 'Funcionário cadastrado',
+  EMPLOYEE_UPDATED: 'Funcionário alterado',
 };
 
 export const mediationStatusLabels: Record<MediationStatus, string> = {

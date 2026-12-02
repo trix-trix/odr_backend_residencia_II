@@ -84,7 +84,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(5);
+    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(6);
     expect(main.getByRole('link', { name: 'Abrir Categorias' }).getAttribute('href')).toBe(
       '/administracao/categorias',
     );
@@ -99,6 +99,9 @@ describe('AdminPage', () => {
     );
     expect(main.getByRole('link', { name: 'Abrir Identidade visual' }).getAttribute('href')).toBe(
       '/administracao/identidade',
+    );
+    expect(main.getByRole('link', { name: 'Abrir Auditoria' }).getAttribute('href')).toBe(
+      '/administracao/auditoria',
     );
   });
 
@@ -120,7 +123,7 @@ describe('AdminPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Administração' });
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('link')).toHaveLength(4);
+    expect(main.getAllByRole('link')).toHaveLength(5);
     expect(main.queryByRole('link', { name: 'Abrir Setores' })).toBeNull();
   });
 

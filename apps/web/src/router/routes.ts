@@ -8,6 +8,7 @@ import { adminPermissions } from '@/features/admin/sections';
 import { formatTitle } from '@/lib/document-title';
 import { AdminPage } from '@/pages/admin-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
+import { AuditAdminPage } from '@/pages/audit-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
@@ -219,6 +220,14 @@ const brandingAdminRoute = createRoute({
   component: BrandingAdminPage,
 });
 
+const auditAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/auditoria',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Auditoria') }] }),
+  component: AuditAdminPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
@@ -241,4 +250,5 @@ export const routeTree = rootRoute.addChildren([
   employeesAdminRoute,
   rolesAdminRoute,
   brandingAdminRoute,
+  auditAdminRoute,
 ]);
