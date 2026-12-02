@@ -71,7 +71,13 @@ export async function saveAiSettings(
     'AI settings changed; reload and try again',
   );
 
-  const baseUrl = body.customBaseUrl?.replace(/\/+$/, '') ?? null;
+  const customBaseUrl = body.customBaseUrl;
+  let baseUrl = customBaseUrl;
+  if (baseUrl !== null) {
+    let end = baseUrl.length;
+    while (end > 0 && baseUrl[end - 1] === '/') end -= 1;
+    baseUrl = baseUrl.slice(0, end);
+  }
   // The stored key goes wherever the settings point, so it is kept only while both the provider
   // and the endpoint stay the same: otherwise an administrator could send another's key to a host
   // of their choosing without ever having known it.
