@@ -10,54 +10,39 @@ import type {
   AuditLogEntry,
   AuditLogPage,
   AuthSessionResponse,
+  Permission,
 } from '@residencia/contracts';
 
 import { resetCsrfToken } from '@/lib/api/client';
 import { createAppRouter } from '@/router';
 
-import { describeEntry } from '@/features/admin/describe-audit-entry';
-
-const ADMIN_ID = '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32';
+const GESTORA_ID = '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32';
 const CARGO_ID = '6c5d1f44-9e3a-4f2b-8da4-5a8c3b1e0f43';
+const PAULO_ID = '8d7e3f66-1a5c-4b4d-8fc6-7cae5d3a2b65';
 
-const equipe: AccountResponse = {
-  id: ADMIN_ID,
-  name: 'Marina Lopes',
-  email: null,
-  kind: 'EMPLOYEE',
-  anonymous: false,
-  scope: 'INSTALLATION',
-  role: {
-    id: CARGO_ID,
-    code: null,
-    name: 'Gestora',
+function conta(permissions: Permission[]): AccountResponse {
+  return {
+    id: GESTORA_ID,
+    name: 'Marina Lopes',
+    email: null,
+    kind: 'EMPLOYEE',
+    anonymous: false,
     scope: 'INSTALLATION',
-    permissions: ['INSTALLATION_CONFIGURE'],
-  },
-  permissions: ['INSTALLATION_CONFIGURE'],
-};
-
-const sessao: AuthSessionResponse = {
-  authenticated: true,
-  account: equipe,
-  company: { slug: 'acme', name: 'Acme' },
-  staffSignIn: 'NONE',
-};
-
-const exportacao: AuditLogEntry = {
-  id: '1e0a6a3c-2b4d-4f5e-8a9b-0c1d2e3f4a5b',
-  employeeId: ADMIN_ID,
-  employeeName: 'Marina Lopes',
-  action: 'REPORT_EXPORTED',
-  targetType: 'REPORT',
-  targetId: null,
-  metadata: { format: 'CSV', rowCount: 12, filters: {} },
-  createdAt: '2026-11-30T14:05:00.000Z',
-};
-
-function pagina(data: AuditLogEntry[], totalPages = 1): AuditLogPage {
-  return { data, pagination: { page: 1, pageSize: 20, total: data.length, totalPages } };
+    role: { id: CARGO_ID, code: null, name: 'Gestora', scope: 'INSTALLATION', permissions },
+    permissions,
+  };
 }
+
+const cadastro: AuditLogEntry = {
+  id: '9e8f4a77-2b6d-4c5e-9d0a-8dbd6e4b3c76',
+  employeeId: GESTORA_ID,
+  employeeName: 'Marina Lopes',
+  action: 'EMPLOYEE_CREATED',
+  targetType: 'EMPLOYEE',
+  targetId: PAULO_ID,
+  metadata: { name: 'Paulo Nunes', enabled: true },
+  createdAt: new Date(2026, 8, 1, 9, 30).toISOString(),
+};
 
 function json(corpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(corpo), {
@@ -66,27 +51,52 @@ function json(corpo: unknown, status = 200): Response {
   });
 }
 
-function renderApp(opcoes: { auditoria?: () => Response } = {}) {
-  const urls: string[] = [];
+function pagina(data: AuditLogEntry[], page = 1, totalPages = 1): AuditLogPage {
+  return { data, pagination: { page, pageSize: 20, total: data.length, totalPages } };
+}
+
+/** Renders the app at `/administracao/auditoria`; `lista` answers `GET /api/admin/audit`. */
+function renderApp(permissions: Permission[], lista: (url: URL) => Response) {
+  const sessao: AuthSessionResponse = {
+    authenticated: true,
+    account: conta(permissions),
+    company: { slug: 'acme', name: 'Acme' },
+    staffSignIn: 'NONE',
+  };
+  const chamadas: URL[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      urls.push(url);
       if (url.includes('/api/auth/session')) return json(sessao);
-      if (url.startsWith('/api/admin/audit')) {
-        return opcoes.auditoria ? opcoes.auditoria() : json(pagina([exportacao]));
+      if (url.includes('/api/admin/audit')) {
+        const parsed = new URL(url, 'http://localhost');
+        chamadas.push(parsed);
+        return lista(parsed);
       }
-      if (url.startsWith('/api/admin/employees')) {
-        return json({ data: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } });
+      if (url.includes('/api/admin/employees')) {
+        return json({
+          data: [
+            {
+              id: PAULO_ID,
+              name: 'Paulo Nunes',
+              email: null,
+              roleId: CARGO_ID,
+              roleName: 'Atendente',
+              sectorId: null,
+              sectorName: null,
+              enabled: true,
+              createdAt: new Date(2026, 8, 1).toISOString(),
+              version: 0,
+            },
+          ],
+          pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+        });
       }
-      if (url === '/api/admin/roles') return json([]);
       return json({ message: 'nao encontrado', fieldErrors: {} }, 404);
     }),
   );
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter(
     queryClient,
     createMemoryHistory({ initialEntries: ['/administracao/auditoria'] }),
@@ -96,7 +106,7 @@ function renderApp(opcoes: { auditoria?: () => Response } = {}) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { urls };
+  return { router, chamadas };
 }
 
 afterEach(() => {
@@ -106,69 +116,53 @@ afterEach(() => {
 });
 
 describe('AuditAdminPage', () => {
-  it('lists each entry with its action, author and what changed', async () => {
-    renderApp();
+  it('lists each entry with its action, author, time and target', async () => {
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([cadastro])));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Auditoria' })).toBeTruthy();
-    expect(await screen.findByText('Relatório exportado')).toBeTruthy();
-    expect(screen.getByText('Por Marina Lopes')).toBeTruthy();
-    expect(screen.getByText('12 chamados exportados')).toBeTruthy();
+    // The action name is also a filter option, so the entry is found through its author.
+    const entrada = (await screen.findByText('Por Marina Lopes')).closest('ul')?.closest('li');
+    expect(entrada?.querySelector('p')?.textContent).toBe('Funcionário cadastrado');
+    expect(screen.getByText('01/09/2026 09:30')).toBeTruthy();
+    expect(screen.getByText('Funcionário: Paulo Nunes (ativo)')).toBeTruthy();
   });
 
-  it('sends the chosen action as a filter and starts again from the first page', async () => {
-    const { urls } = renderApp();
-    await screen.findByText('Relatório exportado');
-
-    await userEvent.selectOptions(screen.getByLabelText('Ação'), 'EMPLOYEE_UPDATED');
-
-    await waitFor(() =>
-      expect(urls.some((url) => url.includes('action=EMPLOYEE_UPDATED'))).toBe(true),
-    );
-    const last = urls.filter((url) => url.startsWith('/api/admin/audit')).at(-1);
-    expect(last).toContain('page=1');
-  });
-
-  it('does not send an inverted date range and says why', async () => {
-    const { urls } = renderApp();
-    await screen.findByText('Relatório exportado');
-
-    await userEvent.type(screen.getByLabelText('De'), '2026-11-30');
-    await userEvent.type(screen.getByLabelText('Até'), '2026-11-01');
-
-    expect(await screen.findByText(/data inicial precisa ser anterior/)).toBeTruthy();
-    const last = urls.filter((url) => url.startsWith('/api/admin/audit')).at(-1);
-    expect(last).not.toContain('from=');
-  });
-
-  it('shows an empty state when nothing matches', async () => {
-    renderApp({ auditoria: () => json(pagina([])) });
+  it('says so when there is nothing to show', async () => {
+    renderApp(['INSTALLATION_CONFIGURE'], () => json(pagina([])));
 
     expect(await screen.findByText('Nenhum registro encontrado.')).toBeTruthy();
   });
-});
 
-describe('describeEntry', () => {
-  it('names the role from the list when the entry only carries its id', () => {
-    const entry: AuditLogEntry = {
-      ...exportacao,
-      action: 'ROLE_PERMISSIONS_UPDATED',
-      targetType: 'ROLE',
-      targetId: CARGO_ID,
-      metadata: { permissions: ['TICKET_VIEW_ALL'] },
-    };
-    expect(describeEntry(entry, new Map([[CARGO_ID, 'Gestora']]))).toEqual([
-      'Cargo: Gestora',
-      '1 permissão',
-    ]);
+  it('sends the chosen action and author as filters and returns to the first page', async () => {
+    const user = userEvent.setup();
+    const { chamadas } = renderApp(['INSTALLATION_CONFIGURE'], (url) =>
+      json(pagina([cadastro], Number(url.searchParams.get('page') ?? '1'), 3)),
+    );
+
+    await screen.findByText('Por Marina Lopes');
+    await user.click(screen.getByRole('button', { name: 'Próxima' }));
+    await waitFor(() => expect(chamadas.at(-1)?.searchParams.get('page')).toBe('2'));
+
+    await user.selectOptions(screen.getByLabelText('Ação'), 'ROLE_UPDATED');
+    await waitFor(() => expect(chamadas.at(-1)?.searchParams.get('action')).toBe('ROLE_UPDATED'));
+    expect(chamadas.at(-1)?.searchParams.get('page')).toBe('1');
+
+    await screen.findByRole('option', { name: 'Paulo Nunes' });
+    await user.selectOptions(screen.getByLabelText('Responsável'), PAULO_ID);
+    await waitFor(() => expect(chamadas.at(-1)?.searchParams.get('employeeId')).toBe(PAULO_ID));
   });
 
-  it('describes an employee change by name and status', () => {
-    const entry: AuditLogEntry = {
-      ...exportacao,
-      action: 'EMPLOYEE_UPDATED',
-      targetType: 'EMPLOYEE',
-      metadata: { name: 'João Souza', enabled: false },
-    };
-    expect(describeEntry(entry, new Map())).toEqual(['Funcionário: João Souza', 'Desativado']);
+  it('shows an error with a retry when the list fails', async () => {
+    renderApp(['INSTALLATION_CONFIGURE'], () => json({ message: 'falhou', fieldErrors: {} }, 500));
+
+    expect(await screen.findByRole('button', { name: /Tentar de novo/ })).toBeTruthy();
+  });
+
+  it('sends an account without INSTALLATION_CONFIGURE away', async () => {
+    const { router } = renderApp(['SECTOR_MANAGE'], () => json(pagina([])));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).not.toBe('/administracao/auditoria'),
+    );
   });
 });

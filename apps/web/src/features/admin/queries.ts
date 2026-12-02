@@ -40,10 +40,11 @@ export function useEmployees(filters?: EmployeeFilters) {
   });
 }
 
-export function useAuditLogs(filters?: AuditLogFilters) {
+export function useAuditLogs(filters: AuditLogFilters | undefined, enabled = true) {
   return useQuery({
     queryKey: adminKeys.auditList(filters),
     queryFn: () => listAuditLogs(filters),
+    enabled,
   });
 }
 

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+
+import { AuditAction, PAGE_SIZE_MAX, type AuditLogEntry } from '@residencia/contracts';
 
 import { BackLink } from '@/components/back-link';
 import { MetaLine } from '@/components/meta-line';
@@ -6,58 +8,41 @@ import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useAuditLogs, useEmployees, useRoles } from '@/features/admin/queries';
+import { describeAuditTarget } from '@/features/admin/audit-format';
+import { useAuditLogs, useEmployees } from '@/features/admin/queries';
+import { ReportDateFilter } from '@/features/reports/components/report-date-filter';
+import { dateInputToRange } from '@/features/reports/format';
 import { messageForError } from '@/lib/error-messages';
 import { formatDateTime } from '@/lib/format';
 import { auditActionLabels } from '@/lib/labels';
-import { describeEntry } from '@/features/admin/describe-audit-entry';
-import { AuditAction, PAGE_SIZE_MAX, type AuditLogEntry } from '@residencia/contracts';
-
-/** A `yyyy-mm-dd` date input read as the start or the end of that day in local time. */
-function dayBoundary(day: string, end: boolean): string | undefined {
-  if (day === '') return undefined;
-  const date = new Date(`${day}T${end ? '23:59:59.999' : '00:00:00.000'}`);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
 
 export function AuditAdminPage() {
   const [action, setAction] = useState<AuditAction | ''>('');
   const [employeeId, setEmployeeId] = useState('');
-  const [fromDay, setFromDay] = useState('');
-  const [toDay, setToDay] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
 
-  const rangeInverted = fromDay !== '' && toDay !== '' && fromDay > toDay;
-
-  const logs = useAuditLogs({
-    page,
-    action: action || undefined,
-    employeeId: employeeId || undefined,
-    from: rangeInverted ? undefined : dayBoundary(fromDay, false),
-    to: rangeInverted ? undefined : dayBoundary(toDay, true),
-  });
+  const invalidRange = fromDate !== '' && toDate !== '' && fromDate > toDate;
+  const range = useMemo(() => dateInputToRange(fromDate, toDate), [fromDate, toDate]);
+  const audit = useAuditLogs(
+    {
+      page,
+      ...range,
+      action: action === '' ? undefined : action,
+      employeeId: employeeId === '' ? undefined : employeeId,
+    },
+    !invalidRange,
+  );
   const employees = useEmployees({ pageSize: PAGE_SIZE_MAX });
-  const roles = useRoles();
-  const roleNames = new Map((roles.data ?? []).map((role) => [role.id, role.name]));
-  const pagination = logs.data?.pagination;
-  const entries = logs.data?.data ?? [];
-  const filtered = action !== '' || employeeId !== '' || fromDay !== '' || toDay !== '';
+  const pagination = audit.data?.pagination;
 
   function changeFilter(change: () => void) {
     change();
-    setPage(1);
-  }
-
-  function clearFilters() {
-    setAction('');
-    setEmployeeId('');
-    setFromDay('');
-    setToDay('');
     setPage(1);
   }
 
@@ -65,13 +50,34 @@ export function AuditAdminPage() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          title="Auditoria"
-          description="Registro permanente das alterações de funcionários e cargos e das exportações de relatórios. Nenhum registro pode ser editado ou apagado."
-        />
+        <PageHeading title="Auditoria" />
+        <p className="text-sm text-muted-foreground">
+          Registro permanente de quem cadastrou ou alterou funcionários e cargos e de quem exportou
+          relatórios. Não pode ser editado nem apagado.
+        </p>
       </div>
 
-      <div role="search" className="flex flex-wrap items-end gap-4">
+      <ReportDateFilter
+        fromDate={fromDate}
+        toDate={toDate}
+        invalidRange={invalidRange}
+        onFromDateChange={(value) => changeFilter(() => setFromDate(value))}
+        onToDateChange={(value) => changeFilter(() => setToDate(value))}
+        onSelectRange={(from, to) =>
+          changeFilter(() => {
+            setFromDate(from);
+            setToDate(to);
+          })
+        }
+        onClear={() =>
+          changeFilter(() => {
+            setFromDate('');
+            setToDate('');
+          })
+        }
+      />
+
+      <div className="flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="audit-action">Ação</Label>
           <NativeSelect
@@ -82,9 +88,9 @@ export function AuditAdminPage() {
             }
           >
             <option value="">Todas</option>
-            {AuditAction.options.map((value) => (
-              <option key={value} value={value}>
-                {auditActionLabels[value]}
+            {AuditAction.options.map((option) => (
+              <option key={option} value={option}>
+                {auditActionLabels[option]}
               </option>
             ))}
           </NativeSelect>
@@ -105,76 +111,25 @@ export function AuditAdminPage() {
             ))}
           </NativeSelect>
         </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="audit-from">De</Label>
-          <Input
-            id="audit-from"
-            type="date"
-            value={fromDay}
-            aria-invalid={rangeInverted ? true : undefined}
-            onChange={(event) => changeFilter(() => setFromDay(event.target.value))}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="audit-to">Até</Label>
-          <Input
-            id="audit-to"
-            type="date"
-            value={toDay}
-            aria-invalid={rangeInverted ? true : undefined}
-            onChange={(event) => changeFilter(() => setToDay(event.target.value))}
-          />
-        </div>
-
-        {filtered ? (
-          <Button type="button" variant="ghost" onClick={clearFilters}>
-            Limpar filtros
-          </Button>
-        ) : null}
       </div>
 
-      {rangeInverted ? (
-        <p role="alert" className="text-sm text-destructive">
-          A data inicial precisa ser anterior ou igual à final. O período não foi aplicado.
-        </p>
-      ) : null}
-
-      {logs.isPending ? (
-        <SkeletonGroup label="Carregando registros…" className="flex flex-col gap-3">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </SkeletonGroup>
-      ) : logs.isError ? (
-        <QueryError
-          message={messageForError(
-            logs.error,
-            'Não foi possível carregar a auditoria. Use o botão Tentar de novo.',
-          )}
-          onRetry={() => void logs.refetch()}
+      {invalidRange ? null : (
+        <AuditList
+          entries={audit.data?.data ?? []}
+          loading={audit.isPending}
+          error={
+            audit.error
+              ? messageForError(
+                  audit.error,
+                  'Não foi possível carregar a auditoria. Use o botão Tentar de novo.',
+                )
+              : null
+          }
+          onRetry={() => void audit.refetch()}
         />
-      ) : entries.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Nenhum registro encontrado.</EmptyTitle>
-            {filtered ? (
-              <EmptyDescription>
-                Ajuste ou limpe os filtros para ver mais registros.
-              </EmptyDescription>
-            ) : null}
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-xl border">
-          {entries.map((entry) => (
-            <AuditItem key={entry.id} entry={entry} roleNames={roleNames} />
-          ))}
-        </ul>
       )}
 
-      {pagination && pagination.totalPages > 1 ? (
+      {!invalidRange && pagination && pagination.totalPages > 1 ? (
         <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
           <Button
             variant="outline"
@@ -197,27 +152,55 @@ export function AuditAdminPage() {
   );
 }
 
-function AuditItem({
-  entry,
-  roleNames,
+function AuditList({
+  entries,
+  loading,
+  error,
+  onRetry,
 }: {
-  entry: AuditLogEntry;
-  roleNames: ReadonlyMap<string, string>;
+  entries: readonly AuditLogEntry[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }) {
+  if (loading) {
+    return (
+      <SkeletonGroup className="flex flex-col gap-3">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+      </SkeletonGroup>
+    );
+  }
+
+  if (error) {
+    return <QueryError message={error} onRetry={onRetry} />;
+  }
+
+  if (entries.length === 0) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>Nenhum registro encontrado.</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
   return (
-    <li className="flex flex-col gap-1 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-medium">{auditActionLabels[entry.action]}</p>
-        <time dateTime={entry.createdAt} className="text-sm text-muted-foreground">
-          {formatDateTime(entry.createdAt)}
-        </time>
-      </div>
-      <MetaLine
-        items={[
-          `Por ${entry.employeeName ?? 'funcionário removido'}`,
-          ...describeEntry(entry, roleNames),
-        ]}
-      />
-    </li>
+    <ul className="flex flex-col divide-y rounded-xl border">
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex flex-col gap-1 p-4 text-sm">
+          <p className="font-medium">{auditActionLabels[entry.action]}</p>
+          <MetaLine
+            items={[
+              formatDateTime(entry.createdAt),
+              `Por ${entry.employeeName ?? 'funcionário removido'}`,
+              describeAuditTarget(entry),
+            ]}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }

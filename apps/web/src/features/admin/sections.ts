@@ -55,7 +55,8 @@ export const adminSections = [
     to: '/administracao/auditoria',
     icon: ScrollTextIcon,
     title: 'Auditoria',
-    description: 'Consulte quem alterou funcionários e cargos ou exportou relatórios, e quando.',
+    description:
+      'Consulte quem cadastrou ou alterou funcionários e cargos e quem exportou relatórios.',
     permission: 'INSTALLATION_CONFIGURE',
   },
 ] as const satisfies readonly {

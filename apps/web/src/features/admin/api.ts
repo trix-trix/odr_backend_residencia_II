@@ -83,19 +83,20 @@ export function updateRolePermissions(
 }
 
 export type AuditLogFilters = Partial<
-  Pick<AuditLogQuery, 'page' | 'pageSize' | 'action' | 'employeeId' | 'from' | 'to'>
+  Pick<AuditLogQuery, 'page' | 'pageSize' | 'from' | 'to' | 'action' | 'employeeId'>
 >;
 
+/** The company's append-only audit trail, newest first. */
 export function listAuditLogs(filters: AuditLogFilters = {}): Promise<AuditLogPage> {
   return apiRequest({
     path: '/api/admin/audit',
     query: {
       page: filters.page,
       pageSize: filters.pageSize,
-      action: filters.action,
-      employeeId: filters.employeeId,
       from: filters.from,
       to: filters.to,
+      action: filters.action,
+      employeeId: filters.employeeId,
     },
     schema: AuditLogPage,
   });
