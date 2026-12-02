@@ -15,7 +15,7 @@ import type {
 import { resetCsrfToken } from '@/lib/api/client';
 import { createAppRouter } from '@/router';
 
-import { describeEntry } from './audit-admin-page';
+import { describeEntry } from '@/features/admin/describe-audit-entry';
 
 const ADMIN_ID = '5b4c0e33-8d2f-4e1a-9c93-4f7b2a0d9e32';
 const CARGO_ID = '6c5d1f44-9e3a-4f2b-8da4-5a8c3b1e0f43';

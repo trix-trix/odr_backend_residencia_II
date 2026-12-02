@@ -132,3 +132,12 @@
     @apply outline-2 outline-offset-2 outline-ring;
   }
 }
+
+/*
+ * shadcn draws focus as a 3px halo at half the ring colour, about 2:1 against white, below the
+ * 3:1 WCAG 1.4.11 asks of a focus indicator. Unlayered, so it beats the generated utilities
+ * without editing `components/ui`; invalid fields keep their destructive ring.
+ */
+[data-slot]:focus-visible:not([aria-invalid='true']) {
+  --tw-ring-color: var(--ring);
+}
