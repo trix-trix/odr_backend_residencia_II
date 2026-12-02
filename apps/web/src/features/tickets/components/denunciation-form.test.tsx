@@ -130,9 +130,7 @@ describe('DenunciationPage (/denunciar)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Canal de denúncias' }),
     ).toBeTruthy();
     expect(screen.getByText('Você pode denunciar sem se identificar')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Registrar denúncia anonimamente' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Registrar denúncia anonimamente' })).toBeTruthy();
   });
 
   it('submits a DENUNCIA ticket and shows the tracking code confirmation', async () => {
