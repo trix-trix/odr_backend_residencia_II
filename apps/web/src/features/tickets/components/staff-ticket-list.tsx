@@ -132,7 +132,9 @@ export function StaffTicketList({
                 <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
                   Atribuição
                 </TableHead>
-                <TableHead>Setor</TableHead>
+                <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
+                  Setor
+                </TableHead>
                 <TableHead className="h-12 text-xs font-semibold tracking-wide text-muted-foreground">
                   Atualizado
                 </TableHead>
@@ -181,7 +183,8 @@ export function StaffTicketList({
                         ? (account?.name ?? 'Você')
                         : (names?.get(ticket.assigneeId) ?? 'Responsável definido')}
                   </TableCell>
-                  <TableCell className="max-w-44 whitespace-normal py-3 text-muted-foreground">
+                  <TableCell className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground">
+                    {ticket.sectorId !== null && <span className="sm:hidden">Setor: </span>}
                     {ticket.sectorId === null
                       ? 'Sem setor'
                       : (sectorNames?.get(ticket.sectorId) ?? 'Setor definido')}

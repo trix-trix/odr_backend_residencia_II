@@ -60,6 +60,18 @@ function renderList(props: Partial<Parameters<typeof StaffTicketList>[0]> = {}) 
 afterEach(cleanup);
 
 describe('StaffTicketList', () => {
+  it('keeps the complete sector name in a wrappable table cell', () => {
+    const sectorName = 'Atendimento especializado e acompanhamento de serviços'.replaceAll(' ', '');
+    renderList({
+      tickets: [makeTicket({ sectorId: 'sector-id' })],
+      sectorNames: new Map([['sector-id', sectorName]]),
+    });
+
+    const cell = screen.getByRole('cell', { name: new RegExp(sectorName) });
+    expect(cell.classList.contains('wrap-anywhere')).toBe(true);
+    expect(cell.textContent).toContain(sectorName);
+  });
+
   it('shows API fields in labeled table columns with visual status and priority badges', () => {
     renderList();
 

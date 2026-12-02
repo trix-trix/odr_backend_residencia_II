@@ -33,10 +33,10 @@ import { awaitsConsumer } from './followups';
 import { activeStatuses } from './ticket-groups';
 
 const metrics = [
-  { group: 'all', label: 'Total de reclamações', icon: ClipboardListIcon, tone: 'blue' },
+  { group: 'all', label: 'Total de atendimentos', icon: ClipboardListIcon, tone: 'blue' },
   { group: 'active', label: 'Em andamento', icon: ClockIcon, tone: 'amber' },
-  { group: 'RESOLVED', label: 'Resolvidas', icon: CircleCheckIcon, tone: 'green' },
-  { group: 'CLOSED', label: 'Encerradas', icon: FolderClosedIcon, tone: 'slate' },
+  { group: 'RESOLVED', label: 'Resolvidos', icon: CircleCheckIcon, tone: 'green' },
+  { group: 'CLOSED', label: 'Encerrados', icon: FolderClosedIcon, tone: 'slate' },
 ] as const;
 
 const countQueries: Partial<TicketListQuery>[] = (
@@ -100,7 +100,7 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
       </section>
 
       {!anonymous ? (
-        <section aria-label="Indicadores de reclamações" className="consumer-metrics">
+        <section aria-label="Indicadores de atendimentos" className="consumer-metrics">
           {metrics.map(({ group, label, icon: Icon, tone }, index) => (
             <Link
               key={group}
@@ -142,7 +142,7 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
               {anonymous ? 'Minha reclamação' : 'Meus atendimentos recentes'}
             </h2>
             <Link to="/reclamacoes" className="consumer-text-link">
-              {anonymous ? 'Ver minha reclamação' : 'Ver todas as reclamações'}
+              {anonymous ? 'Ver minha reclamação' : 'Ver todos os atendimentos'}
             </Link>
           </header>
           {recent.isPending ? (
@@ -150,7 +150,7 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
           ) : recent.isError ? (
             <div className="p-5">
               <QueryError
-                message="Não foi possível carregar suas reclamações."
+                message="Não foi possível carregar seus atendimentos."
                 onRetry={() => void recent.refetch()}
               />
             </div>

@@ -135,3 +135,33 @@
     @apply outline-2 outline-offset-2 outline-ring;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='sheet-content'],
+    [data-slot='sheet-overlay'],
+    [data-slot='dialog-content'],
+    [data-slot='dialog-overlay'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='alert-dialog-overlay'],
+    [data-slot='select-content'],
+    [data-slot='tooltip-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='hover-card-content'],
+    [data-slot='combobox-content'],
+    [data-slot='menubar-content'],
+    [data-slot='menubar-sub-content'],
+    [data-slot='drawer-content'],
+    [data-slot='drawer-overlay'],
+    [data-slot='drawer-viewport'],
+    [data-slot='navigation-menu-content'],
+    [data-slot='toast-content']
+  ) {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

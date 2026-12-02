@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   dateInputToRange,
@@ -85,16 +85,31 @@ describe('dateInputToRange', () => {
     expect(dateInputToRange('   ', '')).toEqual({});
   });
 
-  it('converts YYYY-MM-DD inputs into inclusive UTC ISO datetimes', () => {
-    expect(dateInputToRange('2026-10-01', '')).toEqual({
-      from: '2026-10-01T00:00:00.000Z',
-    });
-    expect(dateInputToRange('', '2026-10-31')).toEqual({
-      to: '2026-10-31T23:59:59.999Z',
-    });
-    expect(dateInputToRange('2026-10-01', '2026-10-31')).toEqual({
-      from: '2026-10-01T00:00:00.000Z',
-      to: '2026-10-31T23:59:59.999Z',
-    });
+  it.each([
+    ['America/Maceio', '2026-03-08T03:00:00.000Z', '2026-03-09T02:59:59.999Z'],
+    ['Asia/Tokyo', '2026-03-07T15:00:00.000Z', '2026-03-08T14:59:59.999Z'],
+    ['America/New_York', '2026-03-08T05:00:00.000Z', '2026-03-09T03:59:59.999Z'],
+    ['UTC', '2026-03-08T00:00:00.000Z', '2026-03-08T23:59:59.999Z'],
+  ])('uses inclusive local day boundaries in %s', (zone, from, to) => {
+    vi.stubEnv('TZ', zone);
+    try {
+      const day = '2026-03-08';
+      expect(dateInputToRange(day, '')).toEqual({ from });
+      expect(dateInputToRange('', day)).toEqual({ to });
+      const range = dateInputToRange(day, day);
+      expect(range).toEqual({ from, to });
+      const records = [
+        new Date(Date.parse(from) - 1).toISOString(),
+        from,
+        to,
+        new Date(Date.parse(to) + 1).toISOString(),
+      ];
+      expect(records.filter((record) => record >= range.from! && record <= range.to!)).toEqual([
+        from,
+        to,
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

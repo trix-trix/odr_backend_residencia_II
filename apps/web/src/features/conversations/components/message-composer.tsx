@@ -1,7 +1,8 @@
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useId,
   useLayoutEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
@@ -24,6 +25,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { uploadMessageAttachment } from '@/features/attachments/api';
 import { conversationKeys, useSendMessage } from '@/features/conversations/queries';
+import { useMessageDraft } from '@/features/conversations/use-message-draft';
 import {
   ATTACHMENT_ALLOWED_TYPES,
   ATTACHMENT_MAX_BYTES,
@@ -122,19 +124,8 @@ function ComposerForm({
   const fileInputId = useId();
   const queryClient = useQueryClient();
   const send = useSendMessage(conversationId);
-  // The company query client retains the draft during navigation and clears it on logout.
-  const draft = useQuery<string>({
-    queryKey: conversationKeys.draft(accountId, conversationId),
-    queryFn: skipToken,
-    gcTime: Infinity,
-  });
-
-  const [text, setText] = useState(() => (accountId ? (draft.data ?? '') : ''));
-  useLayoutEffect(() => {
-    if (accountId) {
-      queryClient.setQueryData(conversationKeys.draft(accountId, conversationId), text);
-    }
-  }, [accountId, conversationId, queryClient, text]);
+  const { draft, update, clearSent } = useMessageDraft(accountId, conversationId);
+  const text = draft?.text ?? '';
   const [textError, setTextError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [selected, setSelected] = useState<File[]>([]);
@@ -153,11 +144,17 @@ function ComposerForm({
   if (insertedDraft !== appliedDraft) {
     setAppliedDraft(insertedDraft);
     if (insertedDraft) {
-      setText(insertedDraft.text.slice(0, MESSAGE_MAX_LENGTH));
       setTextError(null);
       setFeedback(null);
     }
   }
+
+  const lastInsertedDraft = useRef(insertedDraft);
+  useLayoutEffect(() => {
+    if (lastInsertedDraft.current === insertedDraft) return;
+    lastInsertedDraft.current = insertedDraft;
+    if (insertedDraft) update(insertedDraft.text.slice(0, MESSAGE_MAX_LENGTH));
+  }, [insertedDraft, update]);
 
   function addFiles(chosen: File[]) {
     setFeedback(null);
@@ -254,15 +251,7 @@ function ComposerForm({
         return;
       }
 
-      // Clear the sent draft even when this composer was left during the request.
-      if (accountId) {
-        queryClient.setQueryData<string>(
-          conversationKeys.draft(accountId, conversationId),
-          (draft) => (draft?.trim() === content ? '' : draft),
-        );
-      }
-      // Text typed while the message was in flight stays in the box.
-      setText((current) => (current.trim() === content ? '' : current));
+      clearSent(draft);
       setMessageId(message.id);
       setUploads(selected.map((file) => ({ file, status: 'pending', error: null })));
       const targets = selected.map((file, index) => ({ index, file }));
@@ -466,7 +455,7 @@ function ComposerForm({
           aria-invalid={textError !== null}
           aria-describedby={textError ? `${textId}-error ${textId}-count` : `${textId}-count`}
           onChange={(event) => {
-            setText(event.currentTarget.value);
+            update(event.currentTarget.value);
             setFeedback(null);
           }}
         />

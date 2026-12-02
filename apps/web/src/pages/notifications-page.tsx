@@ -11,7 +11,7 @@ import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   useMarkAllNotificationsRead,
@@ -166,10 +166,20 @@ export function NotificationsPage() {
             onRetry={() => void notifications.refetch()}
           />
         ) : items.length === 0 ? (
-          <Empty className="rounded-xl border bg-card">
-            <EmptyDescription>
-              {onlyUnread ? 'Você não tem notificações não lidas.' : 'Você não tem notificações.'}
-            </EmptyDescription>
+          <Empty className="consumer-surface border-solid">
+            <EmptyHeader>
+              <span className="consumer-icon">
+                <BellIcon aria-hidden />
+              </span>
+              <EmptyTitle>
+                {onlyUnread ? 'Você não tem notificações não lidas.' : 'Você não tem notificações.'}
+              </EmptyTitle>
+              <EmptyDescription>
+                {onlyUnread
+                  ? 'Selecione Todas para consultar as notificações já lidas.'
+                  : 'As atualizações dos seus atendimentos aparecerão aqui.'}
+              </EmptyDescription>
+            </EmptyHeader>
           </Empty>
         ) : (
           <ul className="consumer-surface consumer-notification-list">

@@ -219,7 +219,7 @@ describe('HomePage', () => {
     expect(main.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('/cadastro');
   });
 
-  it('greets a signed-in consumer and derives the four metrics from API totals', async () => {
+  it('greets a signed-in consumer and derives the four metrics from API totals including complaints and reports', async () => {
     const fetchMock = renderHome(
       {
         authenticated: true,
@@ -229,7 +229,7 @@ describe('HomePage', () => {
       },
       {
         total: 28,
-        recent: [recentTickets[0]!],
+        recent: [recentTickets[0]!, { ...recentTickets[1]!, type: 'DENUNCIA' }],
         statusCounts: {
           SUBMITTED: 3,
           ROUTED: 2,
@@ -243,12 +243,16 @@ describe('HomePage', () => {
     );
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
-    const metrics = within(screen.getByRole('region', { name: 'Indicadores de reclamações' }));
-    expect(await metrics.findByRole('link', { name: '28 Total de reclamações' })).toBeTruthy();
+    const metrics = within(screen.getByRole('region', { name: 'Indicadores de atendimentos' }));
+    expect(await metrics.findByRole('link', { name: '28 Total de atendimentos' })).toBeTruthy();
     expect(await metrics.findByRole('link', { name: '12 Em andamento' })).toBeTruthy();
-    expect(await metrics.findByRole('link', { name: '9 Resolvidas' })).toBeTruthy();
-    expect(await metrics.findByRole('link', { name: '7 Encerradas' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '9 Resolvidos' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '7 Encerrados' })).toBeTruthy();
+    expect(await screen.findByText(recentTickets[1]!.problem)).toBeTruthy();
     const reads = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(
+      reads.filter((url) => url.startsWith('/api/tickets?')).every((url) => !url.includes('type=')),
+    ).toBe(true);
     expect(
       reads.filter((url) => url.includes('pageSize=1') && url.includes('status=')),
     ).toHaveLength(7);
@@ -264,7 +268,7 @@ describe('HomePage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'Ver todas as reclamações' }).getAttribute('href')).toBe(
+    expect(main.getByRole('link', { name: 'Ver todos os atendimentos' }).getAttribute('href')).toBe(
       '/reclamacoes',
     );
     expect(main.getByRole('link', { name: 'Registrar nova reclamação' }).getAttribute('href')).toBe(

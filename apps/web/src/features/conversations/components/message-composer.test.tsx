@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,6 +107,90 @@ describe('MessageComposer', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(onSent).toHaveBeenCalledTimes(1);
   });
+
+  it('clears the sent draft in an editor opened before the original request finishes', async () => {
+    const client = new QueryClient();
+    let finish!: (value: MessageResponse) => void;
+    send.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    const editor = (screenName: string) => (
+      <QueryClientProvider client={client}>
+        <MessageComposer
+          key={screenName}
+          fieldLabel={screenName}
+          accountId="staff"
+          conversationId={CONVERSATION_ID}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(editor('Responder'));
+    await user.type(screen.getByRole('textbox', { name: 'Responder' }), 'Primeira mensagem');
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+    rerender(editor('Detalhes'));
+    const details = screen.getByRole('textbox', { name: 'Detalhes' });
+    expect(details).toHaveProperty('value', 'Primeira mensagem');
+
+    await act(async () => finish(message));
+
+    expect(details).toHaveProperty('value', '');
+    rerender(editor('Responder'));
+    expect(screen.getByRole('textbox', { name: 'Responder' })).toHaveProperty('value', '');
+  });
+
+  it.each(['success', 'failure'])(
+    'synchronizes editors and preserves later edits on send %s',
+    async (result) => {
+      const user = userEvent.setup();
+      let finish!: () => void;
+      send.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = () => (result === 'success' ? resolve(message) : reject(new Error('Falhou')));
+        }),
+      );
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MessageComposer
+            accountId="staff"
+            conversationId={CONVERSATION_ID}
+            fieldLabel="Resposta"
+            submitLabel="Enviar resposta"
+          />
+          <MessageComposer
+            accountId="staff"
+            conversationId={CONVERSATION_ID}
+            fieldLabel="Detalhes"
+          />
+          <MessageComposer
+            accountId="staff"
+            conversationId="other-conversation"
+            fieldLabel="Mediação"
+          />
+        </QueryClientProvider>,
+      );
+
+      const reply = screen.getByRole('textbox', { name: 'Resposta' });
+      const details = screen.getByRole('textbox', { name: 'Detalhes' });
+      const mediation = screen.getByRole('textbox', { name: 'Mediação' });
+      await user.type(reply, 'Olá');
+      expect(details).toHaveProperty('value', 'Olá');
+      await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
+      await user.clear(details);
+      await user.type(details, 'Olá');
+      await user.type(mediation, 'Outro rascunho');
+      await act(async () => finish());
+
+      expect(reply).toHaveProperty('value', 'Olá');
+      expect(details).toHaveProperty('value', 'Olá');
+      expect(mediation).toHaveProperty('value', 'Outro rascunho');
+      if (result === 'failure') {
+        expect(screen.getByRole('alert').textContent).toContain('O texto continua aqui');
+      }
+    },
+  );
 
   it('uploads the attachment only after the message has been sent', async () => {
     const { user } = renderComposer();

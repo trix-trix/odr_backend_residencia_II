@@ -225,8 +225,8 @@ describe('StaffTicketsPage', () => {
 
     await waitFor(() => {
       const query = ultimaConsulta(chamadas);
-      expect(query.get('from')).toBe('2026-10-01T00:00:00.000Z');
-      expect(query.get('to')).toBe('2026-10-05T23:59:59.999Z');
+      expect(query.get('from')).toBe(new Date(2026, 9, 1).toISOString());
+      expect(query.get('to')).toBe(new Date(2026, 9, 5, 23, 59, 59, 999).toISOString());
       expect(query.get('sort')).toBe('createdAt');
       expect(query.get('assigneeId')).toBe(EQUIPE_ID);
     });

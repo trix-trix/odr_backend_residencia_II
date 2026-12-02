@@ -69,8 +69,8 @@ export function BreakdownCard({
             )}
             {variant === 'columns' && (
               <div className="staff-chart-columns" aria-hidden>
-                {values.map(({ key, color, count }, index) => (
-                  <span key={key}>
+                {values.map(({ key, label, color, count }, index) => (
+                  <span key={key} title={label}>
                     <i style={{ height: `${(count / maximum) * 100}%`, backgroundColor: color }} />
                     <b>{index + 1}</b>
                   </span>
@@ -81,20 +81,20 @@ export function BreakdownCard({
               {values.map(({ key, label, count, ratio, color }, index) => (
                 <li key={key} className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="min-w-0 font-medium wrap-anywhere">
+                    <span className="flex min-w-0 items-baseline font-medium">
                       {variant === 'donut' && (
                         <i
-                          className="staff-chart-dot"
+                          className="staff-chart-dot shrink-0"
                           aria-hidden
                           style={{ backgroundColor: color }}
                         />
                       )}
                       {variant === 'columns' && (
-                        <span className="consumer-caption mr-2" aria-hidden>
+                        <span className="consumer-caption mr-2 shrink-0" aria-hidden>
                           {index + 1}.
                         </span>
                       )}
-                      {label}
+                      <span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span>
                     </span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
                       <strong className="font-semibold text-foreground">{count}</strong> (

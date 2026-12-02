@@ -30,14 +30,20 @@ function KpiCard({ title, value, caption, icon: Icon, rating }: KpiCardProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-1">
         <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
-        {typeof rating === 'number' && (
+        {typeof rating === 'number' && Number.isFinite(rating) && (
           <div className="flex gap-1 text-amber-700" aria-hidden>
-            {[1, 2, 3, 4, 5].map((score) => (
-              <StarIcon
-                key={score}
-                className={score <= rating ? 'size-4 fill-current' : 'size-4'}
-              />
-            ))}
+            {[0, 1, 2, 3, 4].map((index) => {
+              const fill = Math.max(0, Math.min(1, rating - index)) * 100;
+              return (
+                <span key={index} className="relative block size-4">
+                  <StarIcon className="size-4" />
+                  <StarIcon
+                    className="absolute inset-0 size-4 fill-current"
+                    style={{ clipPath: `inset(0 ${100 - fill}% 0 0)` }}
+                  />
+                </span>
+              );
+            })}
           </div>
         )}
         {caption ? <p className="text-xs text-muted-foreground">{caption}</p> : null}

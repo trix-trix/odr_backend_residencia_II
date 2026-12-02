@@ -115,6 +115,13 @@ describe('NotificationsPage', () => {
     renderApp(sessaoAutenticada, () => json(pagina([])));
 
     expect(await screen.findByText('Você não tem notificações.')).toBeTruthy();
+    expect(screen.getByText('As atualizações dos seus atendimentos aparecerão aqui.')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Não lidas' }));
+    expect(await screen.findByText('Você não tem notificações não lidas.')).toBeTruthy();
+    expect(
+      screen.getByText('Selecione Todas para consultar as notificações já lidas.'),
+    ).toBeTruthy();
   });
 
   it('marks the notification as read and opens its ticket when clicked', async () => {
