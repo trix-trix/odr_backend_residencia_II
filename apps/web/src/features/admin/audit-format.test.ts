@@ -60,6 +60,25 @@ describe('describeAuditTarget', () => {
     );
   });
 
+  it('summarises an AI settings change without any key', () => {
+    expect(
+      describeAuditTarget(
+        entrada('AI_SETTINGS_UPDATED', {
+          enabled: true,
+          provider: 'anthropic',
+          model: 'claude-haiku-4-5',
+          customEndpoint: true,
+          keyReplaced: true,
+        }),
+      ),
+    ).toBe(
+      'Anthropic (Claude) · claude-haiku-4-5 · ativada · endereço personalizado · chave trocada',
+    );
+    expect(describeAuditTarget(entrada('AI_SETTINGS_UPDATED', { removed: true }))).toBe(
+      'Configuração removida',
+    );
+  });
+
   it('shows nothing when the metadata lacks the expected fields', () => {
     expect(describeAuditTarget(entrada('EMPLOYEE_CREATED', {}))).toBeNull();
     expect(describeAuditTarget(entrada('REPORT_EXPORTED', {}))).toBeNull();

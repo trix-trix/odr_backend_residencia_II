@@ -87,6 +87,7 @@ export const auditActionLabels: Record<AuditAction, string> = {
   ROLE_PERMISSIONS_UPDATED: 'Permissões de cargo alteradas',
   EMPLOYEE_CREATED: 'Funcionário cadastrado',
   EMPLOYEE_UPDATED: 'Funcionário alterado',
+  AI_SETTINGS_UPDATED: 'Configuração de IA alterada',
 };
 
 export const mediationStatusLabels: Record<MediationStatus, string> = {

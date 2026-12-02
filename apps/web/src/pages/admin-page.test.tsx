@@ -84,7 +84,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(6);
+    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(7);
     expect(main.getByRole('link', { name: 'Abrir Categorias' }).getAttribute('href')).toBe(
       '/administracao/categorias',
     );
@@ -103,6 +103,9 @@ describe('AdminPage', () => {
     expect(main.getByRole('link', { name: 'Abrir Auditoria' }).getAttribute('href')).toBe(
       '/administracao/auditoria',
     );
+    expect(
+      main.getByRole('link', { name: 'Abrir Inteligência artificial' }).getAttribute('href'),
+    ).toBe('/administracao/inteligencia-artificial');
   });
 
   it('shows only the sections whose permission the account holds', async () => {
@@ -124,7 +127,7 @@ describe('AdminPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Administração' });
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('link')).toHaveLength(5);
+    expect(main.getAllByRole('link')).toHaveLength(6);
     expect(main.queryByRole('link', { name: 'Abrir Setores' })).toBeNull();
   });
 

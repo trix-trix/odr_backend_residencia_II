@@ -11,6 +11,7 @@ import { AuditAdminPage } from '@/pages/audit-admin-page';
 import { ForgotPasswordPage } from '@/pages/forgot-password-page';
 import { ResetPasswordPage } from '@/pages/reset-password-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
+import { AiSettingsAdminPage } from '@/pages/ai-settings-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
@@ -239,6 +240,14 @@ const brandingAdminRoute = createRoute({
   component: BrandingAdminPage,
 });
 
+const aiSettingsAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/inteligencia-artificial',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Inteligência artificial') }] }),
+  component: AiSettingsAdminPage,
+});
+
 const auditAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/auditoria',
@@ -271,5 +280,6 @@ export const routeTree = rootRoute.addChildren([
   employeesAdminRoute,
   rolesAdminRoute,
   brandingAdminRoute,
+  aiSettingsAdminRoute,
   auditAdminRoute,
 ]);

@@ -5,6 +5,7 @@ import {
   PaletteIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   TagsIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -49,6 +50,14 @@ export const adminSections = [
     title: 'Identidade visual',
     description:
       'Personalize o logotipo, as cores, os termos de uso e os canais de atendimento da empresa.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/inteligencia-artificial',
+    icon: SparklesIcon,
+    title: 'Inteligência artificial',
+    description:
+      'Escolha o provedor e o modelo das sugestões de IA e informe a chave de API da empresa.',
     permission: 'INSTALLATION_CONFIGURE',
   },
   {

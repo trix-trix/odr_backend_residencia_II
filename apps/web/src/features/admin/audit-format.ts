@@ -1,5 +1,6 @@
 import type { AuditLogEntry } from '@residencia/contracts';
 
+import { companyAiProviderLabels } from '@/features/ai/labels';
 import { accessScopeLabels, permissionLabels } from '@/lib/labels';
 
 /**
@@ -43,6 +44,23 @@ export function describeAuditTarget(
       const roleName = entry.targetId ? roleNames.get(entry.targetId) : undefined;
       const summary = labels.length > 0 ? `Permissões: ${labels.join(', ')}` : 'Sem permissões';
       return roleName ? `Cargo: ${roleName} · ${summary}` : summary;
+    }
+    case 'AI_SETTINGS_UPDATED': {
+      if (metadata.removed === true) return 'Configuração removida';
+      const provider = text('provider');
+      const providerLabel =
+        provider && provider in companyAiProviderLabels
+          ? companyAiProviderLabels[provider as keyof typeof companyAiProviderLabels]
+          : null;
+      const parts = [
+        providerLabel,
+        text('model'),
+        metadata.enabled === true ? 'ativada' : metadata.enabled === false ? 'desativada' : null,
+        metadata.customEndpoint === true ? 'endereço personalizado' : null,
+        metadata.keyReplaced === true ? 'chave trocada' : null,
+      ];
+      const summary = parts.filter(Boolean).join(' · ');
+      return summary === '' ? null : summary;
     }
     case 'REPORT_EXPORTED': {
       const format = text('format');
