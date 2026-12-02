@@ -13,6 +13,7 @@ import { ResetPasswordPage } from '@/pages/reset-password-page';
 import { AnonymousPage } from '@/pages/anonymous-page';
 import { AiSettingsAdminPage } from '@/pages/ai-settings-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
+import { MediationSettingsAdminPage } from '@/pages/mediation-settings-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
@@ -240,6 +241,14 @@ const brandingAdminRoute = createRoute({
   component: BrandingAdminPage,
 });
 
+const mediationSettingsAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/administracao/prazos-de-mediacao',
+  beforeLoad: requirePermission('INSTALLATION_CONFIGURE'),
+  head: () => ({ meta: [{ title: formatTitle('Prazos de mediação') }] }),
+  component: MediationSettingsAdminPage,
+});
+
 const aiSettingsAdminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/administracao/inteligencia-artificial',
@@ -281,5 +290,6 @@ export const routeTree = rootRoute.addChildren([
   rolesAdminRoute,
   brandingAdminRoute,
   aiSettingsAdminRoute,
+  mediationSettingsAdminRoute,
   auditAdminRoute,
 ]);

@@ -65,6 +65,8 @@ import { DEFAULT_CONSUMER_REPLY_DAYS, addCalendarDays } from '../tickets/sla';
 import { readable } from '../tickets/routes';
 import { openSatisfactionSurvey } from '../surveys/open';
 import { buildAgreementPdf } from './agreement-pdf';
+import { expireMediation, scheduleMediationDeadlines } from './deadlines';
+import { readMediationSettings } from './settings';
 import {
   activeMediation,
   expireAgreements,
@@ -331,6 +333,7 @@ const ProviderParam = z.object({ provider: SignatureProvider });
 export const mediationRoutes: FastifyPluginAsyncZod<{
   signatures: SignatureProviderClient;
 }> = async (app, { signatures }) => {
+  scheduleMediationDeadlines(app, app.config.mediationDeadlineSweepSeconds);
   const webhookLimit = rateLimit(app, { name: 'signature-webhook', max: 60, windowSeconds: 60, keyBy: 'ip' });
 
   app.get(
@@ -443,13 +446,19 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
     async (request) => {
       const account = accountOf(request);
       const companyId = companyOf(request).id;
-      return withPublishedNotifications(app, companyId, async (tx) => {
+      const outcome = await withPublishedNotifications(app, companyId, async (tx) => {
         const found = await readableMediation(tx, account, request.params.id);
         if (found.mediation.status !== 'FORWARDED') {
           throw httpErrors.conflict('Mediation is not awaiting a mediator');
         }
         if (found.ticket.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
         const step = { companyId, account, now: new Date() };
+        const deadline = found.mediation.responseDeadlineAt;
+        if (deadline && step.now > deadline) {
+          // Committed before the 409 goes out, so the sweep need not find it again.
+          await expireMediation(tx, found.mediation, step.now);
+          return null;
+        }
         const thread = await openMediationConversation(tx, companyId, found.ticket.id, step.now);
         const updated = await updateMediation(
           tx,
@@ -475,6 +484,8 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
         );
         return mediationResponse(updated);
       });
+      if (!outcome) throw httpErrors.conflict('Mediation response deadline has expired');
+      return outcome;
     },
   );
 
@@ -663,7 +674,9 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
         requireCaseworker(account, current, running);
         requireStatus(current, IN_WORK);
         const step = { companyId, account, now: new Date() };
-        const deadline = new Date(body.acceptanceDeadlineAt);
+        const deadline = body.acceptanceDeadlineAt
+          ? new Date(body.acceptanceDeadlineAt)
+          : addCalendarDays(step.now, (await readMediationSettings(tx)).agreementAcceptanceDays);
         if (deadline <= step.now) {
           throw httpErrors.badRequest('Acceptance deadline must be in the future');
         }

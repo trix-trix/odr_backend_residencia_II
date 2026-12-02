@@ -96,6 +96,7 @@ export const mediationStatusLabels: Record<MediationStatus, string> = {
   IN_PROGRESS: 'Em andamento',
   AGREEMENT_PENDING: 'Acordo pendente',
   CLOSED: 'Encerrada',
+  DEADLINE_EXPIRED: 'Prazo expirado',
 };
 
 export const agreementStatusLabels: Record<AgreementStatus, string> = {

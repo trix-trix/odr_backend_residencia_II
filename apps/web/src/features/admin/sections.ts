@@ -2,6 +2,7 @@ import type { Permission } from '@residencia/contracts';
 import {
   BriefcaseBusinessIcon,
   Building2Icon,
+  HourglassIcon,
   PaletteIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
@@ -50,6 +51,14 @@ export const adminSections = [
     title: 'Identidade visual',
     description:
       'Personalize o logotipo, as cores, os termos de uso e os canais de atendimento da empresa.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/prazos-de-mediacao',
+    icon: HourglassIcon,
+    title: 'Prazos de mediação',
+    description:
+      'Defina em quantos dias uma mediação precisa ser assumida e um acordo precisa ser assinado.',
     permission: 'INSTALLATION_CONFIGURE',
   },
   {

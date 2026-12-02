@@ -352,10 +352,14 @@ WebSocket signaling later, using separate keys/channels.
   agreement return the chamado to `IN_SERVICE`; an agreement taking effect
   resolves it (terms as the resolution) and opens the survey (2026-12-02).
   Closing a mediation by itself never resolves it.
-- [ ] Decide the mediation response deadline (`response_deadline_at` exists and
-  is never set) and whether an unanswered agreement should expire by a job
-  rather than when next read. `NoAgreementReason.DEADLINE_EXPIRED` with
-  `isAutomatic: true` has no writer yet.
+- [x] Mediation deadlines (2026-12-02): per-company `responseDays` and
+  `agreementAcceptanceDays` (default 10, 1–90, `/api/admin/mediation-settings`).
+  A forwarded mediation gets `response_deadline_at`; a sweep
+  (`MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS`) and a late accept turn it
+  `DEADLINE_EXPIRED` and return the chamado to `IN_SERVICE`. An agreement
+  proposed without a date gets the acceptance deadline. The web shows countdowns.
+- [ ] Unanswered agreements still expire when next read rather than by the sweep;
+  `NoAgreementReason.DEADLINE_EXPIRED` with `isAutomatic: true` has no writer yet.
 - [ ] Decide whether `COLLABORATOR` is an agreement party. The contracts list it;
   agreements are created needing only `COMPANY` and `CONSUMER`.
 - [ ] Persist resolution outcomes and expose satisfaction survey submission
@@ -507,7 +511,7 @@ Settled by the product owner; each still needs implementing unless marked done.
   only path.
 - **Agreement in effect (built):** resolves the chamado automatically and opens the
   survey; staff may reopen.
-- **Mediation deadlines:** per-company settings for the mediation response and
+- **Mediation deadlines (built):** per-company settings for the mediation response and
   agreement-acceptance deadlines, default 10 days; expiry marks `DEADLINE_EXPIRED`;
   the UI shows countdowns.
 - **Satisfaction survey:** final as built: 1–5 rating plus optional comment, optional,

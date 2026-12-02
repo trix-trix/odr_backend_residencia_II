@@ -21,6 +21,7 @@ import {
   CompanyAiProvider,
   ConversationType,
   ExternalSignatureStatus,
+  MEDIATION_DEADLINE_MAX_DAYS,
   MediationStatus,
   ResolutionPath,
   NotificationType,
@@ -758,6 +759,32 @@ export const companyAiSettings = pgTable(
 
 export type CompanyAiSettings = typeof companyAiSettings.$inferSelect;
 
+// A company's mediation deadlines in calendar days. No row means the defaults.
+export const companyMediationSettings = pgTable(
+  'company_mediation_settings',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    responseDays: integer('response_days').notNull(),
+    agreementAcceptanceDays: integer('agreement_acceptance_days').notNull(),
+    createdAt: timestamptz('created_at').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [
+    unique('company_mediation_settings_company_unique').on(t.companyId),
+    companyOwner('company_mediation_settings_company_fk', t.companyId),
+    check(
+      'company_mediation_settings_response_days_range',
+      sql`${t.responseDays} BETWEEN 1 AND ${sql.raw(String(MEDIATION_DEADLINE_MAX_DAYS))}`,
+    ),
+    check(
+      'company_mediation_settings_acceptance_days_range',
+      sql`${t.agreementAcceptanceDays} BETWEEN 1 AND ${sql.raw(String(MEDIATION_DEADLINE_MAX_DAYS))}`,
+    ),
+  ],
+);
+
 export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
 export type SatisfactionSurvey = typeof satisfactionSurvey.$inferSelect;
 export type CompanyBrandingRow = typeof companyBranding.$inferSelect;
@@ -817,7 +844,7 @@ export const mediation = pgTable(
     ),
     check(
       'mediation_closed_has_timestamp',
-      sql`(${t.status} IN ('CLOSED', 'REFUSED')) = (${t.closedAt} IS NOT NULL)`,
+      sql`(${t.status} IN ('CLOSED', 'REFUSED', 'DEADLINE_EXPIRED')) = (${t.closedAt} IS NOT NULL)`,
     ),
     check(
       'mediation_started_before_closed',

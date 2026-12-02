@@ -49,6 +49,7 @@ const COMPANY_OWNED = [
   'audit_log',
   'password_reset_token',
   'company_ai_settings',
+  'company_mediation_settings',
 ];
 
 /**

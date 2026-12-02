@@ -113,6 +113,8 @@ const Environment = z.object({
   COMPANY_SIGNUP_RATE_LIMIT: z.coerce.number().int().positive().default(3),
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
   ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
+  // Expiring forwarded mediations past their response deadline; 0 turns it off.
+  MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS: seconds(60),
 
   // AI assistance is per company: each administrator picks a provider and brings the key. This
   // only chooses what a company without its own settings gets: nothing, or the local mock for
@@ -219,6 +221,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     },
     publicWebUrl: e.PUBLIC_WEB_URL,
     ai: aiConfig(e),
+    mediationDeadlineSweepSeconds: e.MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS,
     signatures: {
       provider: e.SIGNATURE_PROVIDER,
       apiBaseUrl: e.SIGNATURE_API_BASE_URL,

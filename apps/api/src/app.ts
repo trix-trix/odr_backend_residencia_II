@@ -12,6 +12,7 @@ import type { RedisClient } from './lib/redis/client';
 import type { Mailer } from './mail/types';
 import { aiRoutes } from './modules/ai/routes';
 import { aiSettingsRoutes } from './modules/ai/settings-routes';
+import { mediationSettingsRoutes } from './modules/mediation/settings-routes';
 import { attachmentRoutes } from './modules/attachments/routes';
 import type { GovBrClient } from './modules/auth/govbr';
 import { authRoutes } from './modules/auth/routes';
@@ -165,6 +166,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(attachmentRoutes);
   await app.register(aiRoutes, { override: options.ai, fetch: options.aiFetch });
   await app.register(aiSettingsRoutes);
+  await app.register(mediationSettingsRoutes);
 
   // Background delivery of outbox notifications (poller + queue worker); no-op when intervals are 0.
   scheduleNotificationDispatch(app);

@@ -39,6 +39,7 @@ import {
   company,
   companyAiSettings,
   companyBranding,
+  companyMediationSettings,
   consumer,
   conversation,
   employee,
@@ -146,6 +147,7 @@ export async function startHarness(
     AUTH_PASSWORD_RESET_RATE_LIMIT: '1000',
     COMPANY_SIGNUP_RATE_LIMIT: '1000',
     ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
+    MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS: '0',
     // Background queue/outbox runners off: tests drain the queue and poll the outbox by hand.
     QUEUE_WORKER_INTERVAL_SECONDS: '0',
     NOTIFICATION_DISPATCH_INTERVAL_SECONDS: '0',
@@ -243,6 +245,7 @@ export async function clearDatabase(db: Database): Promise<void> {
     role,
     companyBranding,
     companyAiSettings,
+    companyMediationSettings,
     company,
   ]) {
     await db.delete(table);

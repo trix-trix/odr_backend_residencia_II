@@ -176,6 +176,20 @@
       "when": 1796241294655,
       "tag": "0024_company_ai_settings_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796243120975,
+      "tag": "0025_mediation_deadlines",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796243121740,
+      "tag": "0026_company_mediation_settings_rls",
+      "breakpoints": true
     }
   ]
 }

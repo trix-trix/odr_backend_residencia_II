@@ -7,6 +7,7 @@ import {
   MediationList,
   MediationPage,
   MediationResponse,
+  MediationSettingsResponse,
   NoAgreementResponse,
   NotificationPage,
   SatisfactionResponse,
@@ -19,6 +20,7 @@ import { z } from 'zod';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { agreement, conversation, mediation } from '../src/db/schema';
+import { expireOverdueMediations } from '../src/modules/mediation/deadlines';
 import { signInConsumer, signInEmployee } from './support/admin';
 import {
   insertCategory,
@@ -742,6 +744,101 @@ describe('mediation', () => {
         (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
       );
       expect(waiting!.status).toBe('AGREEMENT_PENDING');
+    });
+  });
+
+  describe('deadlines', () => {
+    const DAY = 86_400_000;
+    const settings = async (browser: Browser) =>
+      MediationSettingsResponse.parse((await browser.get('/api/admin/mediation-settings')).json());
+
+    it('lets an administrator set them, ten days by default', async () => {
+      const w = await world();
+      expect(await settings(w.admin.browser)).toStrictEqual({
+        responseDays: 10,
+        agreementAcceptanceDays: 10,
+        version: null,
+      });
+      const put = (payload: object) =>
+        w.admin.browser.send(
+          { method: 'PUT', url: '/api/admin/mediation-settings', payload },
+          true,
+        );
+      expect((await put({ responseDays: 3, agreementAcceptanceDays: 5 })).statusCode).toBe(200);
+      expect(await settings(w.admin.browser)).toStrictEqual({
+        responseDays: 3,
+        agreementAcceptanceDays: 5,
+        version: 0,
+      });
+      expect((await put({ responseDays: 0, agreementAcceptanceDays: 5 })).statusCode).toBe(400);
+      expect((await put({ responseDays: 91, agreementAcceptanceDays: 5 })).statusCode).toBe(400);
+      const stale = await put({ responseDays: 4, agreementAcceptanceDays: 5, version: 7 });
+      expect(stale.statusCode).toBe(409);
+      expect((await w.mediatorA.browser.get('/api/admin/mediation-settings')).statusCode).toBe(403);
+    });
+
+    it('dates a forwarded mediation and an agreement without a deadline by the settings', async () => {
+      const w = await world();
+      await w.admin.browser.send(
+        {
+          method: 'PUT',
+          url: '/api/admin/mediation-settings',
+          payload: { responseDays: 3, agreementAcceptanceDays: 5 },
+        },
+        true,
+      );
+      const before = Date.now();
+      const forwarded = MediationResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).json(),
+      );
+      const due = Date.parse(forwarded.responseDeadlineAt!);
+      expect(due - before).toBeGreaterThan(3 * DAY - 2 * 3_600_000);
+      expect(due - before).toBeLessThan(3 * DAY + 2 * 3_600_000);
+
+      await w.mediatorA.browser.post(`/api/mediations/${forwarded.id}/accept`);
+      const proposal = AgreementResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'agreements', { terms: 'Estorno.' })).json(),
+      );
+      const signBy = Date.parse(proposal.acceptanceDeadlineAt);
+      expect(signBy - before).toBeGreaterThan(5 * DAY - 2 * 3_600_000);
+      expect(signBy - before).toBeLessThan(5 * DAY + 2 * 3_600_000);
+    });
+
+    it('expires a mediation nobody took up, returning the chamado to service', async () => {
+      const w = await world();
+      const forwarded = MediationResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).json(),
+      );
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_MEDIATION');
+      // Not yet due: the sweep leaves it alone.
+      expect(await expireOverdueMediations(harness.db)).toBe(0);
+
+      const later = new Date(Date.parse(forwarded.responseDeadlineAt!) + 1000);
+      expect(await expireOverdueMediations(harness.db, later)).toBe(1);
+      expect(await expireOverdueMediations(harness.db, later)).toBe(0);
+
+      const [ended] = MediationList.parse(
+        (await w.consumer.get(`/api/tickets/${w.ticketId}/mediations`)).json(),
+      );
+      expect(ended!.status).toBe('DEADLINE_EXPIRED');
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
+      expect((await events(w.consumer, w.ticketId)).at(-1)).toBe('NO_AGREEMENT_RECORDED');
+      // A new mediation may be forwarded afterwards.
+      expect((await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).statusCode).toBe(201);
+    });
+
+    it('refuses to take up a mediation past its deadline, and expires it', async () => {
+      const w = await world();
+      const forwarded = MediationResponse.parse(
+        (await act(w.mediatorA.browser, w.ticketId, 'mediations', {})).json(),
+      );
+      await harness.db
+        .update(mediation)
+        .set({ responseDeadlineAt: new Date(Date.now() - 1000) })
+        .where(eq(mediation.id, forwarded.id));
+      const late = await w.mediatorA.browser.post(`/api/mediations/${forwarded.id}/accept`);
+      expect(late.statusCode).toBe(409);
+      expect(await status(w.consumer, w.ticketId)).toBe('IN_SERVICE');
     });
   });
 
