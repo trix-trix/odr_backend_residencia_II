@@ -102,7 +102,7 @@ describe('MediationPanel', () => {
     expect(await screen.findByText('Aguardando mediador')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Mediação' })).toBeTruthy();
     expect(screen.getByText('Mediador não definido')).toBeTruthy();
-    expect(screen.getByText('Prazo de resposta: 12/10/2026 18:00')).toBeTruthy();
+    expect(screen.getByText(/^Prazo de resposta: 12\/10\/2026 18:00/)).toBeTruthy();
   });
 
   it('lets a mediator accept a forwarded mediation', async () => {

@@ -130,7 +130,7 @@ describe('MediationsPage', () => {
     const lista = await screen.findByRole('list');
     expect(within(lista).getByText('Aguardando mediador')).toBeTruthy();
     expect(within(lista).getByText('Sem mediador')).toBeTruthy();
-    expect(within(lista).getByText('Prazo de resposta: 12/10/2026 18:00')).toBeTruthy();
+    expect(within(lista).getByText(/^Prazo de resposta: 12\/10\/2026 18:00/)).toBeTruthy();
   });
 
   it('shows a refusal justification as literal text, never as markup', async () => {

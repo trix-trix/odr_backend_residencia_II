@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediations } from '@/features/mediation/queries';
-import { formatDateTime } from '@/lib/format';
+import { formatCountdown, formatDateTime } from '@/lib/format';
 import { messageForError } from '@/lib/error-messages';
 import { mediationStatusLabels } from '@/lib/labels';
 
@@ -131,6 +131,9 @@ function MediationItem({
       {mediation.responseDeadlineAt !== null ? (
         <span className="text-muted-foreground">
           {`Prazo de resposta: ${formatDateTime(mediation.responseDeadlineAt)}`}
+          {mediation.status === 'FORWARDED'
+            ? ` (${formatCountdown(mediation.responseDeadlineAt)})`
+            : null}
         </span>
       ) : null}
       {mediation.startedAt !== null ? (

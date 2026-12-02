@@ -134,8 +134,27 @@ describe('TicketResolutionActions', () => {
     await waitFor(() => expect(chooseResolutionPath).toHaveBeenCalledTimes(1));
     expect(vi.mocked(chooseResolutionPath).mock.calls[0]?.slice(0, 2)).toEqual([
       TICKET_ID,
-      { path: 'NEGOTIATION', note: 'Cliente aceitou' },
+      { path: 'NEGOTIATION', note: 'Cliente aceitou', notePublic: false },
     ]);
+  });
+
+  it('marks the note public only when the box is ticked', async () => {
+    const user = userEvent.setup();
+    vi.mocked(chooseResolutionPath).mockResolvedValue(buildTicket());
+    renderActions(buildAccount('TICKET_RESPOND'));
+
+    const path = block('Caminho de resolução');
+    await user.selectOptions(path.getByLabelText('Como será resolvido?'), 'NEGOTIATION');
+    await user.type(path.getByLabelText('Observação (opcional)'), 'Vamos negociar o valor');
+    await user.click(path.getByRole('checkbox', { name: 'Mostrar esta observação ao consumidor' }));
+    await user.click(path.getByRole('button', { name: 'Registrar caminho' }));
+
+    await waitFor(() => expect(chooseResolutionPath).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(chooseResolutionPath).mock.calls[0]?.[1]).toEqual({
+      path: 'NEGOTIATION',
+      note: 'Vamos negociar o valor',
+      notePublic: true,
+    });
   });
 
   it('asks for a resolution path before registering one', async () => {
@@ -170,7 +189,7 @@ describe('TicketResolutionActions', () => {
     await waitFor(() => expect(forwardToMediation).toHaveBeenCalledTimes(1));
     expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([
       TICKET_ID,
-      { note: 'Pedido das partes' },
+      { note: 'Pedido das partes', notePublic: false },
     ]);
   });
 

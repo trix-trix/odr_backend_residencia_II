@@ -98,6 +98,7 @@ const events: TicketEventResponse[] = [
       name: 'Ana Souza',
     },
     note: null,
+    notePublic: false,
     occurredAt: AT,
   },
 ];

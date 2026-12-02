@@ -98,7 +98,10 @@ export function CategoriesAdminPage() {
               toggling={toggle.isPending && toggle.variables?.id === category.id}
               onEdit={() => setDialog({ category })}
               onToggle={() =>
-                toggle.mutate({ id: category.id, body: { enabled: !category.enabled } })
+                toggle.mutate({
+                  id: category.id,
+                  body: { enabled: !category.enabled, version: category.version },
+                })
               }
             />
           ))}
@@ -235,7 +238,10 @@ function CategoryFormDialog({
         ),
     };
     if (category) {
-      update.mutate({ id: category.id, body: result.data }, options);
+      update.mutate(
+        { id: category.id, body: { ...result.data, version: category.version } },
+        options,
+      );
     } else {
       create.mutate(result.data, options);
     }

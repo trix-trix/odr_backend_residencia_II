@@ -1,4 +1,10 @@
-import type { AiReplyTone, AiSentiment } from '@residencia/contracts';
+import type { AiReplyTone, AiSentiment, CompanyAiProvider } from '@residencia/contracts';
+
+export const companyAiProviderLabels: Record<CompanyAiProvider, string> = {
+  openai: 'OpenAI',
+  gemini: 'Google Gemini',
+  anthropic: 'Anthropic (Claude)',
+};
 
 export const replyToneLabels: Record<AiReplyTone, string> = {
   EMPATHETIC: 'Empático',

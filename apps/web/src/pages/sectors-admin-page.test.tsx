@@ -18,6 +18,7 @@ const setor: SectorResponse = {
   name: 'Atendimento ao cliente',
   description: 'Primeira linha de suporte',
   enabled: true,
+  version: 0,
 };
 
 const papelGestora: NonNullable<AccountResponse['role']> = {
@@ -57,6 +58,7 @@ const outroSetor: SectorResponse = {
   name: 'Financeiro',
   description: null,
   enabled: true,
+  version: 0,
 };
 
 const sessao: AuthSessionResponse = {
@@ -82,7 +84,13 @@ function json(corpo: unknown, status = 200): Response {
 /** The default answers: the sector list, a created sector, and a patched sector. */
 function respostaPadrao({ method, body }: Chamada): Response {
   if (method === 'POST') {
-    return json({ id: NOVO_ID, name: body.name, description: body.description, enabled: true });
+    return json({
+      id: NOVO_ID,
+      name: body.name,
+      description: body.description,
+      enabled: true,
+      version: 0,
+    });
   }
   if (method === 'PATCH') return json({ ...setor, ...body });
   return json([setor]);
@@ -156,7 +164,7 @@ describe('SectorsAdminPage', () => {
     await waitFor(() => {
       const patch = chamadas.find((chamada) => chamada.method === 'PATCH');
       expect(patch?.url).toContain(`/api/company/sectors/${SETOR_ID}`);
-      expect(patch?.body).toEqual({ enabled: false });
+      expect(patch?.body).toEqual({ enabled: false, version: 0 });
     });
   });
 
@@ -202,6 +210,7 @@ describe('SectorsAdminPage', () => {
       expect(patch?.body).toEqual({
         name: 'Atendimento geral',
         description: 'Primeira linha de suporte',
+        version: 0,
       });
     });
   });
@@ -271,7 +280,7 @@ describe('SectorsAdminPage', () => {
     await waitFor(() => {
       const patch = chamadas.find((chamada) => chamada.method === 'PATCH');
       expect(patch?.url).toContain(`/api/company/sectors/${SETOR_ID}`);
-      expect(patch?.body).toEqual({ enabled: false });
+      expect(patch?.body).toEqual({ enabled: false, version: 0 });
     });
   });
 

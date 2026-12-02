@@ -3,6 +3,7 @@ import {
   AccessScope,
   AgreementParty,
   AgreementStatus,
+  AuditAction,
   ConversationType,
   MediationStatus,
   NoAgreementReason,
@@ -18,6 +19,7 @@ import {
   accessScopeLabels,
   agreementPartyLabels,
   agreementStatusLabels,
+  auditActionLabels,
   conversationTypeLabels,
   mediationStatusLabels,
   noAgreementReasonLabels,
@@ -40,6 +42,10 @@ function expectEveryValueLabelled<T extends string>(
 }
 
 describe('label maps', () => {
+  it('auditActionLabels has a label for every audit action', () => {
+    expectEveryValueLabelled('auditActionLabels', AuditAction.options, auditActionLabels);
+  });
+
   it('ticketStatusLabels has a label for every status', () => {
     expectEveryValueLabelled('ticketStatusLabels', TicketStatus.options, ticketStatusLabels);
   });

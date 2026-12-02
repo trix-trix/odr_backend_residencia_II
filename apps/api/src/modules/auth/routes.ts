@@ -6,6 +6,8 @@ import {
   CsrfResponse,
   KeyLoginRequest,
   LoginRequest,
+  PasswordResetConfirmRequest,
+  PasswordResetRequest,
   RegisterRequest,
   SimulatedStaffLoginRequest,
   type StaffSignIn,
@@ -32,6 +34,7 @@ import {
   upgradeAnonymousConsumer,
 } from './accounts';
 import { findCompanyById, findCompanyBySlug } from '../companies/companies';
+import { PASSWORD_RESET_TTL_MS, issuePasswordReset, resetPassword } from './password-reset';
 import { type GovBrClient, cpfOf } from './govbr';
 import { accountForEmployee, resolveGovLogin, resolveSimulatedLogin } from './staff';
 
@@ -148,6 +151,67 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
       const account = consumerAccount(found);
       await signIn(request, account);
       return toAccountResponse(account);
+    },
+  );
+
+  // Always 204, whether or not the e-mail belongs to an account, so the answer discloses nothing.
+  // The e-mail is sent after the transaction commits and without awaiting it, so neither a slow
+  // mail server nor its failure shows in the response. It is not routed through the notification
+  // outbox on purpose: the link carries the token, which must never rest in the database.
+  app.post(
+    '/api/auth/password-reset/request',
+    {
+      config: publicRoute,
+      preHandler: limit('passwordReset'),
+      schema: { body: PasswordResetRequest, response: { 204: z.null() } },
+    },
+    async (request, reply) => {
+      const company = companyOf(request);
+      const issued = await withCompany(app.db, company.id, (tx) =>
+        issuePasswordReset(tx, company.id, request.body.email),
+      );
+      if (issued) {
+        // The token goes after `#`, so it never reaches a server log or a Referer header.
+        const link = `${app.config.publicWebUrl}/e/${company.slug}/redefinir-senha#token=${issued.token}`;
+        const minutes = PASSWORD_RESET_TTL_MS / 60_000;
+        app.mailer
+          .send({
+            to: issued.email,
+            subject: `Redefinição de senha — ${company.tradeName}`,
+            text: [
+              'Recebemos um pedido para redefinir a senha da sua conta.',
+              '',
+              `Para escolher uma nova senha, abra este link em até ${minutes} minutos:`,
+              link,
+              '',
+              'O link só pode ser usado uma vez. Ao trocar a senha, você sai de todos os aparelhos.',
+              'Se você não pediu a redefinição, ignore este e-mail: sua senha continua a mesma.',
+            ].join('\n'),
+          })
+          // Never the address or the link: the error's class name is enough to investigate.
+          .catch((error: unknown) => {
+            request.log.error(
+              { errorClass: error instanceof Error ? error.name : typeof error },
+              'Password reset e-mail failed',
+            );
+          });
+      }
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    '/api/auth/password-reset/confirm',
+    {
+      config: publicRoute,
+      preHandler: limit('passwordReset'),
+      schema: { body: PasswordResetConfirmRequest, response: { 204: z.null() } },
+    },
+    async (request, reply) => {
+      await withCompany(app.db, companyOf(request).id, (tx) =>
+        resetPassword(tx, request.body.token, request.body.password),
+      );
+      return reply.code(204).send(null);
     },
   );
 

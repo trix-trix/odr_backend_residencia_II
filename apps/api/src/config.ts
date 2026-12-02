@@ -1,4 +1,4 @@
-import { AiProvider, SignatureProvider } from '@residencia/contracts';
+import { SignatureProvider } from '@residencia/contracts';
 import { z } from 'zod';
 
 import { MEDIA_TYPES, mediaTypeFor } from './modules/attachments/media-type';
@@ -102,17 +102,43 @@ const Environment = z.object({
   AUTH_KEY_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(5),
   AUTH_ANONYMOUS_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  // Both password reset endpoints: asking for a link sends an e-mail, confirming tries a token.
+  AUTH_PASSWORD_RESET_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  // The web app's absolute origin, for links in e-mails (password reset). No trailing slash.
+  PUBLIC_WEB_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:5173')
+    .transform((value) => value.replace(/\/+$/, '')),
   // Company signups per minute per IP. Each writes a company, three roles and an employee.
   COMPANY_SIGNUP_RATE_LIMIT: z.coerce.number().int().positive().default(3),
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
   ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: seconds(60),
+  // Expiring forwarded mediations past their response deadline; 0 turns it off.
+  MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS: seconds(60),
 
-  // Optional AI assistance. `mock` is deterministic and local; `gemini`, `openai` and `anthropic`
-  // send redacted text to the provider and need AI_API_KEY.
-  AI_PROVIDER: AiProvider.default('disabled'),
-  AI_API_KEY: optional,
-  AI_MODEL: optional,
-  AI_BASE_URL: optional.pipe(z.url({ protocol: /^https?$/ }).optional()),
+  // AI assistance is per company: each administrator picks a provider and brings the key. This
+  // only chooses what a company without its own settings gets: nothing, or the local mock for
+  // development and demos. The platform never pays for a company's calls.
+  AI_PROVIDER: z
+    .string()
+    .default('disabled')
+    .pipe(
+      z.enum(['disabled', 'mock'], {
+        error: (issue) =>
+          ['gemini', 'openai', 'anthropic'].includes(String(issue.input))
+            ? 'Remote providers are set per company (Administração → Inteligência artificial); use disabled or mock'
+            : 'Use disabled or mock',
+      }),
+    ),
+  // Encrypts the API keys companies store (AES-256-GCM): 32 bytes, base64. Without it no company
+  // can save a key. Losing or changing it makes every stored key unreadable.
+  AI_SECRETS_KEY: optional.pipe(
+    z
+      .base64()
+      .transform((value) => Buffer.from(value, 'base64'))
+      .refine((key) => key.length === 32, 'Must be 32 bytes, base64-encoded')
+      .optional(),
+  ),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   // Requests per minute per account, shared by every AI endpoint.
   AI_RATE_LIMIT: z.coerce.number().int().positive().default(15),
@@ -191,8 +217,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       key: e.AUTH_KEY_RATE_LIMIT,
       register: e.AUTH_REGISTER_RATE_LIMIT,
       anonymous: e.AUTH_ANONYMOUS_RATE_LIMIT,
+      passwordReset: e.AUTH_PASSWORD_RESET_RATE_LIMIT,
     },
+    publicWebUrl: e.PUBLIC_WEB_URL,
     ai: aiConfig(e),
+    mediationDeadlineSweepSeconds: e.MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS,
     signatures: {
       provider: e.SIGNATURE_PROVIDER,
       apiBaseUrl: e.SIGNATURE_API_BASE_URL,
@@ -209,28 +238,11 @@ export type StorageConfig = Config['storage'];
 export type MailConfig = Config['mail'];
 export type AiConfig = Config['ai'];
 
-const AI_DEFAULTS = {
-  disabled: { model: '', baseUrl: '' },
-  mock: { model: 'mock-local', baseUrl: '' },
-  gemini: { model: 'gemini-2.5-flash', baseUrl: 'https://generativelanguage.googleapis.com' },
-  openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
-  anthropic: { model: 'claude-haiku-4-5', baseUrl: 'https://api.anthropic.com' },
-} as const;
-
 function aiConfig(e: Env) {
-  const provider = e.AI_PROVIDER;
-  const remote = provider === 'gemini' || provider === 'openai' || provider === 'anthropic';
-  if (remote && !e.AI_API_KEY) {
-    throw new Error(`AI_API_KEY is required when AI_PROVIDER is ${provider}`);
-  }
-  const defaults = AI_DEFAULTS[provider];
   return {
-    provider,
-    enabled: provider !== 'disabled',
-    // Only remote providers use a key; it never leaves this object except as a request header.
-    apiKey: remote ? e.AI_API_KEY : undefined,
-    model: e.AI_MODEL ?? defaults.model,
-    baseUrl: (e.AI_BASE_URL ?? defaults.baseUrl).replace(/\/+$/, ''),
+    /** What a company without its own settings gets. */
+    fallback: e.AI_PROVIDER,
+    secretsKey: e.AI_SECRETS_KEY,
     timeoutMs: e.AI_TIMEOUT_MS,
     rateLimit: e.AI_RATE_LIMIT,
   };

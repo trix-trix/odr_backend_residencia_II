@@ -405,6 +405,22 @@ describe('administration of staff and roles', () => {
       expect(response.statusCode, response.body).toBe(409);
       expect(await employeeRow(target.id)).toMatchObject({ name: 'Edited elsewhere', version: 1 });
     });
+
+    it('answers 409 to a stale employee version and accepts the current one', async () => {
+      const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
+      const target = await insertEmployee(harness.db, {
+        companyId: harness.company.id,
+        cpf: NEW_CPF,
+        code: 'MEDIATOR',
+      });
+      const url = `/api/admin/employees/${target.id}`;
+
+      const stale = await patch(admin, url, { name: 'Atrasado', version: 5 });
+      expect(stale.statusCode, stale.body).toBe(409);
+      const current = await patch(admin, url, { name: 'Atual', version: 0 });
+      expect(current.statusCode, current.body).toBe(200);
+      expect(current.json()).toMatchObject({ name: 'Atual', version: 1 });
+    });
   });
 
   describe('roles', () => {
@@ -443,6 +459,7 @@ describe('administration of staff and roles', () => {
         scope: 'SECTOR',
         systemRole: false,
         permissions: ['TICKET_VIEW_ALL', 'REPORT_VIEW'],
+        version: 0,
       });
       expect(JSON.stringify(roles)).not.toContain(other.id);
     });
@@ -729,6 +746,32 @@ describe('administration of staff and roles', () => {
         permissionMask: toMask(['TICKET_VIEW_ALL', 'REPORT_VIEW']),
         version: 1,
       });
+    });
+
+    it('answers 409 to a stale role version on either edit', async () => {
+      const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
+      const custom = await customRole();
+
+      const renamed = await patch(admin, `/api/admin/roles/${custom.id}`, {
+        name: 'Renomeado',
+        version: 0,
+      });
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      expect(renamed.json()).toMatchObject({ name: 'Renomeado', version: 1 });
+
+      const stalePermissions = await put(admin, `/api/admin/roles/${custom.id}/permissions`, {
+        permissions: ['STAFF_VIEW'],
+        version: 0,
+      });
+      expect(stalePermissions.statusCode, stalePermissions.body).toBe(409);
+      const staleRename = await patch(admin, `/api/admin/roles/${custom.id}`, {
+        name: 'Outro',
+        version: 0,
+      });
+      expect(staleRename.statusCode, staleRename.body).toBe(409);
+
+      const [stored] = await harness.db.select().from(role).where(eq(role.id, custom.id));
+      expect(stored).toMatchObject({ name: 'Renomeado', version: 1 });
     });
   });
 

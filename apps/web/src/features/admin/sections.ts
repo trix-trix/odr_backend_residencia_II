@@ -2,8 +2,11 @@ import type { Permission } from '@residencia/contracts';
 import {
   BriefcaseBusinessIcon,
   Building2Icon,
+  HourglassIcon,
   PaletteIcon,
+  ScrollTextIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   TagsIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -48,6 +51,30 @@ export const adminSections = [
     title: 'Identidade visual',
     description:
       'Personalize o logotipo, as cores, os termos de uso e os canais de atendimento da empresa.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/prazos-de-mediacao',
+    icon: HourglassIcon,
+    title: 'Prazos de mediação',
+    description:
+      'Defina em quantos dias uma mediação precisa ser assumida e um acordo precisa ser assinado.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/inteligencia-artificial',
+    icon: SparklesIcon,
+    title: 'Inteligência artificial',
+    description:
+      'Escolha o provedor e o modelo das sugestões de IA e informe a chave de API da empresa.',
+    permission: 'INSTALLATION_CONFIGURE',
+  },
+  {
+    to: '/administracao/auditoria',
+    icon: ScrollTextIcon,
+    title: 'Auditoria',
+    description:
+      'Consulte quem cadastrou ou alterou funcionários e cargos e quem exportou relatórios.',
     permission: 'INSTALLATION_CONFIGURE',
   },
 ] as const satisfies readonly {

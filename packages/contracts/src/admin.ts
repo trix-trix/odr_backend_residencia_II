@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { AccessScope, Permission } from './enums';
-import { PageQuery, pageOf } from './common';
+import { PageQuery, RowVersion, changesSomething, pageOf } from './common';
 import { RoleSummary } from './auth';
 import { isValidCpf } from './company';
 
@@ -22,6 +22,7 @@ export const EmployeeResponse = z.object({
   sectorName: z.string().nullable(),
   enabled: z.boolean(),
   createdAt: z.iso.datetime(),
+  version: RowVersion,
 });
 export type EmployeeResponse = z.infer<typeof EmployeeResponse>;
 
@@ -57,8 +58,9 @@ export const UpdateEmployeeRequest = z
     roleId: z.uuid().optional(),
     sectorId: z.uuid().nullable().optional(),
     enabled: z.boolean().optional(),
+    version: RowVersion.optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine(changesSomething, {
     message: 'Send at least one field to change.',
   });
 export type UpdateEmployeeRequest = z.infer<typeof UpdateEmployeeRequest>;
@@ -67,6 +69,7 @@ export type UpdateEmployeeRequest = z.infer<typeof UpdateEmployeeRequest>;
 export const RoleDetail = RoleSummary.extend({
   description: z.string().nullable(),
   systemRole: z.boolean(),
+  version: RowVersion,
 });
 export type RoleDetail = z.infer<typeof RoleDetail>;
 
@@ -78,13 +81,15 @@ export const UpdateRoleRequest = z
     name: z.string().trim().min(1).max(120).optional(),
     description: z.string().trim().max(255).nullable().optional(),
     scope: AccessScope.optional(),
+    version: RowVersion.optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine(changesSomething, {
     message: 'Send at least one field to change.',
   });
 export type UpdateRoleRequest = z.infer<typeof UpdateRoleRequest>;
 
 export const UpdateRolePermissionsRequest = z.object({
   permissions: z.array(Permission).max(100),
+  version: RowVersion.optional(),
 });
 export type UpdateRolePermissionsRequest = z.infer<typeof UpdateRolePermissionsRequest>;

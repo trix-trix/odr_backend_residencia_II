@@ -79,6 +79,7 @@ const eventos: TicketEventResponse[] = [
     kind: 'SUBMITTED',
     actor: { kind: 'CONSUMER', id: '3f2a8c11-6b0d-4c9e-9a71-2d5f0e8b7c10', name: null },
     note: null,
+    notePublic: false,
     occurredAt: new Date(2026, 9, 5, 14, 30).toISOString(),
   },
 ];
@@ -250,6 +251,7 @@ describe('TicketDetailPage', () => {
       kind: 'REPLIED',
       actor: { kind: 'EMPLOYEE', id: equipe.id, name: equipe.name },
       note: null,
+      notePublic: false,
       occurredAt: new Date(2026, 9, 6, 9, 15).toISOString(),
     };
     stubServer({

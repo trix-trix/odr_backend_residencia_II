@@ -148,9 +148,13 @@ export const PrioritizeTicketRequest = z.object({
 });
 export type PrioritizeTicketRequest = z.infer<typeof PrioritizeTicketRequest>;
 
+/** Staff notes are internal unless `notePublic` is true; then the consumer reads them too. */
+const notePublic = z.boolean().optional();
+
 export const ChooseResolutionPathRequest = z.object({
   path: ResolutionPath,
   note: z.string().trim().max(500).optional(),
+  notePublic,
 });
 export type ChooseResolutionPathRequest = z.infer<typeof ChooseResolutionPathRequest>;
 
@@ -162,21 +166,28 @@ export type ResolveTicketRequest = z.infer<typeof ResolveTicketRequest>;
 
 export const ReopenTicketRequest = z.object({
   reason: z.string().trim().min(1).max(500),
+  /** Only staff choose: a consumer's own reason is always theirs to read. */
+  notePublic,
 });
 export type ReopenTicketRequest = z.infer<typeof ReopenTicketRequest>;
 
 export const CloseTicketRequest = z.object({
   note: z.string().trim().max(500).optional(),
+  notePublic,
 });
 export type CloseTicketRequest = z.infer<typeof CloseTicketRequest>;
 
-/** One entry in a chamado's andamento. `note` is null when the event carries none. */
+/**
+ * One entry in a chamado's andamento. `note` is null when the event carries none, and for a
+ * consumer also when the note is internal. `notePublic` says whether the consumer reads the note.
+ */
 export const TicketEventResponse = z.object({
   id: z.uuid(),
   ticketId: z.uuid(),
   kind: TicketEventKind,
   actor: ActorRef,
   note: z.string().nullable(),
+  notePublic: z.boolean(),
   occurredAt: z.iso.datetime(),
 });
 export type TicketEventResponse = z.infer<typeof TicketEventResponse>;

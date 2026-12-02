@@ -14,6 +14,8 @@ import {
   type MediationListQuery,
   type NoAgreementRequest,
   type RefuseMediationRequest,
+  MediationSettingsResponse,
+  type UpdateMediationSettingsRequest,
 } from '@residencia/contracts';
 import { z } from 'zod';
 
@@ -150,4 +152,19 @@ export function agreementPdfUrl(agreementId: string): string {
   const base = `/api/agreements/${id(agreementId)}/pdf`;
   const company = selectedCompany();
   return company ? `${base}?${new URLSearchParams({ company })}` : base;
+}
+
+export function getMediationSettings(): Promise<MediationSettingsResponse> {
+  return apiRequest({ path: '/api/admin/mediation-settings', schema: MediationSettingsResponse });
+}
+
+export function updateMediationSettings(
+  body: UpdateMediationSettingsRequest,
+): Promise<MediationSettingsResponse> {
+  return apiRequest({
+    path: '/api/admin/mediation-settings',
+    method: 'PUT',
+    body,
+    schema: MediationSettingsResponse,
+  });
 }

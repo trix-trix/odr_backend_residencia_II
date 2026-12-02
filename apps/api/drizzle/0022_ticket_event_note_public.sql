@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_event" ADD COLUMN "note_public" boolean DEFAULT false NOT NULL;

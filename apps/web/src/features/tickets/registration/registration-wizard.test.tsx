@@ -89,6 +89,7 @@ const CATEGORIES = [
     defaultSectorId: null,
     defaultPriority: null,
     enabled: true,
+    version: 0,
   },
 ];
 

@@ -25,6 +25,11 @@ export function LoginPage() {
           <AlertDescription>Conta criada. Entre para continuar.</AlertDescription>
         </Alert>
       )}
+      {search.passwordReset && (
+        <Alert>
+          <AlertDescription>Senha alterada. Entre com a nova senha.</AlertDescription>
+        </Alert>
+      )}
       {search.expired && (
         <Alert>
           <AlertDescription>
@@ -33,6 +38,9 @@ export function LoginPage() {
         </Alert>
       )}
       <LoginForm onSuccess={() => void navigate({ to: '/' })} />
+      <Link to="/esqueci-senha" className="public-link self-start text-sm">
+        Esqueci minha senha
+      </Link>
       <p className="border-t pt-2 text-sm text-muted-foreground">
         Não tem conta?{' '}
         <Link to="/cadastro" className="public-link">

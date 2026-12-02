@@ -6,6 +6,8 @@ import { and, eq, inArray, lt } from 'drizzle-orm';
 
 import { type Executor, isUniqueViolation } from '../../db';
 import { type Mediation, agreement, mediation } from '../../db/schema';
+import { addCalendarDays } from '../tickets/sla';
+import { readMediationSettings } from './settings';
 
 /** A mediation still under way; at most one per chamado (`mediation_one_active_per_ticket`). */
 export const ACTIVE_MEDIATION: readonly MediationStatus[] = [
@@ -62,7 +64,8 @@ export async function openMediation(
         conversationId: null,
         status: 'FORWARDED',
         refusalJustification: null,
-        responseDeadlineAt: null,
+        // A mediator must take it up within the company's response deadline (see deadlines.ts).
+        responseDeadlineAt: addCalendarDays(now, (await readMediationSettings(tx)).responseDays),
         startedAt: null,
         closedAt: null,
         createdAt: now,

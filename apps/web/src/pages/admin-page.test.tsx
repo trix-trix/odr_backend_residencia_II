@@ -84,7 +84,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Administração' })).toBeTruthy();
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(5);
+    expect(main.getAllByRole('heading', { level: 2 })).toHaveLength(8);
     expect(main.getByRole('link', { name: 'Abrir Categorias' }).getAttribute('href')).toBe(
       '/administracao/categorias',
     );
@@ -100,6 +100,12 @@ describe('AdminPage', () => {
     expect(main.getByRole('link', { name: 'Abrir Identidade visual' }).getAttribute('href')).toBe(
       '/administracao/identidade',
     );
+    expect(main.getByRole('link', { name: 'Abrir Auditoria' }).getAttribute('href')).toBe(
+      '/administracao/auditoria',
+    );
+    expect(
+      main.getByRole('link', { name: 'Abrir Inteligência artificial' }).getAttribute('href'),
+    ).toBe('/administracao/inteligencia-artificial');
   });
 
   it('shows only the sections whose permission the account holds', async () => {
@@ -113,6 +119,7 @@ describe('AdminPage', () => {
     expect(main.queryByRole('link', { name: 'Abrir Funcionários' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Cargos e permissões' })).toBeNull();
     expect(main.queryByRole('link', { name: 'Abrir Identidade visual' })).toBeNull();
+    expect(main.queryByRole('link', { name: 'Abrir Auditoria' })).toBeNull();
   });
 
   it('shows only the screens that call /api/admin/ to INSTALLATION_CONFIGURE', async () => {
@@ -120,7 +127,7 @@ describe('AdminPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Administração' });
     const main = within(screen.getByRole('main'));
-    expect(main.getAllByRole('link')).toHaveLength(4);
+    expect(main.getAllByRole('link')).toHaveLength(7);
     expect(main.queryByRole('link', { name: 'Abrir Setores' })).toBeNull();
   });
 

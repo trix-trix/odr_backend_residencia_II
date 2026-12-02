@@ -4,8 +4,8 @@ Where the work stands and what comes next, for whoever (or whichever agent) pick
 [AGENTS.md](AGENTS.md) for the rules and [TODO.md](TODO.md) for the full backlog; this file is the
 short version. Update it when you stop, in the same commit as the work.
 
-Last updated 2026-11-25, after merging WebSockets (#27), presentation demo polish (#29), and
-optional AI assistance (#28).
+Last updated 2026-12-02, after the public screens redesign (#39), the audit log screen and the
+focus-ring contrast fix.
 
 ## State
 
@@ -48,9 +48,13 @@ What exists:
   opened on resolve, non-blocking) and web survey UI (PRs #16, #21); scope-bounded
   `GET /api/reports/dashboard` and web reports dashboard page (PRs #16, #22).
 - **Administration:** employees, roles and permissions, categories, sectors (sector writes gated by
-  scope, PR #18), branding.
-- **AI assistance (optional):** off by default (`AI_PROVIDER=disabled`); supports `mock`, `gemini`
-  and `openai` for consumer complaint drafting/categorization/moderation, staff case summaries, and
+  scope, PR #18), branding, and a read-only audit log (`/administracao/auditoria`, over
+  `GET /api/admin/audit`) of employee and role changes and report exports.
+- **Later additions:** formal ticket state machine with SLA badges and reopening, the `/denunciar`
+  intake, anonymous-account upgrade, electronic agreement signatures, CSV report export.
+- **AI assistance (optional):** per company: each administrator brings a provider (OpenAI, Gemini,
+  Anthropic), model, optional custom HTTPS endpoint and API key (sealed with `AI_SECRETS_KEY`);
+  `AI_PROVIDER` is only the fallback (`disabled` or `mock`). Used for consumer complaint drafting/categorization/moderation, staff case summaries, and
   toned reply drafts, with LGPD redaction before external calls (`modules/ai`, `src/ai/`).
 - **Infrastructure:** attachment audit log; Redis queue draining transactional `notification_outbox`
   e-mails via log or real SMTP transport (`MAIL_TRANSPORT=log|smtp`, PR #23), with optional local
@@ -102,21 +106,16 @@ mediator via the assignee picker.
 
 1. Mediation follow-ups: response deadlines, automatic agreement expiry, whether an effective
    agreement should resolve the chamado (TODO.md, section 7).
-2. Unauthenticated tracking-code lookup: decide what the code is paired with before exposing any
-   public lookup endpoint.
-3. AI follow-ups: settle the legal basis for remote providers and finalize moderation word lists and
+2. AI follow-ups: settle the legal basis for remote providers and finalize moderation word lists and
    opt-in wording (TODO.md, section 9).
-4. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
-5. Real Gov.br provider integration and confiability level (selo) verification.
+3. Custom domains, filiais, and logo uploads beyond external HTTP(S) branding URLs.
+4. Real Gov.br provider integration and confiability level (selo) verification.
 
 ## Known open items
 
-- **Admin forms:** the contracts carry no `version`, so a stale form cannot detect a concurrent edit.
-- **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
-- **Focus ring:** the theme's ring colour may be too faint on white.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
-- **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
+- **Undecided product rules:** e-mail verification for identified consumers.
 - **AI support:** optional assistance exists (consumer suggestions, staff summaries and toned
   drafts; `mock`, `gemini` or `openai`, off by default; see the README). The moderation word list
   and the opt-in wording are placeholders, and the legal basis for a remote provider is open.

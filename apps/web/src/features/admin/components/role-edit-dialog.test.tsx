@@ -26,6 +26,7 @@ const mediador: RoleDetail = {
   permissions: ['MEDIATION_CONDUCT', 'TICKET_RESPOND'],
   description: 'Conduz as mediações',
   systemRole: true,
+  version: 0,
 };
 
 const atendente: RoleDetail = {
@@ -36,6 +37,7 @@ const atendente: RoleDetail = {
   permissions: ['TICKET_RESPOND'],
   description: null,
   systemRole: false,
+  version: 0,
 };
 
 function renderDialog(role: RoleDetail | null, onClose = vi.fn()) {
@@ -113,6 +115,7 @@ describe('RoleEditDialog', () => {
       name: 'Mediador sênior',
       description: 'Conduz as mediações',
       scope: 'SECTOR',
+      version: 0,
     });
     expect(updateRolePermissions).not.toHaveBeenCalled();
   });
@@ -126,12 +129,14 @@ describe('RoleEditDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(updateRolePermissions).toHaveBeenCalledWith(mediador.id, {
       permissions: expect.arrayContaining(['MEDIATION_CONDUCT', 'TICKET_RESPOND', 'TICKET_CLOSE']),
+      version: 0,
     });
     expect(vi.mocked(updateRolePermissions).mock.calls[0]?.[1].permissions).toHaveLength(3);
     expect(updateRole).not.toHaveBeenCalled();
   });
 
   it('saves the role first and then the permissions when both change', async () => {
+    vi.mocked(updateRole).mockResolvedValue({ ...mediador, version: 1 });
     const { onClose } = renderDialog(mediador);
     const nome = screen.getByLabelText('Nome');
 
@@ -146,6 +151,9 @@ describe('RoleEditDialog', () => {
     const roleCall = vi.mocked(updateRole).mock.invocationCallOrder[0] ?? 0;
     const permissionsCall = vi.mocked(updateRolePermissions).mock.invocationCallOrder[0] ?? 0;
     expect(roleCall).toBeLessThan(permissionsCall);
+    // The second call expects the version the first one produced, not the one first read.
+    expect(vi.mocked(updateRole).mock.calls[0]?.[1]).toMatchObject({ version: 0 });
+    expect(vi.mocked(updateRolePermissions).mock.calls[0]?.[1]).toMatchObject({ version: 1 });
   });
 
   it('closes without sending anything when nothing changed', async () => {
