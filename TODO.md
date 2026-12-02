@@ -491,8 +491,10 @@ Settled by the product owner; each still needs implementing unless marked done.
   anonymous consumer's code and signs them in; for a consumer who has filed, the
   access key *is* the tracking code, so this is the existing `/chave` flow. For an
   identified account the code alone grants nothing.
-- **Andamento notes:** each staff note is internal by default or marked public;
-  consumers always see event kinds and dates, and a note's text only when it is public.
+- **Andamento notes (built):** each staff note is internal by default or marked public
+  (`ticket_event.note_public`); consumers always see event kinds and dates, and a note's
+  text only when it is public, when they wrote it, when the system wrote it, or when the
+  event is addressed to them (resolution, agreement, no agreement, formalised result).
 - **Anonymous contact details:** not added; upgrading to an identified account is the
   only path.
 - **Agreement in effect:** resolves the chamado automatically and opens the survey;

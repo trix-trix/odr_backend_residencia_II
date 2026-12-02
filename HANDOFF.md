@@ -112,7 +112,6 @@ mediator via the assignee picker.
 
 ## Known open items
 
-- **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
 - **Undecided product rules:** e-mail verification for identified consumers.

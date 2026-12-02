@@ -73,7 +73,14 @@ export function TicketTimeline({
                   <span className="font-medium">{ticketEventKindLabels[event.kind]}</span>
                   <span className="text-muted-foreground">{actorLabel(event, viewer)}</span>
                   {event.note ? (
-                    <p className="break-words whitespace-pre-wrap">{event.note}</p>
+                    <p className="break-words whitespace-pre-wrap">
+                      {viewer === 'EMPLOYEE' && !event.notePublic ? (
+                        <span className="mr-2 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                          Interno
+                        </span>
+                      ) : null}
+                      {event.note}
+                    </p>
                   ) : null}
                   <time dateTime={event.occurredAt} className="text-xs text-muted-foreground">
                     {formatDateTime(event.occurredAt)}

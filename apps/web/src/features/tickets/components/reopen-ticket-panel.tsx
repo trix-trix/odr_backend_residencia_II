@@ -3,6 +3,7 @@ import type { AccountResponse, TicketResponse } from '@residencia/contracts';
 import { RotateCcwIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useReopenTicket } from '@/features/tickets/queries';
@@ -24,6 +25,9 @@ export function ReopenTicketPanel({
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  // Staff choose whether the consumer reads their reason; a consumer's own reason is always theirs.
+  const [reasonPublic, setReasonPublic] = useState(false);
+  const isStaff = account.kind === 'EMPLOYEE';
   const [validationError, setValidationError] = useState<string | null>(null);
   const reopen = useReopenTicket(ticket.id);
 
@@ -37,15 +41,12 @@ export function ReopenTicketPanel({
       return;
     }
     setValidationError(null);
-    reopen.mutate(
-      { reason: trimmed },
-      {
-        onSuccess: () => {
-          setReason('');
-          setOpen(false);
-        },
+    reopen.mutate(isStaff ? { reason: trimmed, notePublic: reasonPublic } : { reason: trimmed }, {
+      onSuccess: () => {
+        setReason('');
+        setOpen(false);
       },
-    );
+    });
   };
 
   return (
@@ -87,6 +88,18 @@ export function ReopenTicketPanel({
               placeholder="Explique o que ainda precisa ser resolvido..."
               disabled={reopen.isPending}
             />
+            {isStaff ? (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`reopen-public-${ticket.id}`}
+                  checked={reasonPublic}
+                  onCheckedChange={(checked) => setReasonPublic(checked)}
+                />
+                <Label htmlFor={`reopen-public-${ticket.id}`} className="font-normal">
+                  Mostrar o motivo ao consumidor
+                </Label>
+              </div>
+            ) : null}
           </div>
           {validationError ? (
             <p role="alert" className="text-sm text-destructive">
