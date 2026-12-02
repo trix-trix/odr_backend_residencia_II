@@ -205,6 +205,7 @@ describe('authentication', () => {
       name: 'Consumer',
       email: 'consumer@example.com',
       anonymous: false,
+      sessionGeneration: 0,
     });
 
     const me = await visitor.get('/api/auth/me');

@@ -35,6 +35,7 @@ import {
   attachment,
   auditLog,
   category,
+  passwordResetToken,
   company,
   companyBranding,
   consumer,
@@ -140,6 +141,7 @@ export async function startHarness(
     AUTH_KEY_RATE_LIMIT: '1000',
     AUTH_REGISTER_RATE_LIMIT: '1000',
     AUTH_ANONYMOUS_RATE_LIMIT: '1000',
+    AUTH_PASSWORD_RESET_RATE_LIMIT: '1000',
     COMPANY_SIGNUP_RATE_LIMIT: '1000',
     ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
     // Background queue/outbox runners off: tests drain the queue and poll the outbox by hand.
@@ -233,6 +235,7 @@ export async function clearDatabase(db: Database): Promise<void> {
     category,
     employee,
     sector,
+    passwordResetToken,
     consumer,
     role,
     companyBranding,

@@ -23,6 +23,7 @@ const consumer = (): Account => ({
   name: null,
   email: null,
   anonymous: true,
+  sessionGeneration: 0,
 });
 
 const staff = (code: RoleCode, sectorId: string | null): Account => ({

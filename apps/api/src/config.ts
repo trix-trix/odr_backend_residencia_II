@@ -102,6 +102,13 @@ const Environment = z.object({
   AUTH_KEY_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(5),
   AUTH_ANONYMOUS_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  // Both password reset endpoints: asking for a link sends an e-mail, confirming tries a token.
+  AUTH_PASSWORD_RESET_RATE_LIMIT: z.coerce.number().int().positive().default(5),
+  // The web app's absolute origin, for links in e-mails (password reset). No trailing slash.
+  PUBLIC_WEB_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:5173')
+    .transform((value) => value.replace(/\/+$/, '')),
   // Company signups per minute per IP. Each writes a company, three roles and an employee.
   COMPANY_SIGNUP_RATE_LIMIT: z.coerce.number().int().positive().default(3),
   // Sweeping expired uploads and hashing new ones; 0 turns it off.
@@ -191,7 +198,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       key: e.AUTH_KEY_RATE_LIMIT,
       register: e.AUTH_REGISTER_RATE_LIMIT,
       anonymous: e.AUTH_ANONYMOUS_RATE_LIMIT,
+      passwordReset: e.AUTH_PASSWORD_RESET_RATE_LIMIT,
     },
+    publicWebUrl: e.PUBLIC_WEB_URL,
     ai: aiConfig(e),
     signatures: {
       provider: e.SIGNATURE_PROVIDER,

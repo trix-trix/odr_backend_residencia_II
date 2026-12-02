@@ -155,6 +155,9 @@ export const consumer = pgTable(
     keySelector: varchar('key_selector', { length: 32 }),
     keyVerifierHash: varchar('key_verifier_hash', { length: 64 }),
     enabled: boolean('enabled').notNull().default(true),
+    // Raised when every session must end (a password reset); a session holding an older value
+    // is signed out on its next request (see currentAccount).
+    sessionGeneration: integer('session_generation').notNull().default(0),
     createdAt: timestamptz('created_at').notNull(),
     updatedAt: timestamptz('updated_at').notNull(),
   },
@@ -178,6 +181,35 @@ export const consumer = pgTable(
       'consumer_has_a_credential',
       sql`${t.passwordHash} IS NOT NULL OR ${t.keyVerifierHash} IS NOT NULL`,
     ),
+  ],
+);
+
+/**
+ * A pending password reset. Only the SHA-256 of the token is kept, so a database reader cannot use
+ * one; the token itself exists only in the e-mail. Single use, and short-lived.
+ */
+export const passwordResetToken = pgTable(
+  'password_reset_token',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    consumerId: uuid('consumer_id').notNull(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    expiresAt: timestamptz('expires_at').notNull(),
+    usedAt: timestamptz('used_at'),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [
+    // Global: the token is random, like the access-key selector.
+    unique('password_reset_token_hash_unique').on(t.tokenHash),
+    companyOwner('password_reset_token_company_fk', t.companyId),
+    foreignKey({
+      name: 'password_reset_token_consumer_fk',
+      columns: [t.companyId, t.consumerId],
+      foreignColumns: [consumer.companyId, consumer.id],
+    }).onDelete('cascade'),
+    index('password_reset_token_consumer_index').on(t.companyId, t.consumerId),
   ],
 );
 

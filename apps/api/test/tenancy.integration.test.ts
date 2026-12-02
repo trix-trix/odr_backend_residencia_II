@@ -47,6 +47,7 @@ const COMPANY_OWNED = [
   'agreement',
   'agreement_acceptance',
   'audit_log',
+  'password_reset_token',
 ];
 
 /**
