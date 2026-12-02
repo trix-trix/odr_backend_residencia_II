@@ -460,16 +460,20 @@ describe('RootLayout', () => {
     );
   });
 
-  it('gives a visitor sign-in and company sections, and no navigation, in the sheet', async () => {
+  it('gives visitors direct public links without the sidebar or mobile sheet', async () => {
     stubServer(visitante);
     renderApp();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByRole('heading', { name: 'Navegação' })).toBeNull();
-    expect(dialog.getByRole('link', { name: 'Entrar' })).toBeTruthy();
-    expect(dialog.getByRole('link', { name: 'Criar conta' })).toBeTruthy();
-    expect(dialog.getByRole('link', { name: 'Trocar empresa' })).toBeTruthy();
+    const header = within(await screen.findByRole('banner'));
+    expect(await header.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+    expect(header.getByRole('link', { name: 'Criar conta' })).toBeTruthy();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(header.queryByRole('button', { name: 'Abrir menu de navegação' })).toBeNull();
+    const footer = within(screen.getByRole('contentinfo'));
+    expect(footer.getByRole('link', { name: 'Trocar empresa' }).getAttribute('href')).toBe('/');
+    expect(footer.getByRole('link', { name: 'Acesso de funcionários' }).getAttribute('href')).toBe(
+      '/funcionarios',
+    );
   });
 
   it('reserves the place of the navigation while the session loads', async () => {

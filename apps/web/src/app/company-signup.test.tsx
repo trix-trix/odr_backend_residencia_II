@@ -196,13 +196,17 @@ describe('CompanySignup', () => {
     expect(screen.getByText('Confira os campos destacados e tente novamente.')).toBeTruthy();
   });
 
-  it('can be opened from CompanyEntry and return back to company access', () => {
-    render(<CompanyEntry />);
+  it('links to company signup and offers a return to company access', () => {
+    const { rerender } = render(<CompanyEntry />);
+    expect(screen.getByRole('link', { name: 'Cadastrar nova empresa' }).getAttribute('href')).toBe(
+      '/cadastro-empresa',
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar nova empresa' }));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    rerender(<CompanyEntry signup />);
     expect(screen.getByRole('heading', { name: 'Cadastrar nova empresa' })).toBeTruthy();
-
     fireEvent.click(screen.getByRole('button', { name: 'Voltar para acessar empresa' }));
-    expect(screen.getByRole('heading', { name: 'Acessar uma empresa' })).toBeTruthy();
+    expect(assign).toHaveBeenCalledWith('/');
   });
 });

@@ -59,6 +59,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('RegisterForm', () => {
+  it('toggles password visibility from the keyboard without submitting', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const { password } = fields();
+
+    await user.type(password, 'senha-forte-2026');
+    expect(password.getAttribute('type')).toBe('password');
+
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mostrar senha' }));
+    await user.keyboard('{Enter}');
+    expect(password.getAttribute('type')).toBe('text');
+
+    await user.keyboard(' ');
+    expect(password.getAttribute('type')).toBe('password');
+    expect((password as HTMLInputElement).value).toBe('senha-forte-2026');
+    expect(register).not.toHaveBeenCalled();
+  });
+
   it('shows the password rule as an error when the field is left with a short value', async () => {
     renderForm();
     const { password } = fields();

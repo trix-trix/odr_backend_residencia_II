@@ -23,6 +23,7 @@ import { RegisterPage } from '@/pages/register-page';
 import { ReportsPage } from '@/pages/reports-page';
 import { RolesAdminPage } from '@/pages/roles-admin-page';
 import { SectorsAdminPage } from '@/pages/sectors-admin-page';
+import { StaffLoginPage } from '@/pages/staff-login-page';
 import { StaffTicketsPage } from '@/pages/staff-tickets-page';
 import { StaffReplyPage } from '@/pages/staff-reply-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
@@ -56,6 +57,14 @@ const loginRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => loginSearch.parse(search),
   head: () => ({ meta: [{ title: formatTitle('Entrar') }] }),
   component: LoginPage,
+});
+
+const staffLoginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/funcionarios',
+  beforeLoad: requireGuest,
+  head: () => ({ meta: [{ title: formatTitle('Acesso de funcionários') }] }),
+  component: StaffLoginPage,
 });
 
 const registerRoute = createRoute({
@@ -213,6 +222,7 @@ const brandingAdminRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   homeRoute,
   loginRoute,
+  staffLoginRoute,
   registerRoute,
   anonymousRoute,
   keyLoginRoute,

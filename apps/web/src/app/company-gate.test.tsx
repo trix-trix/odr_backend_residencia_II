@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
@@ -52,8 +51,8 @@ it('renders the app, under the base path, for a known company', async () => {
   );
   expect(await screen.findByRole('link', { name: 'Acme' })).toBeTruthy();
   expect(router.history.location.pathname).toBe('/e/ghost/');
-  await userEvent.click(screen.getByRole('button', { name: 'Opções da empresa' }));
-  expect(
-    (await screen.findByRole('menuitem', { name: 'Trocar empresa' })).getAttribute('href'),
-  ).toBe('/');
+  expect(screen.getByRole('link', { name: 'Trocar empresa' }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: 'Acesso de funcionários' }).getAttribute('href')).toBe(
+    '/e/ghost/funcionarios',
+  );
 });
