@@ -47,6 +47,7 @@ function toAdminResponse(
     tradeName: current.tradeName,
     cpfCnpj: current.cpfCnpj,
     updatedAt: row?.updatedAt.toISOString() ?? null,
+    version: row?.version ?? null,
   };
 }
 
@@ -57,6 +58,9 @@ async function saveBranding(
   patch: UpdateCompanyBrandingRequest,
 ): Promise<CompanyBrandingRow> {
   const existing = await readBranding(tx);
+  if (patch.version !== undefined && patch.version !== (existing?.version ?? null)) {
+    throw changedMeanwhile();
+  }
   const now = new Date();
   if (!existing) {
     const [created] = await tx

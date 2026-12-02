@@ -16,14 +16,18 @@ import { sector } from '../../db/schema';
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import type { Account } from '../auth/account';
+import { assertExpectedVersion } from '../../lib/expected-version';
 
 const access = { permission: 'SECTOR_MANAGE' } as const;
+
+const sectorChanged = 'The sector changed meanwhile; reload and try again';
 
 const selection = {
   id: sector.id,
   name: sector.name,
   description: sector.description,
   enabled: sector.enabled,
+  version: sector.version,
 };
 
 // Writes need SECTOR_MANAGE, and the role's scope bounds to what: only INSTALLATION
@@ -112,6 +116,7 @@ export const sectorRoutes: FastifyPluginAsyncZod = async (app) => {
           if (!current) {
             throw httpErrors.notFound('Sector not found');
           }
+          assertExpectedVersion(patch.version, current.version, sectorChanged);
           const [updated] = await tx
             .update(sector)
             .set({
@@ -124,7 +129,7 @@ export const sectorRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(sector.id, id), eq(sector.version, current.version)))
             .returning(selection);
           if (!updated) {
-            throw httpErrors.conflict('The sector changed meanwhile; reload and try again');
+            throw httpErrors.conflict(sectorChanged);
           }
           return updated;
         });

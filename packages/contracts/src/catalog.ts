@@ -4,6 +4,7 @@
 // (SECTOR_MANAGE; a holder whose scope is not INSTALLATION edits only their own sector).
 import { z } from 'zod';
 
+import { RowVersion, changesSomething } from './common';
 import { TicketPriority } from './enums';
 
 export const CategoryResponse = z.object({
@@ -13,6 +14,7 @@ export const CategoryResponse = z.object({
   defaultSectorId: z.uuid().nullable(),
   defaultPriority: TicketPriority.nullable(),
   enabled: z.boolean(),
+  version: RowVersion,
 });
 export type CategoryResponse = z.infer<typeof CategoryResponse>;
 
@@ -29,8 +31,8 @@ export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequest>;
 
 /** A PATCH: every field is optional, and an empty body is rejected. */
 export const UpdateCategoryRequest = CreateCategoryRequest.partial()
-  .extend({ enabled: z.boolean().optional() })
-  .refine((value) => Object.keys(value).length > 0, {
+  .extend({ enabled: z.boolean().optional(), version: RowVersion.optional() })
+  .refine(changesSomething, {
     message: 'Send at least one field to change.',
   });
 export type UpdateCategoryRequest = z.infer<typeof UpdateCategoryRequest>;
@@ -40,6 +42,7 @@ export const SectorResponse = z.object({
   name: z.string(),
   description: z.string().nullable(),
   enabled: z.boolean(),
+  version: RowVersion,
 });
 export type SectorResponse = z.infer<typeof SectorResponse>;
 
@@ -54,8 +57,8 @@ export type CreateSectorRequest = z.infer<typeof CreateSectorRequest>;
 
 /** A PATCH: every field is optional, and an empty body is rejected. */
 export const UpdateSectorRequest = CreateSectorRequest.partial()
-  .extend({ enabled: z.boolean().optional() })
-  .refine((value) => Object.keys(value).length > 0, {
+  .extend({ enabled: z.boolean().optional(), version: RowVersion.optional() })
+  .refine(changesSomething, {
     message: 'Send at least one field to change.',
   });
 export type UpdateSectorRequest = z.infer<typeof UpdateSectorRequest>;

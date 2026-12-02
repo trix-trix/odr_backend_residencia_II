@@ -85,3 +85,15 @@ export const ActorRef = z.object({
   name: z.string().nullable(),
 });
 export type ActorRef = z.infer<typeof ActorRef>;
+
+/**
+ * A row's optimistic-concurrency version, returned with records an administrator edits. An update
+ * that sends it is refused with 409 when the row has changed since it was read; omitting it skips
+ * the check.
+ */
+export const RowVersion = z.number().int().min(0);
+
+/** For a PATCH refinement: true when the body changes something besides the expected version. */
+export function changesSomething(value: object): boolean {
+  return Object.keys(value).some((key) => key !== 'version');
+}

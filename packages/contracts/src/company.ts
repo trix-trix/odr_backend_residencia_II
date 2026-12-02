@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { RowVersion, changesSomething } from './common';
+
 /**
  * The header every request but a few carries its company's slug in. Gov.br login
  * starts from a browser navigation, which cannot set headers, and takes
@@ -163,6 +165,8 @@ export const AdminCompanyBrandingResponse = CompanyBranding.extend({
   tradeName: z.string(),
   cpfCnpj: z.string(),
   updatedAt: z.iso.datetime().nullable(),
+  /** Null until the first edit creates the branding row. */
+  version: RowVersion.nullable(),
 });
 export type AdminCompanyBrandingResponse = z.infer<typeof AdminCompanyBrandingResponse>;
 
@@ -175,9 +179,11 @@ export const UpdateCompanyBrandingRequest = z
     backgroundColor: HexColor.nullable(),
     termsOfUse: z.string().trim().max(BRANDING_TERMS_MAX_LENGTH).nullable(),
     supportChannels: z.string().trim().max(BRANDING_SUPPORT_CHANNELS_MAX_LENGTH).nullable(),
+    /** The version read; `null` expects that no branding has been saved yet. */
+    version: RowVersion.nullable(),
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine(changesSomething, {
     message: 'Send at least one field to change.',
   });
 export type UpdateCompanyBrandingRequest = z.infer<typeof UpdateCompanyBrandingRequest>;

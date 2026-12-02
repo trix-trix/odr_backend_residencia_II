@@ -21,11 +21,14 @@ import {
   lockAdministrators,
 } from '../permissions/lockout';
 import { fromMask, toMask, unknownBits } from '../permissions/permissions';
+import { assertExpectedVersion } from '../../lib/expected-version';
 
 const access = { permission: 'INSTALLATION_CONFIGURE' } as const;
 
 const configureNeedsInstallation =
   'A role that holds INSTALLATION_CONFIGURE must have the INSTALLATION scope';
+
+const roleChanged = 'The role changed meanwhile; reload and try again';
 
 const toResponse = (found: Role): RoleDetail => ({
   id: found.id,
@@ -35,6 +38,7 @@ const toResponse = (found: Role): RoleDetail => ({
   permissions: fromMask(found.permissionMask),
   description: found.description,
   systemRole: found.systemRole,
+  version: found.version,
 });
 
 export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -74,6 +78,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
             if (!current) {
               throw httpErrors.notFound('Role not found');
             }
+            assertExpectedVersion(patch.version, current.version, roleChanged);
             if (narrows && keepsConfigure(current.permissionMask)) {
               throw httpErrors.conflict(configureNeedsInstallation);
             }
@@ -89,7 +94,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
               .where(and(eq(role.id, current.id), eq(role.version, current.version)))
               .returning();
             if (!updated) {
-              throw httpErrors.conflict('The role changed meanwhile; reload and try again');
+              throw httpErrors.conflict(roleChanged);
             }
             await recordAuditEvent(tx, companyId, {
               employeeId: accountOf(request).id,
@@ -139,6 +144,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
           if (!current) {
             throw httpErrors.notFound('Role not found');
           }
+          assertExpectedVersion(request.body.version, current.version, roleChanged);
           if (keepsConfigure(requested) && current.scope !== CONFIGURE_SCOPE) {
             throw httpErrors.conflict(configureNeedsInstallation);
           }
@@ -152,7 +158,7 @@ export const roleRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(and(eq(role.id, current.id), eq(role.version, current.version)))
             .returning();
           if (!updated) {
-            throw httpErrors.conflict('The role changed meanwhile; reload and try again');
+            throw httpErrors.conflict(roleChanged);
           }
           if (dropsConfigure) {
             await assertAdministratorRemains(tx, companyId);
