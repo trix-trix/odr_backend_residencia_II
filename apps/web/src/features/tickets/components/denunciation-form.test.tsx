@@ -49,6 +49,7 @@ function renderDenunciar(session: AuthSessionResponse) {
             defaultSectorId: null,
             defaultPriority: 'HIGH',
             enabled: true,
+            version: 0,
           },
         ]);
       }

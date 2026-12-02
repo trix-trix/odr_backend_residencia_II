@@ -55,6 +55,7 @@ const categoria: CategoryResponse = {
   defaultSectorId: SETOR_ID,
   defaultPriority: 'HIGH',
   enabled: true,
+  version: 0,
 };
 
 const setor: SectorResponse = {
@@ -62,6 +63,7 @@ const setor: SectorResponse = {
   name: 'Atendimento ao cliente',
   description: null,
   enabled: true,
+  version: 0,
 };
 
 interface Chamada {
@@ -158,7 +160,7 @@ describe('CategoriesAdminPage', () => {
     await waitFor(() => expect(chamadas.some((c) => c.method === 'PATCH')).toBe(true));
     const patch = chamadas.find((c) => c.method === 'PATCH');
     expect(patch?.url).toBe(`/api/admin/categories/${CATEGORIA_ID}`);
-    expect(patch?.body).toEqual({ enabled: false });
+    expect(patch?.body).toEqual({ enabled: false, version: 0 });
   });
 
   it('blocks an empty name in the create form and sends nothing', async () => {
@@ -218,6 +220,7 @@ describe('CategoriesAdminPage', () => {
       description: 'Valores cobrados a mais',
       defaultSectorId: SETOR_ID,
       defaultPriority: 'HIGH',
+      version: 0,
     });
   });
 
@@ -235,6 +238,22 @@ describe('CategoriesAdminPage', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('tells the administrator when someone else saved the category first', async () => {
+    renderApp({
+      atualizar: () => json({ message: 'changed', fieldErrors: {}, code: 'VERSION_CONFLICT' }, 409),
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        'Outra pessoa alterou isto antes de você. Atualize a página para ver a versão mais recente.',
+      ),
+    ).toBeTruthy();
   });
 
   it('shows the empty state when there are no categories', async () => {

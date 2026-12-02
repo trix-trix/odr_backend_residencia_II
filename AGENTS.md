@@ -354,7 +354,10 @@ and read nothing from a request body but fields the contracts declare. A
 reference in a body (`roleId`, `sectorId`, `defaultSectorId`) to a row of
 another company or none is `400`; an id in the path is `404`. Updates read the
 row, then `UPDATE … WHERE version = <read>`, and answer `409` when it changed
-in between; the contracts carry no version, so a client cannot send a stale one.
+in between. Their responses carry `version`, and a PATCH (or the role permissions
+PUT) may send the one it read: a mismatch is `409` with code `VERSION_CONFLICT`
+(`assertExpectedVersion` in `lib/expected-version.ts`), and the admin screens always
+send it.
 
 Login replaces the session (`establishSession`), which rotates its id and
 discards the CSRF secret with it; the principal stored in Redis never carries a

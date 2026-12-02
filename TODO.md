@@ -470,16 +470,15 @@ WebSocket signaling later, using separate keys/channels.
   `SECTOR_MANAGE`. `GET /api/company/sectors` lists every sector to any employee.
   The Setores screen offers Novo only to an `INSTALLATION`-scoped holder and
   Editar/Ativar only on the holder's own sector, matching the API.
-- [ ] The admin PATCH routes are optimistic only within one request (read, then
-  `UPDATE … WHERE version`): the contracts carry no `version`, so a form that sat
-  open cannot detect another administrator's edit. Add `version` to the responses
-  and an optional one to the requests if that matters.
+- [x] The admin PATCH routes detect an edit made while a form sat open: responses
+  carry `version`, the screens send it back, and a mismatch is 409
+  `VERSION_CONFLICT`.
 
 ## Product decisions, 2026-12-02
 
 Settled by the product owner; each still needs implementing unless marked done.
 
-- **Concurrent admin edits:** responses for categories, sectors, employees, roles and
+- **Concurrent admin edits (done):** responses for categories, sectors, employees, roles and
   branding carry `version`; PATCH accepts an optional `version` and answers 409 when it
   no longer matches. Supersedes "the contracts carry no version".
 - **Password recovery:** e-mail reset link with a single-use hashed token (~30 min),

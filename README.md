@@ -672,6 +672,13 @@ one); `409` for a duplicate (employee CPF per company, role, sector or category
 name per company), for a row that changed between being read and written, and
 for the lockout guard below.
 
+**Concurrent edits.** Sectors, categories, employees, roles and the admin
+branding carry `version` (branding's is `null` before the first edit). Every
+PATCH, and the role permissions PUT, may send the `version` it read; when the row
+has changed since, the answer is `409` with `code: "VERSION_CONFLICT"`, and the
+same code marks a write that lost a race with another. A body holding only
+`version` is `400`, like `{}`. Omitting it skips the check.
+
 **Lockout guard.** A change that would leave the company with no enabled
 employee whose role holds `INSTALLATION_CONFIGURE` is `409`: disabling an
 employee, moving one to another role, or replacing a role's permissions without

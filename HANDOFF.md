@@ -114,7 +114,6 @@ mediator via the assignee picker.
 
 ## Known open items
 
-- **Admin forms:** the contracts carry no `version`, so a stale form cannot detect a concurrent edit.
 - **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.

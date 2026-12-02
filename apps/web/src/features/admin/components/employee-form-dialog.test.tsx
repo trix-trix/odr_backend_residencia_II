@@ -27,6 +27,7 @@ const role: RoleDetail = {
   permissions: ['TICKET_RESPOND'],
   description: null,
   systemRole: false,
+  version: 0,
 };
 
 const sector: SectorResponse = {
@@ -34,6 +35,7 @@ const sector: SectorResponse = {
   name: 'Atendimento ao cliente',
   description: null,
   enabled: true,
+  version: 0,
 };
 
 const disabledSector: SectorResponse = {
@@ -41,6 +43,7 @@ const disabledSector: SectorResponse = {
   name: 'Cobrança antiga',
   description: null,
   enabled: false,
+  version: 0,
 };
 
 const employee: EmployeeResponse = {
@@ -53,6 +56,7 @@ const employee: EmployeeResponse = {
   sectorName: 'Atendimento ao cliente',
   enabled: true,
   createdAt: new Date(2026, 8, 1, 9, 0).toISOString(),
+  version: 0,
 };
 
 const REQUIRED = 'Preencha este campo.';
@@ -170,6 +174,7 @@ describe('EmployeeFormDialog', () => {
       roleId: role.id,
       sectorId: sector.id,
       enabled: true,
+      version: 0,
     });
   });
 
