@@ -4,8 +4,8 @@ Where the work stands and what comes next, for whoever (or whichever agent) pick
 [AGENTS.md](AGENTS.md) for the rules and [TODO.md](TODO.md) for the full backlog; this file is the
 short version. Update it when you stop, in the same commit as the work.
 
-Last updated 2026-11-25, after merging WebSockets (#27), presentation demo polish (#29), and
-optional AI assistance (#28).
+Last updated 2026-12-02, after the public screens redesign (#39), the audit log screen and the
+focus-ring contrast fix.
 
 ## State
 
@@ -48,7 +48,10 @@ What exists:
   opened on resolve, non-blocking) and web survey UI (PRs #16, #21); scope-bounded
   `GET /api/reports/dashboard` and web reports dashboard page (PRs #16, #22).
 - **Administration:** employees, roles and permissions, categories, sectors (sector writes gated by
-  scope, PR #18), branding.
+  scope, PR #18), branding, and a read-only audit log (`/administracao/auditoria`, over
+  `GET /api/admin/audit`) of employee and role changes and report exports.
+- **Later additions:** formal ticket state machine with SLA badges and reopening, the `/denunciar`
+  intake, anonymous-account upgrade, electronic agreement signatures, CSV report export.
 - **AI assistance (optional):** off by default (`AI_PROVIDER=disabled`); supports `mock`, `gemini`
   and `openai` for consumer complaint drafting/categorization/moderation, staff case summaries, and
   toned reply drafts, with LGPD redaction before external calls (`modules/ai`, `src/ai/`).
@@ -114,7 +117,6 @@ mediator via the assignee picker.
 - **Admin forms:** the contracts carry no `version`, so a stale form cannot detect a concurrent edit.
 - **Ticket events:** the event `note` reaches consumers, with no internal/public split.
 - **Notifications:** submission reuses the `STATUS_CHANGED` type.
-- **Focus ring:** the theme's ring colour may be too faint on white.
 - **Gov.br:** never run against the real provider; the selo (confiability level) is not checked.
 - **Undecided product rules:** password recovery, how an anonymous consumer adds contact details.
 - **AI support:** optional assistance exists (consumer suggestions, staff summaries and toned

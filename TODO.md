@@ -468,8 +468,8 @@ WebSocket signaling later, using separate keys/channels.
   Funcionários and Cargos e permissões now need `INSTALLATION_CONFIGURE` in the
   section list, route guards, header link and landing page; Setores keeps
   `SECTOR_MANAGE`. `GET /api/company/sectors` lists every sector to any employee.
-  Open: the Setores screen still offers Novo, Editar and Ativar/Desativar to a
-  sector-scoped manager, whose writes the API refuses (403/404).
+  The Setores screen offers Novo only to an `INSTALLATION`-scoped holder and
+  Editar/Ativar only on the holder's own sector, matching the API.
 - [ ] The admin PATCH routes are optimistic only within one request (read, then
   `UPDATE … WHERE version`): the contracts carry no `version`, so a form that sat
   open cannot detect another administrator's edit. Add `version` to the responses
