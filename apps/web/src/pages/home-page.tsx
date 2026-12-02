@@ -30,6 +30,8 @@ import { formatDateTime } from '@/lib/format';
 import { mediationEnabled } from '@/lib/features';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
+import { VisitorHome } from './visitor-home';
+
 const RECENT_TICKETS_PAGE_SIZE = 5;
 const COUNT_PAGE_SIZE = 1;
 
@@ -56,66 +58,6 @@ function HomeSkeleton() {
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-32 w-full" />
     </SkeletonGroup>
-  );
-}
-
-function VisitorHome() {
-  return (
-    <div className="flex flex-col gap-8">
-      <PageHeading
-        title="Resolva seu conflito com segurança"
-        description="Registre uma reclamação com ou sem login e acompanhe o andamento em um só lugar."
-      />
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Registrar uma reclamação</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Sem login, você recebe um código ao final para acompanhar seu caso.
-            </p>
-            <Link to="/anonimo" className={buttonVariants()}>
-              Continuar sem login
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Acompanhar com código</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Já registrou um caso sem login? Use o código recebido ao final.
-            </p>
-            <Link to="/chave" className={buttonVariants({ variant: 'outline' })}>
-              Informar código de acesso
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <h2 className="font-heading text-base font-medium">Tenho conta</h2>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              Entre para ver e acompanhar suas reclamações.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/entrar" className={buttonVariants()}>
-                Entrar
-              </Link>
-              <Link to="/cadastro" className={buttonVariants({ variant: 'outline' })}>
-                Criar conta
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
   );
 }
 

@@ -120,21 +120,15 @@ afterEach(() => {
 });
 
 describe('KeyLoginPage', () => {
-  it('shows the heading and the links to anonymous access and to e-mail sign-in', async () => {
+  it('offers a return to the portal from code access', async () => {
     stubApi(() => json(ANONYMOUS_ACCOUNT));
     renderAt('/chave');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Informar código de acesso' }),
     ).toBeTruthy();
-    expect(screen.queryByLabelText(/opcional/i)).toBeNull();
-    // The root layout's navigation repeats this link, so every match must point to the same route.
-    const anonymousLinks = screen.getAllByRole('link', { name: 'Continuar sem login' });
-    expect(anonymousLinks.length).toBeGreaterThan(0);
-    for (const link of anonymousLinks) expect(link.getAttribute('href')).toBe('/anonimo');
-    expect(screen.getByRole('link', { name: 'Entrar com e-mail' }).getAttribute('href')).toBe(
-      '/entrar',
-    );
+    expect(screen.getByLabelText('Código de acompanhamento')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Voltar ao portal' }).getAttribute('href')).toBe('/');
   });
 
   it('signs in with the tracking code and goes straight to the ticket', async () => {

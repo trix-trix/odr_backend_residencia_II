@@ -11,6 +11,7 @@ import { toFormFailure } from '@/lib/form-errors';
 import { type FieldErrors, validate } from '@/lib/validate';
 
 import { useRegister } from '../queries';
+import { PasswordInput } from './password-input';
 
 type Field = keyof RegisterRequest;
 
@@ -130,10 +131,8 @@ export function RegisterForm({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-password`}>Senha</Label>
-        <Input
+        <PasswordInput
           id={`${id}-password`}
-          name="password"
-          type="password"
           autoComplete="new-password"
           value={values.password}
           onChange={update('password')}

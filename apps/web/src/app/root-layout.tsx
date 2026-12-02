@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3Icon,
   ChevronDownIcon,
@@ -14,10 +14,11 @@ import {
   XIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 
 import type { AccountResponse } from '@residencia/contracts';
 
+import { PublicMark } from '@/components/public/public-ui';
 import { QueryError } from '@/components/query-error';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -48,7 +49,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
-import { isSafeHttpUrl } from '@/features/branding/apply-branding';
+import { isSafeHttpUrl, isValidHexColor } from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
@@ -349,10 +350,33 @@ export function RootLayout() {
   const account = data?.authenticated ? data.account : null;
   useNotificationStream(account);
   const visitor = data !== undefined && !data.authenticated;
+  const routeId = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
+  const onPortal = routeId === '/';
+  const redesigned =
+    visitor &&
+    (onPortal ||
+      routeId === '/entrar' ||
+      routeId === '/cadastro' ||
+      routeId === '/chave' ||
+      routeId === '/anonimo' ||
+      routeId === '/funcionarios');
   const entries = data === undefined ? [] : navigationFor(account);
 
   const brandingData = branding.data;
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
+  const publicTheme = {
+    ...(!isValidHexColor(brandingData?.primaryColor) && {
+      '--primary': '#2454d6',
+      '--primary-foreground': '#ffffff',
+    }),
+    ...(isValidHexColor(brandingData?.secondaryColor) && {
+      '--portal-art-accent': 'var(--secondary)',
+      '--portal-art-accent-foreground': 'var(--secondary-foreground)',
+    }),
+    ...(isValidHexColor(brandingData?.backgroundColor) && {
+      '--portal-background': brandingData.backgroundColor,
+    }),
+  } as CSSProperties;
   const logoUrl = brandingData?.logoUrl ?? null;
   const showLogo = logoUrl !== null && isSafeHttpUrl(logoUrl) && failedLogoUrl !== logoUrl;
   const termsOfUse = brandingData?.termsOfUse?.trim() || null;
@@ -372,7 +396,10 @@ export function RootLayout() {
   }
 
   return (
-    <div className="flex min-h-svh bg-muted">
+    <div
+      className={cn('flex min-h-svh', visitor ? 'public-shell' : 'bg-muted')}
+      style={visitor ? publicTheme : undefined}
+    >
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:ring-2 focus:ring-ring"
@@ -382,120 +409,149 @@ export function RootLayout() {
       <DocumentTitle />
       <CompanyBrandingEffect />
 
-      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
-        <div className="flex h-16 items-center gap-3 border-b px-6">
-          {showLogo ? (
-            <img
-              src={logoUrl}
-              alt={companyDisplayName ? `Logo de ${companyDisplayName}` : 'Logo da empresa'}
-              className="h-8 max-w-40 object-contain"
-              onError={() => setFailedLogoUrl(logoUrl)}
-            />
-          ) : (
-            <>
-              <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                O
-              </span>
-              <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
-            </>
-          )}
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-5">
-          {data !== undefined && entries.length > 0 ? (
-            <>
-              <SectionHeading>Navegação</SectionHeading>
-              <PrimaryNavigation entries={entries} />
-            </>
-          ) : data === undefined && !session.isError ? (
-            <Skeleton aria-hidden="true" className="mx-2 h-8 w-48" />
-          ) : null}
-        </div>
-        {account !== null ? (
-          <div className="border-t p-3">
-            <Button
-              variant="ghost"
-              className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
-              disabled={logout.isPending}
-              onClick={signOut}
-            >
-              <LogOutIcon aria-hidden="true" className="size-4" />
-              Sair
-            </Button>
+      {!visitor && (
+        <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
+          <div className="flex h-16 items-center gap-3 border-b px-6">
+            {showLogo ? (
+              <img
+                src={logoUrl}
+                alt={companyDisplayName ? `Logo de ${companyDisplayName}` : 'Logo da empresa'}
+                className="h-8 max-w-40 object-contain"
+                onError={() => setFailedLogoUrl(logoUrl)}
+              />
+            ) : (
+              <>
+                <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                  O
+                </span>
+                <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+              </>
+            )}
           </div>
-        ) : null}
-      </aside>
+          <div className="flex-1 overflow-y-auto px-3 py-5">
+            {data !== undefined && entries.length > 0 ? (
+              <>
+                <SectionHeading>Navegação</SectionHeading>
+                <PrimaryNavigation entries={entries} />
+              </>
+            ) : data === undefined && !session.isError ? (
+              <Skeleton aria-hidden="true" className="mx-2 h-8 w-48" />
+            ) : null}
+          </div>
+          {account !== null ? (
+            <div className="border-t p-3">
+              <Button
+                variant="ghost"
+                className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
+                disabled={logout.isPending}
+                onClick={signOut}
+              >
+                <LogOutIcon aria-hidden="true" className="size-4" />
+                Sair
+              </Button>
+            </div>
+          ) : null}
+        </aside>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b bg-background">
-          <div className="flex min-h-16 items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
-            {data !== undefined ? (
-              <MobileMenu
-                entries={entries}
-                account={account}
-                signingOut={logout.isPending}
-                onSignOut={signOut}
-              />
-            ) : null}
-            <div className="min-w-0 flex-1">
-              <CompanyGroup />
-            </div>
-
-            <div className="hidden shrink-0 items-center gap-2 lg:flex">
-              {account !== null ? (
-                <>
-                  <NotificationsLink variant="icon" />
-                  <AccountMenu
-                    account={account}
-                    signingOut={logout.isPending}
-                    onSignOut={signOut}
+        {visitor ? (
+          <header className="public-header">
+            <div className="public-container public-header-inner">
+              <Link to="/" className="public-brand">
+                {showLogo ? (
+                  <img
+                    src={logoUrl}
+                    alt=""
+                    className="public-company-logo"
+                    onError={() => setFailedLogoUrl(logoUrl)}
                   />
-                </>
-              ) : visitor ? (
-                <>
-                  <Link
-                    to="/entrar"
-                    className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-                  >
+                ) : (
+                  <PublicMark />
+                )}
+                <span>{companyDisplayName ?? data.company.name}</span>
+              </Link>
+              {onPortal && (
+                <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <Link to="/entrar" className="public-link">
                     Entrar
                   </Link>
-                  <Link to="/cadastro" className={buttonVariants({ size: 'sm' })}>
+                  <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
                     Criar conta
                   </Link>
-                </>
-              ) : session.isPending ? (
-                <Skeleton aria-hidden="true" className="h-7 w-24" />
+                </nav>
+              )}
+            </div>
+          </header>
+        ) : (
+          <header className="border-b bg-background">
+            <div className="flex min-h-16 items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
+              {data !== undefined ? (
+                <MobileMenu
+                  entries={entries}
+                  account={account}
+                  signingOut={logout.isPending}
+                  onSignOut={signOut}
+                />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <CompanyGroup />
+              </div>
+
+              <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                {account !== null ? (
+                  <>
+                    <NotificationsLink variant="icon" />
+                    <AccountMenu
+                      account={account}
+                      signingOut={logout.isPending}
+                      onSignOut={signOut}
+                    />
+                  </>
+                ) : session.isPending ? (
+                  <Skeleton aria-hidden="true" className="h-7 w-24" />
+                ) : null}
+              </div>
+
+              {data === undefined && session.isError ? (
+                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  Não foi possível carregar o menu.
+                  <Button variant="link" size="sm" onClick={() => void session.refetch()}>
+                    Recarregar
+                  </Button>
+                </p>
               ) : null}
             </div>
-
-            {data === undefined && session.isError ? (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                Não foi possível carregar o menu.
-                <Button variant="link" size="sm" onClick={() => void session.refetch()}>
-                  Recarregar
-                </Button>
-              </p>
+            {logout.isError ? (
+              <div className="px-4 pb-3 sm:px-6 lg:px-8">
+                <QueryError
+                  message={messageForError(logout.error, 'Não foi possível sair. Tente de novo.')}
+                  onRetry={signOut}
+                />
+              </div>
             ) : null}
-          </div>
-          {logout.isError ? (
-            <div className="px-4 pb-3 sm:px-6 lg:px-8">
-              <QueryError
-                message={messageForError(logout.error, 'Não foi possível sair. Tente de novo.')}
-                onRetry={signOut}
-              />
-            </div>
-          ) : null}
-        </header>
+          </header>
+        )}
 
         <main
           id="conteudo"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8"
+          className={cn(
+            'flex w-full flex-1 flex-col outline-none',
+            redesigned ? 'min-w-0' : 'mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8',
+          )}
         >
           <Outlet />
         </main>
 
-        <footer className="border-t bg-background">
-          <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+        <footer className={visitor ? 'public-footer' : 'border-t bg-background'}>
+          <div
+            className={
+              visitor
+                ? 'public-container public-footer-inner'
+                : 'mx-auto flex w-full max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8'
+            }
+          >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {companyDisplayName ? (
                 <>
@@ -505,13 +561,17 @@ export function RootLayout() {
               ) : null}
               <span>Atendimento por ODRCOM Residência</span>
             </div>
-            {termsOfUse || supportChannels ? (
-              <div className="flex flex-wrap items-center gap-4">
+            {visitor || termsOfUse || supportChannels ? (
+              <div className={cn('flex flex-wrap items-center', visitor ? 'gap-x-4' : 'gap-4')}>
                 {termsOfUse ? (
                   <button
                     type="button"
                     onClick={() => setFooterDialog('terms')}
-                    className="cursor-pointer underline-offset-4 hover:text-foreground hover:underline"
+                    className={
+                      visitor
+                        ? 'public-link cursor-pointer'
+                        : 'cursor-pointer underline-offset-4 hover:text-foreground hover:underline'
+                    }
                   >
                     Termos de uso
                   </button>
@@ -520,11 +580,25 @@ export function RootLayout() {
                   <button
                     type="button"
                     onClick={() => setFooterDialog('support')}
-                    className="cursor-pointer underline-offset-4 hover:text-foreground hover:underline"
+                    className={
+                      visitor
+                        ? 'public-link cursor-pointer'
+                        : 'cursor-pointer underline-offset-4 hover:text-foreground hover:underline'
+                    }
                   >
                     Canais de atendimento
                   </button>
                 ) : null}
+                {visitor && (
+                  <>
+                    <Link to="/funcionarios" className="public-link public-staff-link">
+                      Acesso de funcionários
+                    </Link>
+                    <a href="/" className="public-link">
+                      Trocar empresa
+                    </a>
+                  </>
+                )}
               </div>
             ) : null}
           </div>

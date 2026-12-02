@@ -11,7 +11,7 @@ afterEach(() => {
 
 function enter(value: string) {
   fireEvent.change(screen.getByLabelText('Endereço da empresa'), { target: { value } });
-  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Acessar portal' }));
 }
 
 it('shows an error and stays when the server does not know the company', async () => {
@@ -66,7 +66,7 @@ it('offers the way back to the company the visitor came from', () => {
 it('has no way back without a company referrer', () => {
   vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://example.com/e/acme/');
   render(<CompanyEntry />);
-  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('link', { name: /^Voltar para/ })).toBeNull();
 });
 
 it('names the unknown company and keeps the form', () => {

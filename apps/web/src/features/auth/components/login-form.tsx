@@ -11,6 +11,8 @@ import { useLogin } from '@/features/auth/queries';
 import { toFormFailure } from '@/lib/form-errors';
 import { validate, type FieldErrors } from '@/lib/validate';
 
+import { PasswordInput } from './password-input';
+
 interface LoginFormProps {
   onSuccess: (account: AccountResponse) => void;
 }
@@ -68,7 +70,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
           onChange={(event) => setEmail(event.target.value)}
         />
         {emailError && (
-          <p id={`${id}-email-error`} className="text-sm text-destructive">
+          <p id={`${id}-email-error`} role="alert" className="text-sm text-destructive">
             {emailError}
           </p>
         )}
@@ -76,10 +78,8 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-password`}>Senha</Label>
-        <Input
+        <PasswordInput
           id={`${id}-password`}
-          name="password"
-          type="password"
           autoComplete="current-password"
           value={password}
           aria-invalid={passwordError ? true : undefined}
@@ -87,7 +87,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
           onChange={(event) => setPassword(event.target.value)}
         />
         {passwordError && (
-          <p id={`${id}-password-error`} className="text-sm text-destructive">
+          <p id={`${id}-password-error`} role="alert" className="text-sm text-destructive">
             {passwordError}
           </p>
         )}

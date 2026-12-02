@@ -34,7 +34,11 @@ setSessionExpiredHandler(() => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      {company ? <CompanyGate router={router} slug={company} /> : <CompanyEntry />}
+      {company ? (
+        <CompanyGate router={router} slug={company} />
+      ) : (
+        <CompanyEntry signup={/^\/cadastro-empresa\/?$/.test(window.location.pathname)} />
+      )}
     </QueryClientProvider>
   </StrictMode>,
 );
