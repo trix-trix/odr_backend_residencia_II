@@ -96,6 +96,9 @@ function stubServer(
     }
     if (url === '/api/auth/csrf') return json({ headerName: 'X-CSRF-TOKEN', token: 't' });
     if (url === '/api/notifications/unread-count') return json({ count: 2 });
+    if (url.startsWith('/api/tickets?') || url.startsWith('/api/notifications?')) {
+      return json({ data: [], pagination: { page: 1, pageSize: 5, total: 0, totalPages: 0 } });
+    }
     if (url === '/api/auth/logout' && method === 'POST') {
       return new Response(null, { status: options.logoutFails ? 500 : 204 });
     }
@@ -130,14 +133,23 @@ afterEach(() => {
 });
 
 describe('RootLayout', () => {
-  it('uses a white branded sidebar and keeps sign-out at its bottom', async () => {
+  it('uses the consumer navigation with a collapsible sidebar and sign-out', async () => {
     stubServer(autenticada);
     renderApp();
 
-    const sidebar = await screen.findByRole('complementary');
-    expect(sidebar.className).toContain('bg-white');
-    expect(within(sidebar).getByText('ODR').className).toContain('text-primary');
-    expect(await within(sidebar).findByRole('button', { name: 'Sair' })).toBeTruthy();
+    const sidebar = within(
+      await screen.findByRole('complementary', { name: 'Área do consumidor' }),
+    );
+    expect(sidebar.getByText('ODR')).toBeTruthy();
+    expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
+    expect(await sidebar.findByRole('link', { name: /Notificações/ })).toBeTruthy();
+    await userEvent.click(sidebar.getByRole('button', { name: 'Recolher menu lateral' }));
+    expect(
+      sidebar.getByRole('button', { name: 'Expandir menu lateral' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(sidebar.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('title')).toBe(
+      'Minhas reclamações',
+    );
   });
 
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
@@ -507,7 +519,9 @@ describe('RootLayout', () => {
     await openAccountMenu();
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Sair' }));
 
-    const alert = await screen.findByRole('alert');
+    const alert = await within(
+      screen.getByRole('banner', { name: 'Cabeçalho da conta' }),
+    ).findByRole('alert');
     expect(alert.textContent).toContain('Tentar de novo');
     expect(within(alert).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
   });

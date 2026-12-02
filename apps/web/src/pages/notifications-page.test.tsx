@@ -161,7 +161,7 @@ describe('NotificationsPage', () => {
   it('asks only for unread notifications when the filter is on', async () => {
     const { chamadas } = renderApp(sessaoAutenticada, () => json(pagina([notificacao])));
 
-    const filtro = await screen.findByRole('button', { name: 'Somente não lidas' });
+    const filtro = await screen.findByRole('button', { name: 'Não lidas' });
     await userEvent.click(filtro);
 
     await waitFor(() => expect(chamadas.some((url) => url.includes('unread=true'))).toBe(true));

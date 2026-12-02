@@ -37,9 +37,10 @@ export const ticketKeys = {
   draft: ['tickets', 'draft'] as const,
 };
 
-export function useMyTickets(query?: Partial<TicketListQuery>) {
+export function useMyTickets(query?: Partial<TicketListQuery>, enabled = true) {
   return useQuery({
     queryKey: ticketKeys.list(query),
+    enabled,
     queryFn: () => listTickets(query),
   });
 }

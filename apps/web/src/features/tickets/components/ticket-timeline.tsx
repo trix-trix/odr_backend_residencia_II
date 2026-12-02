@@ -1,5 +1,13 @@
+import {
+  CircleCheckIcon,
+  ClipboardListIcon,
+  HandshakeIcon,
+  HistoryIcon,
+  MessageSquareIcon,
+} from 'lucide-react';
 import type { TicketEventResponse } from '@residencia/contracts';
 
+import { QueryError } from '@/components/query-error';
 import { SkeletonGroup } from '@/components/loading';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
@@ -16,6 +24,7 @@ type TicketTimelineProps = {
   /** Who reads the andamento: an unnamed consumer is "you" only to the consumer. */
   viewer?: 'CONSUMER' | 'EMPLOYEE';
   title?: string;
+  onRetry?: () => void;
 };
 
 function actorLabel({ actor }: TicketEvent, viewer: 'CONSUMER' | 'EMPLOYEE'): string {
@@ -38,6 +47,7 @@ export function TicketTimeline({
   error = null,
   viewer = 'CONSUMER',
   title = 'Andamento',
+  onRetry,
 }: TicketTimelineProps) {
   // The API order is not guaranteed; the andamento always reads oldest first.
   const ordered = [...events].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
@@ -54,7 +64,9 @@ export function TicketTimeline({
         </SkeletonGroup>
       ) : (
         <>
-          {error ? (
+          {error && onRetry ? (
+            <QueryError message={error} onRetry={onRetry} />
+          ) : error ? (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
@@ -67,19 +79,40 @@ export function TicketTimeline({
           ) : null}
 
           {ordered.length > 0 ? (
-            <ol className="flex flex-col gap-4 border-l pl-4">
-              {ordered.map((event) => (
-                <li key={event.id} className="flex flex-col gap-1">
-                  <span className="font-medium">{ticketEventKindLabels[event.kind]}</span>
-                  <span className="text-muted-foreground">{actorLabel(event, viewer)}</span>
-                  {event.note ? (
-                    <p className="break-words whitespace-pre-wrap">{event.note}</p>
-                  ) : null}
-                  <time dateTime={event.occurredAt} className="text-xs text-muted-foreground">
-                    {formatDateTime(event.occurredAt)}
-                  </time>
-                </li>
-              ))}
+            <ol
+              className={
+                viewer === 'CONSUMER' ? 'consumer-timeline' : 'flex flex-col gap-4 border-l pl-4'
+              }
+            >
+              {ordered.map((event) => {
+                const Icon =
+                  event.kind === 'SUBMITTED'
+                    ? ClipboardListIcon
+                    : event.kind === 'REPLIED'
+                      ? MessageSquareIcon
+                      : event.kind === 'RESOLVED' || event.kind === 'CLOSED'
+                        ? CircleCheckIcon
+                        : event.kind.startsWith('MEDIATION') || event.kind.startsWith('AGREEMENT')
+                          ? HandshakeIcon
+                          : HistoryIcon;
+                return (
+                  <li key={event.id} className="flex flex-col gap-1">
+                    {viewer === 'CONSUMER' && (
+                      <span className="consumer-icon">
+                        <Icon aria-hidden />
+                      </span>
+                    )}
+                    <span className="font-medium">{ticketEventKindLabels[event.kind]}</span>
+                    <span className="text-muted-foreground">{actorLabel(event, viewer)}</span>
+                    {event.note ? (
+                      <p className="break-words whitespace-pre-wrap">{event.note}</p>
+                    ) : null}
+                    <time dateTime={event.occurredAt} className="text-xs text-muted-foreground">
+                      {formatDateTime(event.occurredAt)}
+                    </time>
+                  </li>
+                );
+              })}
             </ol>
           ) : null}
         </>

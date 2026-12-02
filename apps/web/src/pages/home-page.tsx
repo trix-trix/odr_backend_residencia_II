@@ -2,11 +2,8 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
   BarChart3Icon,
-  ChevronRightIcon,
-  FilePlus2Icon,
   HandshakeIcon,
   HeadsetIcon,
-  InboxIcon,
   SettingsIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -22,6 +19,7 @@ import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminPermissions } from '@/features/admin/sections';
+import { ConsumerHome } from '@/features/consumer/consumer-home';
 import { useSession } from '@/features/auth/queries';
 import { StatusBadge } from '@/features/tickets/components/status-badge';
 import { useMyTickets } from '@/features/tickets/queries';
@@ -61,104 +59,6 @@ function HomeSkeleton() {
   );
 }
 
-function AnonymousHome() {
-  const tickets = useMyTickets({ page: 1, pageSize: 1 });
-  const existing = tickets.data?.data[0];
-
-  if (tickets.isPending) {
-    return (
-      <div className="flex flex-col gap-8">
-        <PageHeading
-          title="Acesso anônimo"
-          description="Registre sua reclamação anônima para receber seu código de acesso."
-        />
-        <SkeletonGroup label="Carregando sua reclamação…" className="grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-24 w-full" />
-        </SkeletonGroup>
-      </div>
-    );
-  }
-
-  if (tickets.error) {
-    return (
-      <div className="flex flex-col gap-8">
-        <PageHeading
-          title="Acesso anônimo"
-          description="Acompanhe seu caso ou registre sua reclamação."
-        />
-        <QueryError
-          message={messageForError(
-            tickets.error,
-            'Não foi possível carregar sua reclamação. Tente de novo.',
-          )}
-          onRetry={() => void tickets.refetch()}
-        />
-      </div>
-    );
-  }
-
-  if (existing) {
-    return (
-      <div className="flex flex-col gap-8">
-        <PageHeading
-          title="Acesso anônimo"
-          description="Acompanhe a reclamação vinculada ao seu código."
-        />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link
-            to="/reclamacoes/$ticketId"
-            params={{ ticketId: existing.id }}
-            aria-label="Abrir minha reclamação"
-            className="group flex items-start gap-4 rounded-xl border bg-card p-4 text-card-foreground transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-              <InboxIcon aria-hidden className="size-4.5" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <h2 className="font-heading font-medium">{existing.problem}</h2>
-              <span className="font-mono text-xs font-semibold text-primary">
-                {existing.trackingCode}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                Cada acesso anônimo permite uma única reclamação.
-              </span>
-            </span>
-            <ChevronRightIcon
-              aria-hidden
-              className="mt-2 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            />
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-8">
-      <PageHeading
-        title="Acesso anônimo"
-        description="Registre sua reclamação anônima para receber seu código de acesso."
-      />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <NavCard
-          to="/reclamacoes/nova"
-          icon={FilePlus2Icon}
-          title="Nova reclamação"
-          description="Conte o que aconteceu e receba seu código único ao final."
-          label="Registrar nova reclamação"
-        />
-        <NavCard
-          to="/reclamacoes"
-          icon={InboxIcon}
-          title="Minha reclamação"
-          description="Veja o andamento e responda ao seu caso."
-          label="Ver minha reclamação"
-        />
-      </div>
-    </div>
-  );
-}
-
 function SignedInHome({ account }: { account: AccountResponse }) {
   if (
     account.kind === 'EMPLOYEE' &&
@@ -167,43 +67,21 @@ function SignedInHome({ account }: { account: AccountResponse }) {
     return <StaffDashboard account={account} />;
   }
 
-  if (account.anonymous) {
-    return <AnonymousHome />;
+  if (account.kind === 'CONSUMER') {
+    return <ConsumerHome account={account} />;
   }
 
   const firstName = account.name?.split(' ')[0];
   const title = firstName ? `Olá, ${firstName}` : 'Olá';
-  const description =
-    account.kind === 'CONSUMER'
-      ? 'Acompanhe seus casos ou registre um novo.'
-      : account.role
-        ? `${account.role.name} · O que deseja fazer agora?`
-        : 'O que deseja fazer agora?';
+  const description = account.role
+    ? `${account.role.name} · O que deseja fazer agora?`
+    : 'O que deseja fazer agora?';
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeading title={title} description={description} />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {account.kind === 'CONSUMER' && (
-          <>
-            <NavCard
-              to="/reclamacoes/nova"
-              icon={FilePlus2Icon}
-              title="Nova reclamação"
-              description="Conte o que aconteceu e acompanhe a resposta da empresa."
-              label="Registrar nova reclamação"
-            />
-            <NavCard
-              to="/reclamacoes"
-              icon={InboxIcon}
-              title="Minhas reclamações"
-              description="Veja o andamento e responda aos seus casos."
-              label="Ver minhas reclamações"
-            />
-          </>
-        )}
-
         {hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']) && (
           <NavCard
             to="/atendimentos"

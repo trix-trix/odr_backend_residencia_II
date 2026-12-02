@@ -3,6 +3,7 @@
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
 @import './public.css';
+@import './consumer.css';
 
 @custom-variant dark (&:is(.dark *));
 

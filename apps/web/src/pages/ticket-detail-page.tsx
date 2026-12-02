@@ -1,6 +1,13 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
 import type { AccountResponse, TicketEventResponse, TicketResponse } from '@residencia/contracts';
-import { MessageSquareTextIcon } from 'lucide-react';
+import { useState } from 'react';
+import {
+  CalendarDaysIcon,
+  FileTextIcon,
+  HistoryIcon,
+  MessageSquareTextIcon,
+  PaperclipIcon,
+} from 'lucide-react';
 
 import { PageHeading } from '@/components/page-heading';
 import { SkeletonGroup } from '@/components/loading';
@@ -9,12 +16,14 @@ import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { awaitsConsumer } from '@/features/consumer/followups';
 import { TicketAiSummary } from '@/features/ai/components/ticket-ai-summary';
 import { useSession } from '@/features/auth/queries';
 import { BackLink } from '@/components/back-link';
 import { conversationReadOnlyReason } from '@/features/conversations/can-write';
 import { ConversationPanel } from '@/features/conversations/components/conversation-panel';
 import { mediationEnabled } from '@/lib/features';
+import { useTicketAgreements, useTicketMediations } from '@/features/mediation/queries';
 import { AgreementPanel } from '@/features/mediation/components/agreement-panel';
 import { MediationPanel } from '@/features/mediation/components/mediation-panel';
 import { TicketAttachments } from '@/features/tickets/components/ticket-attachments';
@@ -76,45 +85,162 @@ export function TicketDetailPage() {
               onRetryEvents={() => void events.refetch()}
             />
           ) : (
-            <>
-              <TicketDetail ticket={ticket.data} />
-              {account ? (
-                <>
-                  <ReopenTicketPanel ticket={ticket.data} account={account} />
-                  <TicketSatisfactionPanel ticket={ticket.data} account={account} />
-                  <TicketTriageActions ticket={ticket.data} account={account} />
-                  <TicketResolutionActions ticket={ticket.data} account={account} />
-                  {mediationEnabled() ? (
-                    <>
-                      <MediationPanel ticketId={ticketId} account={account} />
-                      <AgreementPanel ticketId={ticketId} account={account} />
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-              <ConversationPanel
-                ticketId={ticketId}
-                readOnly={account ? conversationReadOnlyReason(ticket.data, account) : null}
-                viewerId={account?.id}
-              />
-              <TicketAttachments ticketId={ticketId} />
-              <TicketTimeline
-                viewer="CONSUMER"
-                events={events.data ?? []}
-                loading={events.isPending}
-                error={
-                  events.error
-                    ? messageForError(
-                        events.error,
-                        'Não foi possível carregar o andamento. Atualize a página e tente de novo.',
-                      )
-                    : null
-                }
-              />
-            </>
+            <ConsumerTicketDetail
+              key={ticketId}
+              ticket={ticket.data}
+              account={account}
+              events={events.data ?? []}
+              eventsLoading={events.isPending}
+              onRetryEvents={() => void events.refetch()}
+              eventsError={
+                events.error
+                  ? messageForError(events.error, 'Não foi possível carregar o andamento.')
+                  : null
+              }
+            />
           )}
         </>
       ) : null}
+    </div>
+  );
+}
+
+const consumerTabs = [
+  { value: 'resumo', label: 'Resumo', icon: FileTextIcon },
+  { value: 'conversa', label: 'Conversa', icon: MessageSquareTextIcon },
+  { value: 'andamento', label: 'Andamento', icon: HistoryIcon },
+  { value: 'anexos', label: 'Anexos', icon: PaperclipIcon },
+] as const;
+
+function ConsumerTicketDetail({
+  ticket,
+  account,
+  events,
+  eventsLoading,
+  eventsError,
+  onRetryEvents,
+}: {
+  ticket: TicketResponse;
+  account: AccountResponse | null;
+  events: readonly TicketEventResponse[];
+  eventsLoading: boolean;
+  eventsError: string | null;
+  onRetryEvents: () => void;
+}) {
+  const [tab, setTab] = useState('resumo');
+  const [chatOpened, setChatOpened] = useState(false);
+  const mediationId = account && mediationEnabled() ? ticket.id : '';
+  const mediations = useTicketMediations(mediationId);
+  const agreements = useTicketAgreements(mediationId);
+  const showMediation = Boolean(
+    mediationId &&
+    ((mediations.data?.length ?? 0) > 0 ||
+      (agreements.data?.length ?? 0) > 0 ||
+      ticket.resolutionPath === 'MEDIATION' ||
+      ticket.status === 'IN_MEDIATION'),
+  );
+  const selectedTab = tab === 'acordos' && !showMediation ? 'resumo' : tab;
+
+  return (
+    <div className="consumer-stack">
+      <header className="consumer-surface consumer-case-header">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="consumer-case-code">{ticket.trackingCode}</span>
+          <StatusBadge status={ticket.status} />
+          {ticket.priority && <PriorityBadge priority={ticket.priority} />}
+        </div>
+        <PageHeading
+          title={ticket.problem}
+          className="consumer-page-title whitespace-pre-wrap wrap-anywhere"
+        />
+        <p className="consumer-caption flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{ticket.categoryName}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <CalendarDaysIcon className="size-4" aria-hidden />
+            {formatDateTime(ticket.createdAt)}
+          </span>
+        </p>
+      </header>
+
+      <Tabs
+        value={selectedTab}
+        onValueChange={(value) => {
+          setTab(value);
+          if (value === 'conversa') setChatOpened(true);
+        }}
+        className="min-w-0 gap-4"
+      >
+        <TabsList variant="line" className="consumer-tabs" aria-label="Seções do atendimento">
+          {consumerTabs.map(({ value, label, icon: Icon }) => (
+            <TabsTrigger key={value} value={value} className="consumer-tab">
+              <Icon aria-hidden />
+              {label}
+            </TabsTrigger>
+          ))}
+          {showMediation ? (
+            <TabsTrigger value="acordos" className="consumer-tab">
+              Mediação e acordos
+            </TabsTrigger>
+          ) : null}
+        </TabsList>
+        <TabsContent value="resumo" keepMounted className="min-w-0">
+          <div className="consumer-stack">
+            {account ? <TicketSatisfactionPanel ticket={ticket} account={account} /> : null}
+            {showMediation && agreements.data?.some(awaitsConsumer) ? (
+              <div className="consumer-surface consumer-case-header">
+                <p className="font-semibold">Proposta de acordo aguardando resposta</p>
+                <button
+                  type="button"
+                  className="consumer-text-link w-fit"
+                  onClick={() => setTab('acordos')}
+                >
+                  Ler proposta de acordo
+                </button>
+              </div>
+            ) : null}
+            <TicketDetail ticket={ticket} summaryOnly />
+            {account ? (
+              <>
+                <ReopenTicketPanel ticket={ticket} account={account} />
+                <TicketTriageActions ticket={ticket} account={account} />
+                <TicketResolutionActions ticket={ticket} account={account} />
+              </>
+            ) : null}
+          </div>
+        </TabsContent>
+        <TabsContent value="conversa" keepMounted className="min-w-0">
+          {chatOpened ? (
+            <div className="consumer-surface consumer-detail-panel consumer-chat">
+              <ConversationPanel
+                ticketId={ticket.id}
+                readOnly={account ? conversationReadOnlyReason(ticket, account) : null}
+                viewerId={account?.id}
+                attendantName={ticket.assignee?.name}
+              />
+            </div>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="andamento" className="consumer-surface consumer-detail-panel min-w-0">
+          <TicketTimeline
+            viewer="CONSUMER"
+            events={events}
+            loading={eventsLoading}
+            error={eventsError}
+            onRetry={onRetryEvents}
+          />
+        </TabsContent>
+        <TabsContent value="anexos" className="consumer-surface consumer-detail-panel min-w-0">
+          <TicketAttachments ticketId={ticket.id} consumer />
+        </TabsContent>
+        {showMediation && account ? (
+          <TabsContent value="acordos" keepMounted className="min-w-0">
+            <div className="consumer-surface consumer-detail-panel consumer-stack consumer-agreements">
+              <MediationPanel ticketId={ticket.id} account={account} />
+              <AgreementPanel ticketId={ticket.id} account={account} />
+            </div>
+          </TabsContent>
+        ) : null}
+      </Tabs>
     </div>
   );
 }

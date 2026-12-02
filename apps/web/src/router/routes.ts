@@ -92,6 +92,7 @@ const keyLoginRoute = createRoute({
 });
 
 const myTicketsSearch = z.object({
+  situacao: z.enum(['active', 'RESOLVED', 'CLOSED']).optional().catch(undefined),
   codigoNaoEncontrado: z.string().optional().catch(undefined),
   erroConsultaCodigo: z.string().optional().catch(undefined),
 });

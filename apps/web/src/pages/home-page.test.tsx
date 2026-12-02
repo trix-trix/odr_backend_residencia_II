@@ -217,19 +217,39 @@ describe('HomePage', () => {
     expect(main.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('/cadastro');
   });
 
-  it('greets a signed-in consumer by first name', async () => {
-    const fetchMock = renderHome({
-      authenticated: true,
-      account: conta,
-      company: { slug: 'acme', name: 'Acme' },
-      staffSignIn: 'NONE',
-    });
+  it('greets a signed-in consumer and derives the four metrics from API totals', async () => {
+    const fetchMock = renderHome(
+      {
+        authenticated: true,
+        account: conta,
+        company: { slug: 'acme', name: 'Acme' },
+        staffSignIn: 'NONE',
+      },
+      {
+        total: 28,
+        recent: [recentTickets[0]!],
+        statusCounts: {
+          SUBMITTED: 3,
+          ROUTED: 2,
+          IN_SERVICE: 4,
+          IN_NEGOTIATION: 1,
+          IN_MEDIATION: 2,
+          RESOLVED: 9,
+          CLOSED: 7,
+        },
+      },
+    );
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' })).toBeTruthy();
-    expect(screen.queryByText('Esta área estará disponível em breve.')).toBeNull();
-    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/tickets'))).toBe(
-      false,
-    );
+    const metrics = within(screen.getByRole('region', { name: 'Indicadores de reclamações' }));
+    expect(await metrics.findByRole('link', { name: '28 Total de reclamações' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '12 Em andamento' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '9 Resolvidas' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '7 Encerradas' })).toBeTruthy();
+    const reads = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(
+      reads.filter((url) => url.includes('pageSize=1') && url.includes('status=')),
+    ).toHaveLength(7);
   });
 
   it('offers the complaint list and the new complaint form to a signed-in consumer', async () => {
@@ -242,7 +262,7 @@ describe('HomePage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Olá, Ana' });
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'Ver minhas reclamações' }).getAttribute('href')).toBe(
+    expect(main.getByRole('link', { name: 'Ver todas as reclamações' }).getAttribute('href')).toBe(
       '/reclamacoes',
     );
     expect(main.getByRole('link', { name: 'Registrar nova reclamação' }).getAttribute('href')).toBe(
@@ -284,7 +304,7 @@ describe('HomePage', () => {
     const main = within(screen.getByRole('main'));
     const link = await main.findByRole('link', { name: 'Abrir minha reclamação' });
     expect(link.getAttribute('href')).toBe(`/reclamacoes/${recentTickets[0]!.id}`);
-    expect(within(link).getByText(recentTickets[0]!.trackingCode)).toBeTruthy();
+    expect(await main.findByText(recentTickets[0]!.trackingCode)).toBeTruthy();
     expect(main.queryByRole('link', { name: 'Registrar nova reclamação' })).toBeNull();
   });
 

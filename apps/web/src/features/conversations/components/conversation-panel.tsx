@@ -23,12 +23,14 @@ export function ConversationPanel({
   readOnly = null,
   viewer = 'CONSUMER',
   viewerId = null,
+  attendantName,
 }: {
   ticketId: string;
   /** Why the viewer may not write; null when they may. */
   readOnly?: string | null;
   viewer?: 'CONSUMER' | 'EMPLOYEE';
   viewerId?: string | null;
+  attendantName?: string | null;
 }) {
   const conversations = useConversations(ticketId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export function ConversationPanel({
             readOnly={readOnly}
             viewer={viewer}
             viewerId={viewerId}
+            attendantName={attendantName}
             selectedId={selectedId}
             onSelect={setSelectedId}
           />
@@ -89,6 +92,7 @@ function Conversations({
   readOnly,
   viewer,
   viewerId,
+  attendantName,
 }: {
   conversations: readonly ConversationResponse[];
   readOnly: string | null;
@@ -96,6 +100,7 @@ function Conversations({
   onSelect: (id: string) => void;
   viewer: 'CONSUMER' | 'EMPLOYEE';
   viewerId: string | null;
+  attendantName?: string | null;
 }) {
   // Falls back to the first one while nothing is chosen, or if the chosen one is gone.
   const current = conversations.find((c) => c.id === selectedId) ?? conversations[0];
@@ -123,6 +128,7 @@ function Conversations({
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
         <div className="min-w-0">
           <p className="font-medium">{conversationTypeLabels[current.type]}</p>
+          {attendantName && <p className="text-sm wrap-anywhere">{attendantName}</p>}
           <p className="text-xs text-muted-foreground">
             Aberta em {formatDateTime(current.openedAt)}
           </p>
@@ -167,6 +173,10 @@ function ConversationView({
           className="w-fit rounded-full border border-emerald-600/30 bg-emerald-600/10 px-2.5 py-1 text-xs font-medium text-emerald-800"
         >
           Tempo real
+        </span>
+      ) : viewer === 'CONSUMER' ? (
+        <span role="status" className="text-xs text-muted-foreground">
+          Atualização periódica
         </span>
       ) : null}
       <MessageList

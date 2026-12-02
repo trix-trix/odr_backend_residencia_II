@@ -95,7 +95,10 @@ export function TicketSatisfactionPanel({
 function SurveyCard({ heading: Heading, children }: { heading: 'h2' | 'h3'; children: ReactNode }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className={cn(CARD_CLASS, 'flex flex-col gap-4')}>
+    <section
+      aria-labelledby={headingId}
+      className={cn(CARD_CLASS, 'flex flex-col gap-4', Heading === 'h2' && 'consumer-survey')}
+    >
       <Heading id={headingId} className="text-base font-semibold">
         Pesquisa de satisfação
       </Heading>
@@ -163,7 +166,8 @@ function SurveyForm({ ticketId }: { ticketId: string }) {
   return (
     <form noValidate onSubmit={send} className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Avalie o atendimento deste chamado (opcional).
+        Avalie o atendimento deste chamado (opcional). Use 1 para a menor avaliação e 5 para a
+        maior.
       </p>
       <div className="flex flex-col gap-1.5">
         <fieldset
