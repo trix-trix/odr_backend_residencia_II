@@ -8,6 +8,7 @@ import {
   AgreementResponse,
   type AgreementSignatureEvidence,
   CloseMediationRequest,
+  CompleteSignedDocumentUploadRequest,
   CreateAgreementRequest,
   ExternalEnvelopeResponse,
   ExternalSignatureWebhookRequest,
@@ -22,20 +23,24 @@ import {
   RefuseMediationRequest,
   SignatureProvider,
   SignatureProviderStatusResponse,
+  StartSignedDocumentUploadRequest,
+  StartSignedDocumentUploadResponse,
   type TicketEventKind,
 } from '@residencia/contracts';
 import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type Executor, isUniqueViolation } from '../../db';
+import { type Executor, isUniqueViolation, withCompany } from '../../db';
 import {
   type Agreement,
   type AgreementAcceptance,
+  type AgreementSignedDocument,
   type Mediation,
   type Ticket,
   agreement,
   agreementAcceptance,
+  agreementSignedDocument,
   conversation,
   mediation,
   ticket,
@@ -50,6 +55,9 @@ import {
   hashDocument,
   maskDocument,
 } from '../../signatures';
+import { PadesValidationError, verifyPadesSignature } from '../../signatures/pades';
+import { sanitizeFilename } from '../attachments/filename';
+import { SNIFF_LENGTH, mediaTypeFor, sniff } from '../attachments/media-type';
 import { type Account, can } from '../auth/account';
 import { type NotifyInput, enqueueNotification } from '../notifications/outbox';
 import { withPublishedNotifications } from '../realtime/publish';
@@ -203,11 +211,35 @@ async function openMediationConversation(
 
 const termsHashOf = (terms: string) => createHash('sha256').update(terms, 'utf8').digest('hex');
 
-function signatureEvidenceOf(a: AgreementAcceptance): AgreementSignatureEvidence | null {
+function signatureEvidenceOf(
+  a: AgreementAcceptance,
+  signedDoc?: AgreementSignedDocument,
+): AgreementSignatureEvidence | null {
   if (a.accepted !== true || !a.signatureHash || !a.signerName || !a.acceptedAt) {
     return null;
   }
+  const signedDocument =
+    signedDoc !== undefined &&
+    signedDoc.status === 'READY' &&
+    signedDoc.sha256 !== null &&
+    signedDoc.signerCommonName !== null &&
+    signedDoc.digestAlgorithm !== null &&
+    signedDoc.verifiedAt !== null
+      ? {
+          id: signedDoc.id,
+          filename: signedDoc.filename,
+          sizeBytes: signedDoc.sizeBytes,
+          sha256: signedDoc.sha256,
+          signerCommonName: signedDoc.signerCommonName,
+          issuerCommonName: signedDoc.issuerCommonName ?? null,
+          certificateSerial: signedDoc.certificateSerial ?? null,
+          certificateSigningTime: signedDoc.certificateSigningTime?.toISOString() ?? null,
+          digestAlgorithm: signedDoc.digestAlgorithm,
+          verifiedAt: signedDoc.verifiedAt.toISOString(),
+        }
+      : null;
   return {
+    method: signedDocument ? 'EXTERNAL_PDF' : 'INTERNAL',
     signerName: a.signerName,
     signerIdentifier: a.signerIdentifier ?? null,
     ipAddress: a.signerIp ?? null,
@@ -216,10 +248,15 @@ function signatureEvidenceOf(a: AgreementAcceptance): AgreementSignatureEvidence
     provider: a.signatureProvider ?? 'INTERNAL',
     externalSignatureId: a.externalSignatureId ?? null,
     signedAt: a.acceptedAt.toISOString(),
+    signedDocument,
   };
 }
 
-function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): AgreementResponse {
+function agreementResponse(
+  row: Agreement,
+  acceptances: AgreementAcceptance[],
+  signedDocs: AgreementSignedDocument[] = [],
+): AgreementResponse {
   // The company states its position first, so it is listed first.
   const order: AgreementParty[] = ['COMPANY', 'COLLABORATOR', 'CONSUMER'];
   return {
@@ -233,12 +270,17 @@ function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): 
     acceptances: acceptances
       .filter((a) => a.agreementId === row.id)
       .sort((a, b) => order.indexOf(a.party) - order.indexOf(b.party))
-      .map((a) => ({
-        party: a.party,
-        accepted: a.accepted,
-        acceptedAt: a.acceptedAt?.toISOString() ?? null,
-        signature: signatureEvidenceOf(a),
-      })),
+      .map((a) => {
+        const doc = signedDocs.find(
+          (d) => d.agreementId === row.id && d.party === a.party && d.status === 'READY',
+        );
+        return {
+          party: a.party,
+          accepted: a.accepted,
+          acceptedAt: a.acceptedAt?.toISOString() ?? null,
+          signature: signatureEvidenceOf(a, doc),
+        };
+      }),
     createdAt: row.createdAt.toISOString(),
     effectiveAt: row.effectiveAt?.toISOString() ?? null,
     signatureProvider: row.signatureProvider,
@@ -250,11 +292,34 @@ function agreementResponse(row: Agreement, acceptances: AgreementAcceptance[]): 
 
 const AgreementList = z.array(AgreementResponse);
 const ProviderParam = z.object({ provider: SignatureProvider });
+const SignedDocParam = z.object({ id: z.uuid(), documentId: z.uuid() });
+
+async function readStreamBounded(
+  stream: AsyncIterable<Buffer | Uint8Array | string>,
+  maxBytes: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw httpErrors.payloadTooLarge(`A file may not exceed ${maxBytes} bytes`);
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks, total);
+}
 
 export const mediationRoutes: FastifyPluginAsyncZod<{
   signatures: SignatureProviderClient;
 }> = async (app, { signatures }) => {
   const webhookLimit = rateLimit(app, { name: 'signature-webhook', max: 60, windowSeconds: 60, keyBy: 'ip' });
+  const signedDocLimit = rateLimit(app, {
+    name: 'agreement-signed-doc',
+    max: app.config.attachments.uploadRateLimit,
+    windowSeconds: 60,
+  });
 
   app.get(
     '/api/signatures/status',
@@ -556,7 +621,22 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
                     rows.map((row) => row.id),
                   ),
                 );
-        return rows.map((row) => agreementResponse(row, acceptances));
+        const signedDocs =
+          rows.length === 0
+            ? []
+            : await tx
+                .select()
+                .from(agreementSignedDocument)
+                .where(
+                  and(
+                    inArray(
+                      agreementSignedDocument.agreementId,
+                      rows.map((row) => row.id),
+                    ),
+                    eq(agreementSignedDocument.status, 'READY'),
+                  ),
+                );
+        return rows.map((row) => agreementResponse(row, acceptances, signedDocs));
       }),
   );
 
@@ -1202,10 +1282,19 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
           .select()
           .from(agreementAcceptance)
           .where(eq(agreementAcceptance.agreementId, row.id));
+        const signedDocs = await tx
+          .select()
+          .from(agreementSignedDocument)
+          .where(
+            and(
+              eq(agreementSignedDocument.agreementId, row.id),
+              eq(agreementSignedDocument.status, 'READY'),
+            ),
+          );
         return {
           companyName: currentCompany.tradeName || currentCompany.legalName,
           ticketTrackingCode: found.ticket.trackingCode,
-          agreement: agreementResponse(row, acceptances),
+          agreement: agreementResponse(row, acceptances, signedDocs),
         };
       });
 
@@ -1215,6 +1304,472 @@ export const mediationRoutes: FastifyPluginAsyncZod<{
         .header('Content-Type', 'application/pdf')
         .header('Content-Disposition', `attachment; filename="acordo-${safeCode}.pdf"`)
         .send(buffer);
+    },
+  );
+
+  // Step 1 of external PAdES/PKCS#7 signed PDF upload: reserve a PENDING row and return a presigned PUT URL.
+  app.post(
+    '/api/agreements/:id/signed-document',
+    {
+      preHandler: signedDocLimit,
+      schema: {
+        params: IdParam,
+        body: StartSignedDocumentUploadRequest,
+        response: { 201: StartSignedDocumentUploadResponse },
+      },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const { maxFileBytes, uploadUrlTtlSeconds } = app.config.attachments;
+      const pdfType = mediaTypeFor(request.body.contentType);
+      if (pdfType?.mimeType !== 'application/pdf') {
+        throw httpErrors.unsupportedMediaType('Apenas arquivos PDF (application/pdf) são aceitos.');
+      }
+      if (request.body.size > maxFileBytes) {
+        throw httpErrors.payloadTooLarge(`O arquivo não pode exceder ${maxFileBytes} bytes.`);
+      }
+
+      const reserved = await withPublishedNotifications(app, companyId, async (tx) => {
+        const [found] = await tx
+          .select({ agreement, ticket })
+          .from(agreement)
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(eq(agreement.id, request.params.id));
+        if (!found || !canReadTicket(account, found.ticket)) {
+          throw httpErrors.notFound('Agreement not found');
+        }
+        const [linked] = found.agreement.mediationId
+          ? await tx.select().from(mediation).where(eq(mediation.id, found.agreement.mediationId))
+          : [];
+        let party: AgreementParty;
+        if (account.kind === 'CONSUMER') {
+          party = 'CONSUMER';
+        } else {
+          if (!can(account, 'MEDIATION_FORMALIZE')) throw httpErrors.forbidden('Access denied');
+          requireCaseworker(account, found.ticket, linked);
+          party = 'COMPANY';
+        }
+        if (found.ticket.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
+        if (found.agreement.status !== 'PENDING') {
+          throw httpErrors.conflict('Agreement is no longer awaiting acceptance');
+        }
+        const now = new Date();
+        if (now > found.agreement.acceptanceDeadlineAt) {
+          await expireAgreements(tx, found.ticket.id, now, { all: false });
+          return { expired: true as const };
+        }
+        const [mine] = await tx
+          .select()
+          .from(agreementAcceptance)
+          .where(
+            and(
+              eq(agreementAcceptance.agreementId, found.agreement.id),
+              eq(agreementAcceptance.party, party),
+            ),
+          );
+        if (!mine || mine.accepted !== null) {
+          throw httpErrors.conflict('Acceptance already recorded');
+        }
+
+        const docId = randomUUID();
+        const storageKey = `companies/${companyId}/tickets/${found.ticket.id}/agreements/${found.agreement.id}/${docId}`;
+        await tx.insert(agreementSignedDocument).values({
+          id: docId,
+          version: 0,
+          companyId,
+          agreementId: found.agreement.id,
+          party,
+          status: 'PENDING',
+          uploadExpiresAt: new Date(now.getTime() + uploadUrlTtlSeconds * 1000),
+          storageKey,
+          filename: sanitizeFilename(request.body.filename, pdfType),
+          contentType: 'application/pdf',
+          sizeBytes: request.body.size,
+          uploadedByKind: account.kind,
+          uploadedById: account.id,
+          uploadedAt: now,
+        });
+        return { expired: false as const, docId, party, storageKey };
+      });
+
+      if (reserved.expired) throw httpErrors.conflict('Agreement deadline has expired');
+
+      const upload = await app.storage.uploadUrl(
+        reserved.storageKey,
+        { contentType: 'application/pdf', size: request.body.size },
+        uploadUrlTtlSeconds,
+      );
+      return reply.code(201).send({
+        documentId: reserved.docId,
+        party: reserved.party,
+        upload: { ...upload, expiresAt: upload.expiresAt.toISOString() },
+      });
+    },
+  );
+
+  // Step 2: verify uploaded PDF bytes (size, magic bytes, cryptographic PAdES/PKCS#7 integrity)
+  // and atomically record the party's acceptance + agreement transition to EFFECTIVE.
+  app.post(
+    '/api/agreements/:id/signed-document/:documentId/complete',
+    {
+      schema: {
+        params: SignedDocParam,
+        body: CompleteSignedDocumentUploadRequest,
+        response: { 200: AcceptAgreementResponse },
+      },
+    },
+    async (request) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const { id: agreementId, documentId } = request.params;
+      const body = request.body;
+      const { maxFileBytes } = app.config.attachments;
+
+      const [pendingDoc] = await withCompany(app.db, companyId, (tx) =>
+        tx
+          .select()
+          .from(agreementSignedDocument)
+          .where(
+            and(
+              eq(agreementSignedDocument.id, documentId),
+              eq(agreementSignedDocument.agreementId, agreementId),
+            ),
+          ),
+      );
+      if (
+        !pendingDoc ||
+        pendingDoc.status !== 'PENDING' ||
+        pendingDoc.uploadedByKind !== account.kind ||
+        pendingDoc.uploadedById !== account.id
+      ) {
+        throw httpErrors.notFound('Signed document upload not found');
+      }
+
+      // Cleanup runs in its own withCompany transaction so an error rollback never leaks the file.
+      const discard = async (error: Error) => {
+        await app.storage.remove(pendingDoc.storageKey);
+        await withCompany(app.db, companyId, (tx) =>
+          tx
+            .delete(agreementSignedDocument)
+            .where(
+              and(
+                eq(agreementSignedDocument.id, pendingDoc.id),
+                eq(agreementSignedDocument.status, 'PENDING'),
+              ),
+            ),
+        );
+        return error;
+      };
+
+      if (pendingDoc.uploadExpiresAt !== null && pendingDoc.uploadExpiresAt < new Date()) {
+        throw await discard(
+          httpErrors.conflict('The upload URL has expired; start the upload again'),
+        );
+      }
+      const stored = await app.storage.stat(pendingDoc.storageKey);
+      if (!stored) {
+        throw httpErrors.conflict('The file has not been uploaded yet');
+      }
+      if (stored.size !== pendingDoc.sizeBytes) {
+        throw await discard(httpErrors.badRequest('The uploaded file is not the size declared'));
+      }
+      if (stored.size > maxFileBytes) {
+        throw await discard(
+          httpErrors.payloadTooLarge(`O arquivo não pode exceder ${maxFileBytes} bytes.`),
+        );
+      }
+
+      const recognised = sniff(await app.storage.readStart(pendingDoc.storageKey, SNIFF_LENGTH));
+      if (recognised?.mimeType !== 'application/pdf') {
+        throw await discard(
+          httpErrors.unsupportedMediaType(
+            'Arquivo inválido: os magic bytes não correspondem a um PDF válido.',
+          ),
+        );
+      }
+
+      let pdfBuffer: Buffer;
+      try {
+        const stream = await app.storage.read(pendingDoc.storageKey);
+        pdfBuffer = await readStreamBounded(stream, maxFileBytes);
+      } catch (err) {
+        throw await discard(
+          err instanceof Error ? err : httpErrors.badRequest('Não foi possível ler o PDF enviado.'),
+        );
+      }
+
+      const fileSha256 = createHash('sha256').update(pdfBuffer).digest('hex');
+
+      let pades;
+      try {
+        pades = verifyPadesSignature(pdfBuffer);
+      } catch (err) {
+        const message =
+          err instanceof PadesValidationError
+            ? err.message
+            : 'Assinatura digital PAdES/PKCS#7 inválida no PDF enviado.';
+        throw await discard(httpErrors.unprocessableEntity(message));
+      }
+
+      let outcome;
+      try {
+        outcome = await withPublishedNotifications(app, companyId, async (tx) => {
+          const [found] = await tx
+            .select({ agreement, ticket })
+            .from(agreement)
+            .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+            .where(eq(agreement.id, agreementId));
+          if (!found || !canReadTicket(account, found.ticket)) {
+            throw httpErrors.notFound('Agreement not found');
+          }
+          const current = found.ticket;
+          const [linked] = found.agreement.mediationId
+            ? await tx
+                .select()
+                .from(mediation)
+                .where(eq(mediation.id, found.agreement.mediationId))
+            : [];
+          const party = pendingDoc.party;
+          if (party === 'CONSUMER') {
+            if (account.kind !== 'CONSUMER') throw httpErrors.forbidden('Access denied');
+          } else {
+            if (account.kind !== 'EMPLOYEE' || !can(account, 'MEDIATION_FORMALIZE')) {
+              throw httpErrors.forbidden('Access denied');
+            }
+            requireCaseworker(account, current, linked);
+          }
+
+          if (current.status === 'CLOSED') throw httpErrors.conflict('Ticket is closed');
+          if (found.agreement.status !== 'PENDING') {
+            throw httpErrors.conflict('Agreement is no longer awaiting acceptance');
+          }
+          const now = new Date();
+          if (now > found.agreement.acceptanceDeadlineAt) {
+            await expireAgreements(tx, current.id, now, { all: false });
+            return { expired: true as const };
+          }
+          if (body.termsHash.toLowerCase() !== found.agreement.termsHash) {
+            throw httpErrors.conflict('Terms hash mismatch');
+          }
+
+          const acceptances = await tx
+            .select()
+            .from(agreementAcceptance)
+            .where(eq(agreementAcceptance.agreementId, found.agreement.id));
+          const mine = acceptances.find((a) => a.party === party);
+          if (!mine || mine.accepted !== null) {
+            throw httpErrors.conflict('Acceptance already recorded');
+          }
+
+          const [readyDoc] = await tx
+            .update(agreementSignedDocument)
+            .set({
+              status: 'READY',
+              uploadExpiresAt: null,
+              sha256: fileSha256,
+              signerCommonName: pades.signerCommonName,
+              issuerCommonName: pades.issuerCommonName,
+              certificateSerial: pades.certificateSerial,
+              certificateSigningTime: pades.certificateSigningTime,
+              digestAlgorithm: pades.digestAlgorithm,
+              verifiedAt: now,
+              version: pendingDoc.version + 1,
+            })
+            .where(
+              and(
+                eq(agreementSignedDocument.id, pendingDoc.id),
+                eq(agreementSignedDocument.status, 'PENDING'),
+                eq(agreementSignedDocument.version, pendingDoc.version),
+              ),
+            )
+            .returning();
+          if (!readyDoc) {
+            throw httpErrors.conflict('Signed document upload already completed or expired');
+          }
+
+          const signerName =
+            pades.signerCommonName ||
+            body.signerName?.trim() ||
+            account.name?.trim() ||
+            (party === 'CONSUMER' ? 'Consumidor' : 'Representante da empresa');
+          const signerIdentifier =
+            pades.signerIdentifier ??
+            (body.signerDocument ? maskDocument(body.signerDocument) : null);
+          const signerDocumentHash =
+            pades.signerDocumentHash ??
+            (body.signerDocument ? hashDocument(body.signerDocument) : null);
+          const signerIp = request.ip || null;
+          const rawUserAgent = request.headers['user-agent'];
+          const signerUserAgent =
+            typeof rawUserAgent === 'string' && rawUserAgent.trim() !== ''
+              ? rawUserAgent.trim().slice(0, 255)
+              : null;
+          const signatureProvider = pades.isGovBrOrIcpBrasil
+            ? ('GOVBR' as const)
+            : ('INTERNAL' as const);
+          const signatureHash = computeSignatureHash({
+            agreementId: found.agreement.id,
+            termsHash: found.agreement.termsHash,
+            party,
+            signerName,
+            signerDocumentHash,
+            ipAddress: signerIp,
+            signedAt: now.toISOString(),
+            provider: signatureProvider,
+          });
+
+          const [answered] = await tx
+            .update(agreementAcceptance)
+            .set({
+              accepted: true,
+              acceptedAt: now,
+              signerName,
+              signerIdentifier,
+              signerDocumentHash,
+              signerIp,
+              signerUserAgent,
+              signatureHash,
+              signatureProvider,
+              externalSignatureId: pades.certificateSerial,
+              version: mine.version + 1,
+            })
+            .where(
+              and(
+                eq(agreementAcceptance.id, mine.id),
+                eq(agreementAcceptance.version, mine.version),
+              ),
+            )
+            .returning();
+          if (!answered) throw httpErrors.conflict('Acceptance already recorded');
+
+          const after = acceptances.map((a) => (a.id === mine.id ? answered : a));
+          const status: Agreement['status'] = after.every((a) => a.accepted === true)
+            ? 'EFFECTIVE'
+            : 'PENDING';
+          const written = await tx
+            .update(agreement)
+            .set({
+              status,
+              effectiveAt: status === 'EFFECTIVE' ? now : null,
+              version: found.agreement.version + 1,
+            })
+            .where(
+              and(
+                eq(agreement.id, found.agreement.id),
+                eq(agreement.version, found.agreement.version),
+              ),
+            )
+            .returning({ id: agreement.id });
+          if (written.length === 0) {
+            throw httpErrors.conflict('Agreement changed; reload and try again');
+          }
+
+          const staff = linked?.mediatorId ?? current.assigneeId;
+          const recipient: NotifyInput['recipient'] | null =
+            party === 'CONSUMER'
+              ? staff
+                ? { kind: 'EMPLOYEE', id: staff }
+                : null
+              : { kind: 'CONSUMER', id: current.consumerId };
+
+          if (status === 'PENDING' && recipient) {
+            await enqueueNotification(tx, companyId, now, {
+              recipient,
+              ticketId: current.id,
+              type: 'AGREEMENT_PENDING',
+              content:
+                party === 'COMPANY'
+                  ? 'A empresa enviou o termo assinado digitalmente e aguarda sua assinatura.'
+                  : 'O consumidor enviou o termo assinado digitalmente e aguarda a assinatura da empresa.',
+            });
+          } else if (status === 'EFFECTIVE') {
+            const step = { companyId, account, now };
+            await recordStep(
+              tx,
+              current,
+              step,
+              'RESULT_FORMALISED',
+              'Acordo assinado por todas as partes (com validação PAdES/PKCS#7).',
+            );
+            if (recipient) {
+              await enqueueNotification(tx, companyId, now, {
+                recipient,
+                ticketId: current.id,
+                type: 'STATUS_CHANGED',
+                content:
+                  'O acordo do chamado foi assinado por todas as partes e está em vigor.',
+              });
+            }
+          }
+
+          return {
+            expired: false as const,
+            response: {
+              agreementId: found.agreement.id,
+              party,
+              accepted: true,
+              acceptedAt: now.toISOString(),
+              agreementStatus: status,
+              pendingParties:
+                status === 'PENDING'
+                  ? after.flatMap((a) => (a.accepted === null ? [a.party] : []))
+                  : [],
+              signature: signatureEvidenceOf(answered, readyDoc),
+            },
+          };
+        });
+      } catch (err) {
+        throw await discard(
+          err instanceof Error ? err : httpErrors.conflict('Could not complete signed document'),
+        );
+      }
+
+      if (outcome.expired) {
+        throw await discard(httpErrors.conflict('Agreement deadline has expired'));
+      }
+      return outcome.response;
+    },
+  );
+
+  // Download a verified signed PDF via short-lived presigned URL redirect.
+  app.get(
+    '/api/agreements/:id/signed-documents/:documentId/content',
+    {
+      config: { company: 'query' },
+      schema: {
+        params: SignedDocParam,
+        querystring: z.object({ company: z.string().optional() }),
+      },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const companyId = companyOf(request).id;
+      const { id: agreementId, documentId } = request.params;
+      const found = await withCompany(app.db, companyId, async (tx) => {
+        const [row] = await tx
+          .select({ doc: agreementSignedDocument, ticket })
+          .from(agreementSignedDocument)
+          .innerJoin(agreement, eq(agreement.id, agreementSignedDocument.agreementId))
+          .innerJoin(ticket, eq(ticket.id, agreement.ticketId))
+          .where(
+            and(
+              eq(agreementSignedDocument.id, documentId),
+              eq(agreementSignedDocument.agreementId, agreementId),
+              eq(agreementSignedDocument.status, 'READY'),
+            ),
+          );
+        if (!row || !canReadTicket(account, row.ticket)) {
+          throw httpErrors.notFound('Signed document not found');
+        }
+        return row.doc;
+      });
+      const url = await app.storage.downloadUrl(
+        found.storageKey,
+        { filename: found.filename, contentType: 'application/pdf' },
+        app.config.attachments.downloadUrlTtlSeconds,
+      );
+      return reply.header('Cache-Control', 'no-store').redirect(url, 302);
     },
   );
 };

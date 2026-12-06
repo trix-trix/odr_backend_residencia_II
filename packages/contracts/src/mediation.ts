@@ -2,6 +2,7 @@
 // (status IN_MEDIATION, each step in its andamento); the API keeps these in their own tables.
 import { z } from 'zod';
 
+import { CreateUploadRequest, UploadTarget } from './attachments';
 import { PageQuery, pageOf } from './common';
 
 export const MediationStatus = z.enum([
@@ -27,6 +28,10 @@ export type NoAgreementReason = z.infer<typeof NoAgreementReason>;
 /** Electronic signature provider backing an agreement. `INTERNAL` uses built-in cryptographic evidence. */
 export const SignatureProvider = z.enum(['INTERNAL', 'GOVBR', 'CLICKSIGN', 'DOCUSIGN']);
 export type SignatureProvider = z.infer<typeof SignatureProvider>;
+
+/** How a party signed: in-platform SHA-256 acceptance or externally signed PAdES/PKCS#7 PDF. */
+export const SignatureMethod = z.enum(['INTERNAL', 'EXTERNAL_PDF']);
+export type SignatureMethod = z.infer<typeof SignatureMethod>;
 
 /** Lifecycle of an external signature envelope when an external provider is enabled. */
 export const ExternalSignatureStatus = z.enum(['NONE', 'PENDING', 'SIGNED', 'DECLINED', 'EXPIRED']);
@@ -77,8 +82,26 @@ export const CloseMediationRequest = z.object({
 });
 export type CloseMediationRequest = z.infer<typeof CloseMediationRequest>;
 
+/** Cryptographic metadata extracted from a verified PAdES/PKCS#7 signed PDF uploaded by a party. */
+export const AgreementSignedDocumentEvidence = z.object({
+  id: z.uuid(),
+  filename: z.string(),
+  sizeBytes: z.number().int().positive(),
+  sha256: z.string().length(64),
+  signerCommonName: z.string(),
+  issuerCommonName: z.string().nullable(),
+  certificateSerial: z.string().nullable(),
+  /** Timestamp declared inside the PKCS#7 signature attributes (distinct from server clock). */
+  certificateSigningTime: z.iso.datetime().nullable(),
+  digestAlgorithm: z.string(),
+  /** Server-clock timestamp when PAdES verification and acceptance were recorded. */
+  verifiedAt: z.iso.datetime(),
+});
+export type AgreementSignedDocumentEvidence = z.infer<typeof AgreementSignedDocumentEvidence>;
+
 /** Cryptographic audit evidence recorded when a party electronically signs an agreement. */
 export const AgreementSignatureEvidence = z.object({
+  method: SignatureMethod,
   signerName: z.string(),
   /** Masked document (e.g. ***.456.789-**) or identifier for LGPD-safe display. */
   signerIdentifier: z.string().nullable(),
@@ -88,6 +111,7 @@ export const AgreementSignatureEvidence = z.object({
   provider: SignatureProvider,
   externalSignatureId: z.string().nullable(),
   signedAt: z.iso.datetime(),
+  signedDocument: AgreementSignedDocumentEvidence.nullable(),
 });
 export type AgreementSignatureEvidence = z.infer<typeof AgreementSignatureEvidence>;
 
@@ -148,6 +172,26 @@ export const AcceptAgreementResponse = z.object({
   signature: AgreementSignatureEvidence.nullable(),
 });
 export type AcceptAgreementResponse = z.infer<typeof AcceptAgreementResponse>;
+
+export const StartSignedDocumentUploadRequest = CreateUploadRequest;
+export type StartSignedDocumentUploadRequest = z.infer<typeof StartSignedDocumentUploadRequest>;
+
+export const StartSignedDocumentUploadResponse = z.object({
+  documentId: z.uuid(),
+  party: AgreementParty,
+  upload: UploadTarget,
+});
+export type StartSignedDocumentUploadResponse = z.infer<typeof StartSignedDocumentUploadResponse>;
+
+export const CompleteSignedDocumentUploadRequest = z.object({
+  termsHash: z.string().length(64),
+  signerName: z.string().trim().min(2).max(160).optional(),
+  signerDocument: z.string().trim().min(4).max(32).optional(),
+  consentConfirmed: z.boolean().optional(),
+});
+export type CompleteSignedDocumentUploadRequest = z.infer<
+  typeof CompleteSignedDocumentUploadRequest
+>;
 
 export const ExternalEnvelopeResponse = z.object({
   agreementId: z.uuid(),

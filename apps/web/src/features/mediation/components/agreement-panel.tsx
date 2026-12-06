@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { agreementPdfUrl } from '@/features/mediation/api';
+import { agreementPdfUrl, signedDocumentContentUrl } from '@/features/mediation/api';
 import {
   useAnswerAgreement,
   useCreateAgreement,
@@ -26,6 +26,7 @@ import {
   useRecordNoAgreement,
   useSignatureProviderStatus,
   useTicketAgreements,
+  useUploadSignedAgreementDocument,
 } from '@/features/mediation/queries';
 import { messageForError } from '@/lib/error-messages';
 import { formatDateTime } from '@/lib/format';
@@ -39,7 +40,11 @@ import {
 import { hasPermission } from '@/lib/permissions';
 import { validate } from '@/lib/validate';
 
-import { SignatureDialog, type SignatureSubmission } from './signature-dialog';
+import {
+  SignatureDialog,
+  type SignatureSubmission,
+  type SignedPdfSubmission,
+} from './signature-dialog';
 
 const TERMS_MAX_LENGTH = 5000;
 const TermsRequest = CreateAgreementRequest.pick({ terms: true });
@@ -150,11 +155,13 @@ function AgreementItem({
   externalProvider: AgreementResponse['signatureProvider'];
 }) {
   const answer = useAnswerAgreement(ticketId);
+  const uploadSignedPdf = useUploadSignedAgreementDocument(ticketId);
   const envelope = useCreateExternalEnvelope(ticketId);
   const [signOpen, setSignOpen] = useState(false);
   const [confirmingRefuse, setConfirmingRefuse] = useState(false);
 
   const partyToSign = signablePartyFor(agreement, account, canFormalize);
+  const signingPending = answer.isPending || uploadSignedPdf.isPending;
 
   function sign(submission: SignatureSubmission) {
     setSignOpen(false);
@@ -164,6 +171,20 @@ function AgreementItem({
         accepted: true,
         termsHash: agreement.termsHash,
         signerName: submission.signerName,
+        ...(submission.signerDocument ? { signerDocument: submission.signerDocument } : {}),
+        consentConfirmed: submission.consentConfirmed,
+      },
+    });
+  }
+
+  function signWithPdf(submission: SignedPdfSubmission) {
+    setSignOpen(false);
+    uploadSignedPdf.mutate({
+      agreementId: agreement.id,
+      file: submission.file,
+      body: {
+        termsHash: agreement.termsHash,
+        ...(submission.signerName ? { signerName: submission.signerName } : {}),
         ...(submission.signerDocument ? { signerDocument: submission.signerDocument } : {}),
         consentConfirmed: submission.consentConfirmed,
       },
@@ -247,6 +268,51 @@ function AgreementItem({
                   <span className="font-mono text-[11px] break-all">
                     {`Hash da assinatura: ${acceptance.signature.signatureHash}`}
                   </span>
+                  {acceptance.signature.signedDocument !== null ? (
+                    <div className="mt-1 flex flex-col gap-1 rounded-md border bg-background/70 p-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="text-[10px]">
+                          {`PDF Assinado (PAdES / ${acceptance.signature.signedDocument.digestAlgorithm})`}
+                        </Badge>
+                        {acceptance.signature.signedDocument.issuerCommonName ? (
+                          <span>
+                            {`Emissor: ${acceptance.signature.signedDocument.issuerCommonName}`}
+                          </span>
+                        ) : null}
+                      </div>
+                      {acceptance.signature.signedDocument.certificateSigningTime ? (
+                        <span>
+                          {`Data no certificado: ${formatDateTime(acceptance.signature.signedDocument.certificateSigningTime)}`}
+                        </span>
+                      ) : null}
+                      <span className="font-mono text-[11px] break-all">
+                        {`SHA-256 do PDF: ${acceptance.signature.signedDocument.sha256}`}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                        <a
+                          href={signedDocumentContentUrl(
+                            agreement.id,
+                            acceptance.signature.signedDocument.id,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-primary underline"
+                        >
+                          <FileDownIcon aria-hidden="true" className="size-3" />
+                          Baixar PDF assinado
+                        </a>
+                        <a
+                          href="https://validar.iti.gov.br"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-muted-foreground underline hover:text-foreground"
+                        >
+                          Validar no ITI
+                          <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                        </a>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </li>
@@ -303,19 +369,19 @@ function AgreementItem({
       {partyToSign !== null ? (
         confirmingRefuse ? (
           <ConfirmButtons
-            disabled={answer.isPending}
+            disabled={signingPending}
             onConfirm={refuse}
             onCancel={() => setConfirmingRefuse(false)}
           />
         ) : (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setSignOpen(true)} disabled={answer.isPending} className="gap-1.5">
+            <Button onClick={() => setSignOpen(true)} disabled={signingPending} className="gap-1.5">
               <PenLineIcon aria-hidden="true" className="size-4" />
               Assinar acordo
             </Button>
             <Button
               variant="outline"
-              disabled={answer.isPending}
+              disabled={signingPending}
               onClick={() => setConfirmingRefuse(true)}
             >
               Recusar acordo
@@ -330,22 +396,23 @@ function AgreementItem({
           agreement={agreement}
           party={partyToSign}
           defaultName={account.name ?? ''}
-          pending={answer.isPending}
+          pending={signingPending}
           onOpenChange={setSignOpen}
           onConfirm={sign}
+          onConfirmSignedPdf={signWithPdf}
         />
       ) : null}
 
-      {answer.isSuccess ? (
+      {answer.isSuccess || uploadSignedPdf.isSuccess ? (
         <p role="status" className="text-sm">
           Sua resposta foi registrada.
         </p>
       ) : null}
-      {answer.isError ? (
+      {answer.isError || uploadSignedPdf.isError ? (
         <Alert variant="destructive">
           <AlertDescription>
             {messageForError(
-              answer.error,
+              answer.error ?? uploadSignedPdf.error,
               'Não foi possível registrar sua resposta ao acordo. Tente de novo.',
             )}
           </AlertDescription>

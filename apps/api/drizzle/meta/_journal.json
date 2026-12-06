@@ -141,6 +141,20 @@
       "when": 1795898908065,
       "tag": "0019_agreement_signatures",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796583019398,
+      "tag": "0020_agreement_signed_document",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796583021873,
+      "tag": "0021_agreement_signed_document_rls",
+      "breakpoints": true
     }
   ]
 }

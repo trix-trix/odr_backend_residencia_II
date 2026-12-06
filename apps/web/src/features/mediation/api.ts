@@ -7,16 +7,20 @@ import {
   MediationResponse,
   NoAgreementResponse,
   SignatureProviderStatusResponse,
+  StartSignedDocumentUploadResponse,
   type AcceptAgreementRequest,
   type CloseMediationRequest,
+  type CompleteSignedDocumentUploadRequest,
   type CreateAgreementRequest,
   type ForwardToMediationRequest,
   type MediationListQuery,
   type NoAgreementRequest,
   type RefuseMediationRequest,
+  type StartSignedDocumentUploadRequest,
 } from '@residencia/contracts';
 import { z } from 'zod';
 
+import { putToStorage } from '@/features/attachments/api';
 import { apiRequest } from '@/lib/api/client';
 import { selectedCompany } from '@/lib/company';
 
@@ -148,6 +152,54 @@ export function createExternalEnvelope(agreementId: string): Promise<ExternalEnv
 /** Direct browser download URL for the agreement's PDF receipt (carries `?company=` when in a tenant path). */
 export function agreementPdfUrl(agreementId: string): string {
   const base = `/api/agreements/${id(agreementId)}/pdf`;
+  const company = selectedCompany();
+  return company ? `${base}?${new URLSearchParams({ company })}` : base;
+}
+
+export function startSignedDocumentUpload(
+  agreementId: string,
+  body: StartSignedDocumentUploadRequest,
+): Promise<StartSignedDocumentUploadResponse> {
+  return apiRequest({
+    path: `/api/agreements/${id(agreementId)}/signed-document`,
+    method: 'POST',
+    body,
+    schema: StartSignedDocumentUploadResponse,
+  });
+}
+
+export function completeSignedDocumentUpload(
+  agreementId: string,
+  documentId: string,
+  body: CompleteSignedDocumentUploadRequest,
+): Promise<AcceptAgreementResponse> {
+  return apiRequest({
+    path: `/api/agreements/${id(agreementId)}/signed-document/${id(documentId)}/complete`,
+    method: 'POST',
+    body,
+    schema: AcceptAgreementResponse,
+  });
+}
+
+export async function uploadSignedAgreementDocument(
+  agreementId: string,
+  file: File,
+  body: CompleteSignedDocumentUploadRequest,
+  signal?: AbortSignal,
+): Promise<AcceptAgreementResponse> {
+  const contentType = file.type || 'application/pdf';
+  const started = await startSignedDocumentUpload(agreementId, {
+    filename: file.name,
+    contentType,
+    size: file.size,
+  });
+  await putToStorage(started.upload, file, signal);
+  return completeSignedDocumentUpload(agreementId, started.documentId, body);
+}
+
+/** Direct browser download URL for a verified PAdES signed PDF uploaded by a party. */
+export function signedDocumentContentUrl(agreementId: string, documentId: string): string {
+  const base = `/api/agreements/${id(agreementId)}/signed-documents/${id(documentId)}/content`;
   const company = selectedCompany();
   return company ? `${base}?${new URLSearchParams({ company })}` : base;
 }
