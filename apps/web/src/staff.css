@@ -581,3 +581,30 @@
     min-width: 8.25rem;
   }
 }
+
+.staff-insights-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.staff-insights-kpis {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (width >= 40rem) {
+  .staff-insights-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 80rem) {
+  .staff-insights-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .staff-insights-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
