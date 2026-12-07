@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSession } from '@/features/auth/queries';
 import { useCreateSector, useSectors, useUpdateSector } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
+import { notify } from '@/lib/notify';
 import { type FieldErrors, validate } from '@/lib/validate';
 import { CreateSectorRequest, type SectorResponse } from '@residencia/contracts';
 
@@ -102,10 +103,13 @@ export function SectorsAdminPage() {
                 canEdit={canEditSector(sector)}
                 onEdit={() => setForm({ sector })}
                 onToggle={() =>
-                  toggle.mutate({
-                    id: sector.id,
-                    body: { enabled: !sector.enabled, version: sector.version },
-                  })
+                  toggle.mutate(
+                    { id: sector.id, body: { enabled: !sector.enabled, version: sector.version } },
+                    {
+                      onSuccess: () =>
+                        notify.success(sector.enabled ? 'Setor desativado.' : 'Setor ativado.'),
+                    },
+                  )
                 }
               />
             ))}
@@ -187,13 +191,17 @@ function SectorFormDialog({
     setErrors({});
     // An empty description is sent as null, so clearing it actually clears it.
     const body = { name: result.data.name, description: result.data.description || null };
+    const saved = (message: string) => {
+      notify.success(message);
+      onClose();
+    };
     if (sector) {
       update.mutate(
         { id: sector.id, body: { ...body, version: sector.version } },
-        { onSuccess: onClose },
+        { onSuccess: () => saved('Setor salvo.') },
       );
     } else {
-      create.mutate(body, { onSuccess: onClose });
+      create.mutate(body, { onSuccess: () => saved('Setor criado.') });
     }
   }
 

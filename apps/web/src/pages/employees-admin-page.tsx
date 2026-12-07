@@ -19,6 +19,7 @@ import { useSession } from '@/features/auth/queries';
 import { useSectors } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { formatDate } from '@/lib/format';
+import { notify } from '@/lib/notify';
 import { hasPermission } from '@/lib/permissions';
 import type { EmployeeResponse } from '@residencia/contracts';
 
@@ -189,10 +190,15 @@ export function EmployeesAdminPage() {
         togglePending={update.isPending}
         onEdit={(employee) => openDialog(employee)}
         onToggle={(employee) =>
-          update.mutate({
-            id: employee.id,
-            body: { enabled: !employee.enabled, version: employee.version },
-          })
+          update.mutate(
+            { id: employee.id, body: { enabled: !employee.enabled, version: employee.version } },
+            {
+              onSuccess: () =>
+                notify.success(
+                  employee.enabled ? 'Funcionário desativado.' : 'Funcionário ativado.',
+                ),
+            },
+          )
         }
       />
 

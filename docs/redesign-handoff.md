@@ -9,7 +9,8 @@
 - **Etapas 3 e 5 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferidas no navegador (1280px e 375px, claro e escuro, API simulada)
 - **Etapa 6 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferida no navegador (375px a 1920px, API simulada). Com a aba Conversa aberta o cabeçalho do caso fica compacto; mensagens no atendimento do staff em 1440×900 passaram de 189px para 351px; no consumidor desktop o campo de escrever fica visível sem rolar. Corrigidas as abas sobrepostas no celular
 - **Etapa 7 (2026-12-07):** `typecheck`, `lint`, `build`, web 942/942 e API 550 (7 pulados); revisão visual de 15 telas (375px e 1280px, claro e escuro, API simulada). Corrigidos: contraste do badge de notificações no escuro, `·` órfão no `MetaLine`, borda dupla no assistente de IA e sombra na coluna fixa da tabela de atendimentos. Junto: marca padrão neutra (era azul) e `ThemeToggle` nas telas públicas. Não vistos: modais, passos seguintes do wizard, estados vazio/erro (Etapa 8)
-- **Próxima etapa:** Etapa 8 (skeletons + estados vazio/erro/sucesso)
+- **Etapa 8 (2026-12-07):** carregamento, vazio e erro já estavam cobertos pelas telas; faltava o sucesso no CRUD administrativo (setores, categorias, funcionários, cargos), agora com `notify.success`. `typecheck`, `lint`, `build`, 942/942. Toast não conferido no navegador
+- **Próxima etapa:** Etapa 9 (microinterações)
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -43,7 +44,7 @@
 - [x] Etapa 5 — Dashboards + Relatórios Recharts
 - [x] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
 - [x] Etapa 7 — Páginas Operacionais + 8 Telas Admin
-- [ ] Etapa 8 — Skeletons + Estados Vazio/Erro/Sucesso
+- [x] Etapa 8 — Skeletons + Estados Vazio/Erro/Sucesso
 - [ ] Etapa 9 — Microinterações `/emil-design-eng`
 - [ ] Etapa 10 — Auditoria Light/Dark × Branding
 - [ ] Etapa 11 — Responsividade + WCAG 2.1 AA

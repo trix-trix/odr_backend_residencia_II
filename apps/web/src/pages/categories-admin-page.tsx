@@ -29,6 +29,7 @@ import {
 } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { toFormFailure, type FormFailure } from '@/lib/form-errors';
+import { notify } from '@/lib/notify';
 import { ticketPriorityLabels } from '@/lib/labels';
 import { validate, type FieldErrors } from '@/lib/validate';
 import {
@@ -100,10 +101,18 @@ export function CategoriesAdminPage() {
                 toggling={toggle.isPending && toggle.variables?.id === category.id}
                 onEdit={() => setDialog({ category })}
                 onToggle={() =>
-                  toggle.mutate({
-                    id: category.id,
-                    body: { enabled: !category.enabled, version: category.version },
-                  })
+                  toggle.mutate(
+                    {
+                      id: category.id,
+                      body: { enabled: !category.enabled, version: category.version },
+                    },
+                    {
+                      onSuccess: () =>
+                        notify.success(
+                          category.enabled ? 'Categoria desativada.' : 'Categoria ativada.',
+                        ),
+                    },
+                  )
                 }
               />
             ))}
@@ -232,7 +241,10 @@ function CategoryFormDialog({
     setClientErrors({});
     setFailure(null);
     const options = {
-      onSuccess: () => onClose(),
+      onSuccess: () => {
+        notify.success(category ? 'Categoria salva.' : 'Categoria criada.');
+        onClose();
+      },
       onError: (error: unknown) =>
         setFailure(
           toFormFailure(

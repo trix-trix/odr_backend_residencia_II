@@ -24,6 +24,7 @@ import {
 } from '@/features/admin/permission-groups';
 import { messageForError } from '@/lib/error-messages';
 import { accessScopeLabels } from '@/lib/labels';
+import { notify } from '@/lib/notify';
 import { validate, type FieldErrors } from '@/lib/validate';
 
 export function RoleEditDialog({
@@ -106,6 +107,7 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
       if (permissionsChanged) {
         await updatePermissions.mutateAsync({ id: role.id, body: { permissions, version } });
       }
+      notify.success('Cargo salvo.');
       onClose();
     } catch (error) {
       setFormError(
