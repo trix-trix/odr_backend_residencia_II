@@ -6,6 +6,8 @@ import {
 } from '@residencia/contracts';
 
 import { LoadingSpinner } from '@/components/loading';
+import { SectionHeader } from '@/components/section-header';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,18 +91,11 @@ export function UpgradeAccountForm({
   const passwordErrorId = `${id}-password-error`;
 
   return (
-    <section
-      aria-label="Identificar minha conta"
-      className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 className="font-semibold">Identificar minha conta</h2>
-        <p className="text-sm text-muted-foreground">
-          Adicione seu nome, e-mail e senha para acompanhar seus chamados com login tradicional sem
-          perder o histórico atual. Após a identificação, o código de acesso anônimo anterior será
-          revogado permanentemente.
-        </p>
-      </div>
+    <SurfaceCard as="section" aria-label="Identificar minha conta" className="sm:p-5">
+      <SectionHeader
+        title="Identificar minha conta"
+        description="Adicione seu nome, e-mail e senha para acompanhar seus chamados com login tradicional sem perder o histórico atual. Após a identificação, o código de acesso anônimo anterior será revogado permanentemente."
+      />
 
       <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
         {formError && (
@@ -182,6 +177,6 @@ export function UpgradeAccountForm({
           )}
         </Button>
       </form>
-    </section>
+    </SurfaceCard>
   );
 }

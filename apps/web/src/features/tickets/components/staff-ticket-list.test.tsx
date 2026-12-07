@@ -92,7 +92,8 @@ describe('StaffTicketList', () => {
     expect(screen.getByText('Cobrança duplicada')).toBeTruthy();
     const status = screen.getByText(ticketStatusLabels.IN_SERVICE);
     expect(status).toBeTruthy();
-    expect(status.className).toContain('bg-blue-50');
+    expect(status.getAttribute('data-tone')).toBe('active');
+    expect(status.className).toContain('var(--status-active-bg)');
     expect(screen.getByText('Prioridade Alta')).toBeTruthy();
     expect(screen.getByText('Reclamação')).toBeTruthy();
     expect(screen.getByText('Denúncia')).toBeTruthy();

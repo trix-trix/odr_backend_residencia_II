@@ -553,6 +553,18 @@
   color: var(--status-active-ink);
 }
 
+.consumer-shell [data-ticket-status='SUBMITTED'] {
+  border-color: var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+
+.consumer-shell [data-ticket-status='ROUTED'] {
+  border-color: var(--status-routed-border);
+  background: var(--status-routed-bg);
+  color: var(--status-routed-ink);
+}
+
 .consumer-shell :is([data-ticket-status='IN_NEGOTIATION'], [data-ticket-status='IN_MEDIATION']) {
   border-color: var(--status-mediation-border);
   background: var(--status-mediation-bg);
@@ -572,9 +584,15 @@
 }
 
 .consumer-shell [data-ticket-priority] {
-  border-color: var(--border-strong);
-  background: var(--surface-elevated);
-  color: var(--ink-secondary);
+  border-color: var(--status-neutral-border);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-ink);
+}
+
+.consumer-shell [data-ticket-priority='MEDIUM'] {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-ink);
 }
 
 .consumer-shell [data-ticket-priority='HIGH'] {
