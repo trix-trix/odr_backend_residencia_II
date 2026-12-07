@@ -2,6 +2,10 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+@import './public.css';
+@import './consumer.css';
+@import './staff.css';
+@import './features/conversations/chat.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -130,4 +134,43 @@
   :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='sheet-content'],
+    [data-slot='sheet-overlay'],
+    [data-slot='dialog-content'],
+    [data-slot='dialog-overlay'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='alert-dialog-overlay'],
+    [data-slot='select-content'],
+    [data-slot='tooltip-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='hover-card-content'],
+    [data-slot='combobox-content'],
+    [data-slot='menubar-content'],
+    [data-slot='menubar-sub-content'],
+    [data-slot='drawer-content'],
+    [data-slot='drawer-overlay'],
+    [data-slot='drawer-viewport'],
+    [data-slot='navigation-menu-content'],
+    [data-slot='toast-content']
+  ) {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * shadcn draws focus as a 3px halo at half the ring colour, about 2:1 against white, below the
+ * 3:1 WCAG 1.4.11 asks of a focus indicator. Unlayered, so it beats the generated utilities
+ * without editing `components/ui`; invalid fields keep their destructive ring.
+ */
+[data-slot]:focus-visible:not([aria-invalid='true']) {
+  --tw-ring-color: var(--ring);
 }

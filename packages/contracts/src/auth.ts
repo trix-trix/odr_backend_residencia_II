@@ -30,6 +30,23 @@ export const LoginRequest = z.object({
 });
 export type LoginRequest = z.infer<typeof LoginRequest>;
 
+/**
+ * Asks for a password reset link. The answer is the same whether or not an identified account
+ * holds the e-mail, so it reveals nothing about who is registered.
+ */
+export const PasswordResetRequest = z.object({ email });
+export type PasswordResetRequest = z.infer<typeof PasswordResetRequest>;
+
+/** The token from the reset link (base64url, 43 characters) and the new password. */
+export const PasswordResetConfirmRequest = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{43}$/),
+  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+});
+export type PasswordResetConfirmRequest = z.infer<typeof PasswordResetConfirmRequest>;
+
 /** Signs an anonymous consumer in with the key they were issued. */
 export const KeyLoginRequest = z.object({
   key: z.string().trim().min(1).max(128),

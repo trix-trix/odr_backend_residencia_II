@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  AuditLogPage,
   EmployeePage,
   EmployeeResponse,
   RoleDetail,
@@ -15,6 +16,7 @@ import { apiRequest } from '@/lib/api/client';
 
 import {
   createEmployee,
+  listAuditLogs,
   listEmployees,
   listRoles,
   updateEmployee,
@@ -153,5 +155,26 @@ describe('admin api', () => {
         schema: RoleDetail,
       }),
     );
+  });
+
+  it('listAuditLogs reads the audit trail with the filters the caller set', async () => {
+    await listAuditLogs({
+      page: 2,
+      action: 'ROLE_UPDATED',
+      from: '2026-01-01T00:00:00.000Z',
+    });
+
+    const options = sentOptions();
+    expect(options.path).toBe('/api/admin/audit');
+    expect(options.method).toBeUndefined();
+    expect(options.query).toStrictEqual({
+      page: 2,
+      pageSize: undefined,
+      from: '2026-01-01T00:00:00.000Z',
+      to: undefined,
+      action: 'ROLE_UPDATED',
+      employeeId: undefined,
+    });
+    expect(options.schema).toBe(AuditLogPage);
   });
 });

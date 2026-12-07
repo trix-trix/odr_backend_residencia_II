@@ -21,6 +21,7 @@ function buildEvent(overrides: Partial<TicketEventResponse> = {}): TicketEventRe
     kind: 'SUBMITTED',
     actor: { kind: 'CONSUMER', id: null, name: null },
     note: null,
+    notePublic: false,
     occurredAt: at(14),
     ...overrides,
   };
@@ -87,6 +88,28 @@ describe('TicketTimeline', () => {
     );
 
     expect(screen.getByText('Estorno em cinco dias úteis')).toBeTruthy();
+  });
+
+  it('labels an internal note for staff, and leaves a public one unlabelled', () => {
+    render(
+      <TicketTimeline
+        viewer="EMPLOYEE"
+        events={[
+          buildEvent({ note: 'Só para a equipe', notePublic: false }),
+          buildEvent({ note: 'Para o consumidor', notePublic: true, occurredAt: at(15) }),
+        ]}
+      />,
+    );
+
+    const [internal, shared] = items();
+    expect(internal?.textContent).toContain('Interno');
+    expect(shared?.textContent).not.toContain('Interno');
+  });
+
+  it('never shows the internal label to a consumer', () => {
+    render(<TicketTimeline events={[buildEvent({ note: 'Texto', notePublic: false })]} />);
+
+    expect(screen.queryByText('Interno')).toBeNull();
   });
 
   it('marks the list as busy and shows placeholders while loading', () => {

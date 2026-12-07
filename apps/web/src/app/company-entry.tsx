@@ -1,9 +1,17 @@
 import { AuthSessionResponse, COMPANY_HEADER_NAME, CompanySlug } from '@residencia/contracts';
-import { ArrowLeftIcon, Building2Icon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  Building2Icon,
+  HandshakeIcon,
+  ListChecksIcon,
+  MessagesSquareIcon,
+  ShieldCheckIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 
+import { PortalArtwork, PublicAuthPanel, PublicMark } from '@/components/public/public-ui';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { companyBasepath, companyFromPath } from '@/lib/company';
@@ -21,15 +29,43 @@ function previousCompany(): string | null {
   }
 }
 
+const benefits = [
+  {
+    title: 'Comunicação direta',
+    description: 'Troque mensagens com a empresa pelo portal.',
+    icon: MessagesSquareIcon,
+  },
+  {
+    title: 'Acompanhamento',
+    description: 'Consulte o andamento e o histórico do caso.',
+    icon: ListChecksIcon,
+  },
+  {
+    title: 'Privacidade',
+    description: 'Registre sem informar seus dados pessoais, se preferir.',
+    icon: ShieldCheckIcon,
+  },
+  {
+    title: 'Resolução e mediação',
+    description: 'Dialogue com a empresa para buscar uma solução.',
+    icon: HandshakeIcon,
+  },
+];
+
 /** `unknownSlug` is a company the address named and the API does not know. */
-export function CompanyEntry({ unknownSlug }: { unknownSlug?: string }) {
-  const [mode, setMode] = useState<'enter' | 'signup'>('enter');
+export function CompanyEntry({
+  unknownSlug,
+  signup = false,
+}: {
+  unknownSlug?: string;
+  signup?: boolean;
+}) {
   useDocumentTitle(
-    mode === 'signup'
+    signup
       ? 'Cadastrar nova empresa'
       : unknownSlug
         ? 'Empresa não encontrada'
-        : 'Acessar uma empresa',
+        : 'Acesse o portal da empresa',
   );
   const [slug, setSlug] = useState('');
   const back = unknownSlug ? null : previousCompany();
@@ -67,106 +103,159 @@ export function CompanyEntry({ unknownSlug }: { unknownSlug?: string }) {
     }
   }
 
-  const preview = CompanySlug.safeParse(slug.trim());
-
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-6 px-4 py-8">
-      <p className="flex items-center gap-2 self-center text-sm font-medium text-muted-foreground">
-        <Building2Icon aria-hidden className="size-4" />
-        ODRCOM Residência
-      </p>
-      {mode === 'signup' ? (
-        <CompanySignup onBack={() => setMode('enter')} />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h1 className="font-heading text-xl font-medium">
-                {unknownSlug ? 'Empresa não encontrada' : 'Acessar uma empresa'}
-              </h1>
-            </CardTitle>
-            <CardDescription>
-              {unknownSlug ? (
-                <>
-                  Não existe uma empresa com o endereço <strong>{unknownSlug}</strong>, ou ela não
-                  está disponível. Confira o endereço ou informe outro abaixo.
-                </>
-              ) : (
-                'Informe o endereço da empresa com a qual deseja falar.'
-              )}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <form
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void enter();
-              }}
+    <div className="public-shell public-platform flex min-h-svh">
+      <a href="#conteudo" className="public-skip">
+        Ir para o conteúdo
+      </a>
+      <header className="public-header">
+        <div className="public-container public-header-inner">
+          <a href="/" className="public-brand public-brand-platform">
+            <PublicMark />
+            <span>ODRCOM Residência</span>
+          </a>
+          {!signup && (
+            <a
+              href="/cadastro-empresa"
+              className={buttonVariants({
+                variant: 'outline',
+                className: 'public-button public-outline',
+              })}
             >
-              <Field data-invalid={error ? true : undefined}>
-                <FieldLabel htmlFor="company">Endereço da empresa</FieldLabel>
-                <Input
-                  id="company"
-                  value={slug}
-                  onChange={(event) => {
-                    setSlug(event.target.value);
-                    setError('');
-                  }}
-                  placeholder="minha-empresa"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  autoFocus
-                  disabled={pending}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby="company-hint"
-                />
-                {error ? (
-                  <FieldError id="company-hint">{error}</FieldError>
-                ) : (
-                  <FieldDescription id="company-hint">
-                    {preview.success ? (
-                      <>
-                        Você será levado a{' '}
-                        <span className="font-mono text-foreground">
-                          {companyBasepath(preview.data)}/
-                        </span>
-                      </>
-                    ) : (
-                      'Letras minúsculas, números e hífens, como aparece no link da empresa.'
-                    )}
-                  </FieldDescription>
-                )}
-              </Field>
-              <Button disabled={pending} type="submit" size="lg" className="w-full">
-                {pending ? 'Acessando…' : 'Continuar'}
-              </Button>
-            </form>
-            <div className="border-t pt-4 text-center">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => setMode('signup')}
-              >
-                Cadastrar nova empresa
-              </Button>
+              <Building2Icon aria-hidden="true" />
+              Cadastrar empresa
+            </a>
+          )}
+        </div>
+      </header>
+      <main id="conteudo" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+        {signup ? (
+          <div className="public-container public-auth-wrap">
+            <div className="public-auth public-auth-company public-surface">
+              <PublicAuthPanel
+                theme="company"
+                icon={Building2Icon}
+                title="O portal da sua empresa."
+                description="Crie seu espaço de atendimento e configure o acesso da sua equipe."
+              />
+              <CompanySignup onBack={() => window.location.assign('/')} />
             </div>
-          </CardContent>
-        </Card>
-      )}
-      {back && mode === 'enter' && (
-        <a
-          href={`${companyBasepath(back)}/`}
-          className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'self-center' })}
-        >
-          <ArrowLeftIcon aria-hidden />
-          Voltar para {back}
-        </a>
-      )}
-    </main>
+          </div>
+        ) : (
+          <>
+            <div className="public-dark">
+              <div className="public-container public-hero public-platform-hero">
+                <section className="public-platform-intro">
+                  <p className="public-eyebrow">Resolução de conflitos online</p>
+                  <h1>
+                    Conectando pessoas. <span>Resolvendo conflitos.</span>
+                  </h1>
+                  <p className="public-hero-copy">
+                    Registre, acompanhe e resolva conflitos entre consumidores e empresas em um
+                    ambiente digital.
+                  </p>
+                  <PortalArtwork theme="platform" className="public-platform-art" />
+                </section>
+                <section className="public-surface public-entry-card public-form">
+                  <div>
+                    <span className="public-icon mb-4">
+                      <Building2Icon aria-hidden="true" />
+                    </span>
+                    <h2 className="public-form-title">
+                      {unknownSlug ? 'Empresa não encontrada' : 'Acesse o portal da empresa'}
+                    </h2>
+                    <p className="public-copy mt-2">
+                      {unknownSlug ? (
+                        <>
+                          A empresa <strong>{unknownSlug}</strong> está indisponível. Confira o
+                          endereço ou informe outro.
+                        </>
+                      ) : (
+                        'Escolha a empresa com a qual você quer falar.'
+                      )}
+                    </p>
+                  </div>
+                  <form
+                    className="flex flex-col gap-4"
+                    noValidate
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void enter();
+                    }}
+                  >
+                    <Field data-invalid={error ? true : undefined}>
+                      <FieldLabel htmlFor="company">Endereço da empresa</FieldLabel>
+                      <Input
+                        id="company"
+                        value={slug}
+                        onChange={(event) => {
+                          setSlug(event.target.value);
+                          setError('');
+                        }}
+                        placeholder="minha-empresa"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        disabled={pending}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby="company-hint"
+                      />
+                      {error ? (
+                        <FieldError id="company-hint">{error}</FieldError>
+                      ) : (
+                        <FieldDescription id="company-hint">
+                          Use o endereço indicado pela empresa no link do portal de atendimento.
+                        </FieldDescription>
+                      )}
+                    </Field>
+                    <Button disabled={pending} type="submit" size="lg" className="w-full">
+                      {pending ? 'Acessando…' : 'Acessar portal'}
+                      {!pending && <ArrowRightIcon aria-hidden="true" />}
+                    </Button>
+                  </form>
+                  <div className="border-t pt-2 text-sm">
+                    <a href="/cadastro-empresa" className="public-link">
+                      Cadastrar nova empresa
+                    </a>
+                    {back && (
+                      <a href={`${companyBasepath(back)}/`} className="public-back flex">
+                        <ArrowLeftIcon aria-hidden="true" className="size-4" />
+                        Voltar para {back}
+                      </a>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+            <section
+              className="public-container public-benefits"
+              aria-labelledby="platform-benefits"
+            >
+              <h2 id="platform-benefits" className="public-form-title">
+                Do primeiro contato à solução
+              </h2>
+              <ul className="public-grid">
+                {benefits.map(({ title, description, icon: Icon }) => (
+                  <li key={title}>
+                    <span className="public-icon">
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-3 font-semibold">{title}</h3>
+                    <p className="public-copy mt-1">{description}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        )}
+      </main>
+      <footer className="public-footer">
+        <div className="public-container public-footer-inner">
+          <span className="public-footer-brand">
+            <PublicMark /> ODRCOM Residência
+          </span>
+        </div>
+      </footer>
+    </div>
   );
 }

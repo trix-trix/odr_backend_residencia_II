@@ -115,6 +115,13 @@ describe('NotificationsPage', () => {
     renderApp(sessaoAutenticada, () => json(pagina([])));
 
     expect(await screen.findByText('Você não tem notificações.')).toBeTruthy();
+    expect(screen.getByText('As atualizações dos seus atendimentos aparecerão aqui.')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Não lidas' }));
+    expect(await screen.findByText('Você não tem notificações não lidas.')).toBeTruthy();
+    expect(
+      screen.getByText('Selecione Todas para consultar as notificações já lidas.'),
+    ).toBeTruthy();
   });
 
   it('marks the notification as read and opens its ticket when clicked', async () => {
@@ -161,7 +168,7 @@ describe('NotificationsPage', () => {
   it('asks only for unread notifications when the filter is on', async () => {
     const { chamadas } = renderApp(sessaoAutenticada, () => json(pagina([notificacao])));
 
-    const filtro = await screen.findByRole('button', { name: 'Somente não lidas' });
+    const filtro = await screen.findByRole('button', { name: 'Não lidas' });
     await userEvent.click(filtro);
 
     await waitFor(() => expect(chamadas.some((url) => url.includes('unread=true'))).toBe(true));

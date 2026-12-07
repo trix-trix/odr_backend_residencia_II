@@ -40,6 +40,7 @@ const mediador: RoleDetail = {
   permissions: ['MEDIATION_CONDUCT', 'TICKET_RESPOND'],
   description: 'Conduz as mediações',
   systemRole: true,
+  version: 0,
 };
 
 const atendente: RoleDetail = {
@@ -50,6 +51,7 @@ const atendente: RoleDetail = {
   permissions: ['TICKET_RESPOND'],
   description: null,
   systemRole: false,
+  version: 0,
 };
 
 function json(corpo: unknown, status = 200): Response {
@@ -178,7 +180,7 @@ describe('RolesAdminPage', () => {
     expect(atualizados).toEqual([
       {
         url: `/api/admin/roles/${atendente.id}`,
-        corpo: { name: 'Atendente sênior', description: null, scope: 'SELF' },
+        corpo: { name: 'Atendente sênior', description: null, scope: 'SELF', version: 0 },
       },
     ]);
     expect(chamadas.some((chamada) => chamada.init.method === 'PATCH')).toBe(true);

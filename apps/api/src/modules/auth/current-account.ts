@@ -16,7 +16,10 @@ export async function currentAccount(db: Database, stored: Account): Promise<Acc
   return withCompany(db, stored.companyId, async (tx) => {
     if (stored.kind === 'CONSUMER') {
       const [found] = await tx.select().from(consumer).where(eq(consumer.id, stored.id));
-      return found?.enabled ? consumerAccount(found) : null;
+      // A password reset raises the generation, ending every session issued before it.
+      return found?.enabled && found.sessionGeneration === stored.sessionGeneration
+        ? consumerAccount(found)
+        : null;
     }
     const [found] = await tx
       .select({ employee, role })

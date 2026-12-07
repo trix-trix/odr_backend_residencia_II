@@ -36,8 +36,11 @@ import {
   attachment,
   auditLog,
   category,
+  passwordResetToken,
   company,
+  companyAiSettings,
   companyBranding,
+  companyMediationSettings,
   consumer,
   conversation,
   employee,
@@ -119,6 +122,7 @@ export async function startHarness(
   extras: {
     govBr?: GovBrClient;
     ai?: AiClient;
+    aiFetch?: typeof fetch;
     logger?: FastifyServerOptions['logger'];
     realtime?: { heartbeatIntervalMs?: number };
     reports?: { exportMaxRows?: number };
@@ -141,8 +145,10 @@ export async function startHarness(
     AUTH_KEY_RATE_LIMIT: '1000',
     AUTH_REGISTER_RATE_LIMIT: '1000',
     AUTH_ANONYMOUS_RATE_LIMIT: '1000',
+    AUTH_PASSWORD_RESET_RATE_LIMIT: '1000',
     COMPANY_SIGNUP_RATE_LIMIT: '1000',
     ATTACHMENT_MAINTENANCE_INTERVAL_SECONDS: '0',
+    MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS: '0',
     // Background queue/outbox runners off: tests drain the queue and poll the outbox by hand.
     QUEUE_WORKER_INTERVAL_SECONDS: '0',
     NOTIFICATION_DISPATCH_INTERVAL_SECONDS: '0',
@@ -163,6 +169,7 @@ export async function startHarness(
     mailer,
     govBr: extras.govBr ?? null,
     ai: extras.ai,
+    aiFetch: extras.aiFetch,
     logger: extras.logger ?? false,
     realtime: extras.realtime,
     reports: extras.reports,
@@ -235,9 +242,12 @@ export async function clearDatabase(db: Database): Promise<void> {
     category,
     employee,
     sector,
+    passwordResetToken,
     consumer,
     role,
     companyBranding,
+    companyAiSettings,
+    companyMediationSettings,
     company,
   ]) {
     await db.delete(table);

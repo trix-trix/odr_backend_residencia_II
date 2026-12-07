@@ -217,18 +217,18 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
   const slugPreview = CompanySlug.safeParse(values.slug.trim());
 
   return (
-    <Card>
+    <Card className="public-form public-company-signup ring-0">
       <CardHeader>
         <CardTitle>
-          <h1 className="font-heading text-xl font-medium">Cadastrar nova empresa</h1>
+          <h1 className="public-form-title">Cadastrar nova empresa</h1>
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="public-copy mt-2">
           Crie o ambiente da sua empresa para atender consumidores e configurar sua equipe.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form
-          className="flex flex-col gap-4"
+          className="grid gap-5 sm:grid-cols-2"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -236,12 +236,12 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
           }}
         >
           {formError ? (
-            <Alert variant="destructive">
+            <Alert variant="destructive" className="sm:col-span-2">
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
           ) : null}
 
-          <Field data-invalid={fieldErrors.slug ? true : undefined}>
+          <Field className="sm:col-span-2" data-invalid={fieldErrors.slug ? true : undefined}>
             <FieldLabel htmlFor="signup-slug">Endereço da empresa</FieldLabel>
             <Input
               id="signup-slug"
@@ -251,7 +251,6 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              autoFocus
               disabled={pending}
               aria-invalid={fieldErrors.slug ? true : undefined}
               aria-describedby="signup-slug-hint"
@@ -262,13 +261,14 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
               <FieldDescription id="signup-slug-hint">
                 {slugPreview.success ? (
                   <>
-                    O acesso dos consumidores será em{' '}
-                    <span className="font-mono text-foreground">
+                    Endereço para compartilhar após o cadastro{' '}
+                    <span className="font-mono break-all text-foreground">
+                      {window.location.origin}
                       {companyBasepath(slugPreview.data)}/
                     </span>
                   </>
                 ) : (
-                  'De 3 a 40 letras minúsculas, números e hífens.'
+                  'Use de 3 a 40 letras minúsculas, números ou hífens.'
                 )}
               </FieldDescription>
             )}
@@ -325,9 +325,9 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
             ) : null}
           </Field>
 
-          <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+          <fieldset className="grid gap-4 rounded-xl border p-4 sm:col-span-2 sm:grid-cols-2">
             <legend className="px-1 text-sm font-medium">Primeiro administrador</legend>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground sm:col-span-2">
               Este administrador terá acesso completo para configurar setores, categorias, equipe e
               identidade visual.
             </p>
@@ -367,7 +367,7 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
             </Field>
           </fieldset>
 
-          <Button disabled={pending} type="submit" size="lg" className="w-full">
+          <Button disabled={pending} type="submit" size="lg" className="w-full sm:col-span-2">
             {pending ? 'Cadastrando…' : 'Cadastrar empresa'}
           </Button>
 
@@ -377,7 +377,7 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
             size="sm"
             disabled={pending}
             onClick={onBack}
-            className="w-full"
+            className="w-full sm:col-span-2"
           >
             <ArrowLeftIcon aria-hidden />
             Voltar para acessar empresa

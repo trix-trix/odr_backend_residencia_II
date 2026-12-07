@@ -127,16 +127,20 @@ WebSocket signaling later, using separate keys/channels.
   staff login, `STAFF_LOGIN_SIMULATION`, which replaces nothing in production and
   does not close this item). The Node callback answers a refused login
   with a 401 JSON error rather than redirecting; confirm what the frontend wants.
-- [ ] Implement password recovery and email verification for identified
-  consumers. Employees need neither, holding no password.
+- [x] Implement password recovery for identified consumers (e-mail link,
+  `/esqueci-senha` and `/redefinir-senha` in the web app). Employees need none,
+  holding no password.
+- [ ] Decide whether identified consumers must verify their e-mail.
 - [x] Settle authenticated tracking-code lookup: the code is an identifier,
   never a credential. `GET /api/tickets/by-code/:trackingCode` requires an
   authenticated session and enforces `canReadTicket` (`404` for unreadable,
   malformed, and unknown codes).
-- [ ] Specify unauthenticated anonymous tracking-code access, anonymous
-  reply authorization without an account session, and whether an anonymous case
-  can later be linked to an identified account. There is deliberately no
-  recovery of the access key: only its hash is stored.
+- [x] Specify unauthenticated anonymous tracking-code access (decided
+  2026-12-02): a visitor types the code on `/chave`, which is also the anonymous
+  consumer's access key once they have filed, and is signed in as that consumer;
+  replies go through that session. No lookup or reply works without signing in.
+  Upgrading the account (`POST /api/auth/upgrade`) keeps the case. There is
+  deliberately no recovery of the access key: only its hash is stored.
 - [ ] Let an anonymous consumer attach contact details to stop being anonymous,
   and add access-key rotation and revocation.
 - [ ] Confirm AI opt-in/opt-out wording and moderation behavior from the sticky
@@ -184,8 +188,8 @@ WebSocket signaling later, using separate keys/channels.
 
 - [x] Replace blanket `/api/**` access with explicit public auth endpoints,
   authenticated defaults, and an ADMIN boundary for `/api/admin/**`.
-- [ ] Add explicit anonymous Call submission/tracking routes when implemented;
-  authorize individual cases using the agreed tracking-code rules.
+- [x] Anonymous submission and tracking go through the anonymous consumer's
+  session (`POST /api/auth/anonymous`, then `POST /api/auth/key` with the code).
 - [x] Provision privileged accounts without public role escalation or default
   credentials. Because staff rows must pre-exist a Gov.br login, a company's
   first administrator is created by its signup (`POST /api/companies`), which
@@ -286,9 +290,8 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Provide authenticated tracking-code lookup (`GET /api/tickets/by-code/:trackingCode`)
   with the same ownership and staff-scope checks as ticket detail, plus a
   one-step access-key + code lookup UI for anonymous consumers.
-- [ ] Provide unauthenticated anonymous code-based lookup and replies without an
-  access-key session (if ever desired; undecided because the code alone cannot
-  authorize access).
+- [x] Unauthenticated code-based lookup without a session: decided against
+  (2026-12-02). The code signs its anonymous consumer in instead.
 - [ ] Provide authenticated “Minhas reclamações”, details, status, and reply APIs
   with ownership checks. List, detail and andamento exist (`GET /api/tickets`,
   `/{id}`, `/{id}/events`); replies do not.
@@ -346,12 +349,17 @@ WebSocket signaling later, using separate keys/channels.
   Agreements carry the SHA-256 of their terms, which a party echoes to accept,
   and expire at their deadline when read or answered.
 - [x] Apply the agreed case outcome after mediation ends: refusal and no
-  agreement return the chamado to `IN_SERVICE`; agreement leaves it
-  `IN_MEDIATION` until staff resolve it. Closing a mediation never resolves it.
-- [ ] Decide the mediation response deadline (`response_deadline_at` exists and
-  is never set) and whether an unanswered agreement should expire by a job
-  rather than when next read. `NoAgreementReason.DEADLINE_EXPIRED` with
-  `isAutomatic: true` has no writer yet.
+  agreement return the chamado to `IN_SERVICE`; an agreement taking effect
+  resolves it (terms as the resolution) and opens the survey (2026-12-02).
+  Closing a mediation by itself never resolves it.
+- [x] Mediation deadlines (2026-12-02): per-company `responseDays` and
+  `agreementAcceptanceDays` (default 10, 1–90, `/api/admin/mediation-settings`).
+  A forwarded mediation gets `response_deadline_at`; a sweep
+  (`MEDIATION_DEADLINE_SWEEP_INTERVAL_SECONDS`) and a late accept turn it
+  `DEADLINE_EXPIRED` and return the chamado to `IN_SERVICE`. An agreement
+  proposed without a date gets the acceptance deadline. The web shows countdowns.
+- [ ] Unanswered agreements still expire when next read rather than by the sweep;
+  `NoAgreementReason.DEADLINE_EXPIRED` with `isAutomatic: true` has no writer yet.
 - [ ] Decide whether `COLLABORATOR` is an agreement party. The contracts list it;
   agreements are created needing only `COMPANY` and `CONSUMER`.
 - [ ] Persist resolution outcomes and expose satisfaction survey submission
@@ -388,7 +396,7 @@ WebSocket signaling later, using separate keys/channels.
   (`POST /api/ai/complaint-assist`, `features/ai` in the web app). Works for
   anonymous and identified consumers alike.
 - [x] Keep manual submission available: the assistant is off unless
-  `AI_PROVIDER` is set, hidden when `GET /api/ai/status` says so, can be turned
+  the company configured a provider, hidden when `GET /api/ai/status` says so, can be turned
   off for the whole registration, and a provider failure (`503`) only shows a
   notice.
 - [x] Provider configuration: `disabled` (default), a deterministic `mock`,
@@ -396,6 +404,13 @@ WebSocket signaling later, using separate keys/channels.
   (CPF, CNPJ, e-mail, phone, card and account numbers, tracking codes) before it
   reaches a remote provider, and prompts carry no names, e-mails, CPFs, tracking
   codes or keys.
+- [x] Per-company provider (2026-12-02): each administrator picks OpenAI, Gemini or
+  Anthropic, a model, and either the official endpoint or (behind a switch) a custom
+  public HTTPS one, and brings the company's own key, sealed with `AI_SECRETS_KEY` and
+  never returned. Without settings a company has no AI (or the mock in development);
+  the platform pays for nothing (`/api/admin/ai-settings`).
+- [ ] Per-company consumer opt-in checkbox with its LGPD note, and the editable
+  moderation word list (decided 2026-12-02, not built).
 - [x] Staff assistance: an on-demand case summary and toned reply drafts that
   staff insert into the reply field themselves (`POST /api/tickets/:id/ai/summary`,
   `.../ai/reply-draft`), never sent or stored automatically.
@@ -468,9 +483,45 @@ WebSocket signaling later, using separate keys/channels.
   Funcionários and Cargos e permissões now need `INSTALLATION_CONFIGURE` in the
   section list, route guards, header link and landing page; Setores keeps
   `SECTOR_MANAGE`. `GET /api/company/sectors` lists every sector to any employee.
-  Open: the Setores screen still offers Novo, Editar and Ativar/Desativar to a
-  sector-scoped manager, whose writes the API refuses (403/404).
-- [ ] The admin PATCH routes are optimistic only within one request (read, then
-  `UPDATE … WHERE version`): the contracts carry no `version`, so a form that sat
-  open cannot detect another administrator's edit. Add `version` to the responses
-  and an optional one to the requests if that matters.
+  The Setores screen offers Novo only to an `INSTALLATION`-scoped holder and
+  Editar/Ativar only on the holder's own sector, matching the API.
+- [x] The admin PATCH routes detect an edit made while a form sat open: responses
+  carry `version`, the screens send it back, and a mismatch is 409
+  `VERSION_CONFLICT`.
+
+## Product decisions, 2026-12-02
+
+Settled by the product owner; each still needs implementing unless marked done.
+
+- **Concurrent admin edits (done):** responses for categories, sectors, employees, roles and
+  branding carry `version`; PATCH accepts an optional `version` and answers 409 when it
+  no longer matches. Supersedes "the contracts carry no version".
+- **Password recovery (done):** e-mail reset link with a single-use hashed token (~30 min),
+  sent through the notification outbox; the same answer whether or not the e-mail
+  exists; a reset ends every session of the account. No e-mail verification yet.
+- **Public tracking (already built):** an unauthenticated page takes the
+  anonymous consumer's code and signs them in; for a consumer who has filed, the
+  access key *is* the tracking code, so this is the existing `/chave` flow. For an
+  identified account the code alone grants nothing.
+- **Andamento notes (built):** each staff note is internal by default or marked public
+  (`ticket_event.note_public`); consumers always see event kinds and dates, and a note's
+  text only when it is public, when they wrote it, when the system wrote it, or when the
+  event is addressed to them (resolution, agreement, no agreement, formalised result).
+- **Anonymous contact details:** not added; upgrading to an identified account is the
+  only path.
+- **Agreement in effect (built):** resolves the chamado automatically and opens the
+  survey; staff may reopen.
+- **Mediation deadlines (built):** per-company settings for the mediation response and
+  agreement-acceptance deadlines, default 10 days; expiry marks `DEADLINE_EXPIRED`;
+  the UI shows countdowns.
+- **Satisfaction survey:** final as built: 1–5 rating plus optional comment, optional,
+  never gates closure.
+- **"Outra solução" (`OTHER`):** staff write a proposed solution; the consumer
+  accepts (the chamado resolves) or refuses (back to `IN_SERVICE`).
+- **AI assistance:** opt-in per company; consumers see an unchecked "Usar sugestões de
+  IA (opcional)" with an LGPD note that text is anonymised; administrators edit the
+  moderation word list.
+- **Reports:** add sector/category/type/status filters to the dashboard and export,
+  a PDF export of the dashboard, and SLA indicators (on time vs. late) per sector.
+- **Tenancy:** logo upload through presigned storage, custom domains resolved from the
+  host name, and filiais (branches under a company, each with its own sectors).

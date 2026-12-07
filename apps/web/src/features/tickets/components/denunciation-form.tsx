@@ -121,9 +121,10 @@ export function DenunciationForm({
       : null);
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    <div className="consumer-stack consumer-wizard">
       <PageHeading
         title="Canal de denúncias"
+        className="consumer-page-title"
         description="Relate condutas irregulares, fraudes ou violações com sigilo garantido."
       />
 
@@ -139,8 +140,8 @@ export function DenunciationForm({
         </AlertDescription>
       </Alert>
 
-      <Card>
-        <CardContent className="pt-6">
+      <Card className="consumer-surface py-0 ring-0">
+        <CardContent className="consumer-form-panel">
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-5" noValidate>
             <div className="flex flex-col gap-2">
               <Label htmlFor="denunciation-category">Categoria da denúncia</Label>
@@ -214,7 +215,7 @@ export function DenunciationForm({
               </Alert>
             ) : null}
 
-            <div className="flex flex-wrap items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
               <Button type="button" variant="outline" onClick={onCancel}>
                 Cancelar
               </Button>

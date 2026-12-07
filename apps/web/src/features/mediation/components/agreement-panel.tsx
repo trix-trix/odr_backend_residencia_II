@@ -29,7 +29,7 @@ import {
   useUploadSignedAgreementDocument,
 } from '@/features/mediation/queries';
 import { messageForError } from '@/lib/error-messages';
-import { formatDateTime } from '@/lib/format';
+import { formatCountdown, formatDateTime } from '@/lib/format';
 import {
   agreementPartyLabels,
   agreementStatusLabels,
@@ -219,6 +219,9 @@ function AgreementItem({
 
       <span className="text-muted-foreground">
         {`Prazo para assinatura: ${formatDateTime(agreement.acceptanceDeadlineAt)}`}
+        {agreement.status === 'PENDING'
+          ? ` (${formatCountdown(agreement.acceptanceDeadlineAt)})`
+          : null}
       </span>
       {agreement.effectiveAt !== null ? (
         <span className="text-muted-foreground">

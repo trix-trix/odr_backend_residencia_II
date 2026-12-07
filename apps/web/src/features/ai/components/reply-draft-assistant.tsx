@@ -6,6 +6,7 @@ import { AiReplyTone } from '@residencia/contracts';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { messageForError } from '@/lib/error-messages';
 
@@ -23,21 +24,25 @@ const DRAFT_FAILED =
 export function ReplyDraftAssistant({
   ticketId,
   onInsert,
+  compact = false,
 }: {
   ticketId: string;
   onInsert: (draft: string) => void;
+  compact?: boolean;
 }) {
   const enabled = useAiEnabled();
   if (!enabled) return null;
-  return <DraftPanel ticketId={ticketId} onInsert={onInsert} />;
+  return <DraftPanel ticketId={ticketId} onInsert={onInsert} compact={compact} />;
 }
 
 function DraftPanel({
   ticketId,
   onInsert,
+  compact = false,
 }: {
   ticketId: string;
   onInsert: (draft: string) => void;
+  compact?: boolean;
 }) {
   const id = useId();
   const generate = useReplyDraft(ticketId);
@@ -46,7 +51,7 @@ function DraftPanel({
   const result = generate.data;
   const blocked = result?.moderation.status === 'BLOCKED';
 
-  return (
+  const panel = (
     <section
       aria-labelledby={`${id}-title`}
       className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3 sm:p-4"
@@ -134,5 +139,22 @@ function DraftPanel({
         sozinho.
       </p>
     </section>
+  );
+
+  if (!compact) return panel;
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button type="button" size="sm" variant="outline" />}>
+        <SparklesIcon aria-hidden />
+        Assistência por IA
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label="Assistência por IA"
+        className="max-h-[min(70dvh,32rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto p-0"
+      >
+        {panel}
+      </PopoverContent>
+    </Popover>
   );
 }

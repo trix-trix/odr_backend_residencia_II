@@ -354,7 +354,10 @@ and read nothing from a request body but fields the contracts declare. A
 reference in a body (`roleId`, `sectorId`, `defaultSectorId`) to a row of
 another company or none is `400`; an id in the path is `404`. Updates read the
 row, then `UPDATE … WHERE version = <read>`, and answer `409` when it changed
-in between; the contracts carry no version, so a client cannot send a stale one.
+in between. Their responses carry `version`, and a PATCH (or the role permissions
+PUT) may send the one it read: a mismatch is `409` with code `VERSION_CONFLICT`
+(`assertExpectedVersion` in `lib/expected-version.ts`), and the admin screens always
+send it.
 
 Login replaces the session (`establishSession`), which rotates its id and
 discards the CSRF secret with it; the principal stored in Redis never carries a
@@ -394,9 +397,14 @@ credentials in Compose are local development values; keep real ones out of
 source control.
 
 The API migrates at startup by default (`DATABASE_MIGRATE_ON_START`). AI
-assistance is optional and off by default (`AI_PROVIDER=disabled`): `src/ai/`
-holds a deterministic `mock` provider and Gemini and OpenAI-compatible clients
-over plain `fetch`, with no SDK dependency. Free text is redacted
+assistance is optional and set per company: each administrator picks the
+provider, model and an optional custom HTTPS endpoint and brings the company's
+own key, sealed with `AI_SECRETS_KEY` (`modules/ai/settings.ts`, never
+returned); `AI_PROVIDER` is only the fallback for a company without settings,
+`disabled` or the local `mock`. `src/ai/` holds the mock and Gemini,
+OpenAI-compatible and Anthropic clients over plain `fetch`, with no SDK
+dependency; a custom endpoint is called through `ai/endpoint-guard.ts`, which
+refuses private addresses at connection time. Free text is redacted
 (`ai/redact.ts`) before it reaches a remote provider, prompts never carry
 names, e-mails, CPFs, tracking codes or keys, and neither prompts, responses
 nor keys are logged. Every result is a suggestion a person applies; the API
@@ -456,8 +464,8 @@ tree when this guide was last revised, not permanent architectural requirements.
   detail and events, the staff actions, conversations' messages
   (`modules/conversations`), mediation and agreements (`modules/mediation`),
   notifications and the category list. The staff actions and mediation steps
-  follow the state machine in `modules/tickets/actions.ts`; a mediation closed
-  with agreement leaves the chamado `IN_MEDIATION` until staff resolve it. The Java build's unused
+  follow the state machine in `modules/tickets/actions.ts`; an agreement taking
+  effect resolves the chamado, closes its mediation and opens the survey. The Java build's unused
   sector DTOs and `Collaborator` class were not ported.
 - Attachments upload through presigned URLs with a confirmation step, an
   expiry sweep and background hashing (see README). The S3 path is tested
@@ -466,9 +474,12 @@ tree when this guide was last revised, not permanent architectural requirements.
 - Nothing models the satisfaction survey. Every flow ends `Resolução do caso →
   Pesquisa de satisfação → Caso encerrado`, but the diagram specifies sequence
   only, so any rating scale would be invented. Settle it before modelling it.
-- Password recovery remains in the backlog. Staff are provisioned through `POST /api/admin/employees`. Only the
-  four public credential endpoints are throttled, per IP (`AUTH_*_RATE_LIMIT`);
-  other throttling remains.
+- Consumers recover a password through an e-mailed, single-use link
+  (`modules/auth/password-reset.ts`); a reset raises `consumer.session_generation`,
+  which ends every older session. Its e-mail bypasses `notification_outbox` on
+  purpose, since the link carries the token. Staff are provisioned through
+  `POST /api/admin/employees`. Only the public credential endpoints are throttled,
+  per IP (`AUTH_*_RATE_LIMIT`); other throttling remains.
 - Roles can be listed, renamed, rescoped and given new permissions through
   `/api/admin/roles`, but not created or deleted; the lockout guard exists.
   Scope is enforced for ticket reads and sectors only. A signed-in account is

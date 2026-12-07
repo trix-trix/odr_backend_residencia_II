@@ -1,6 +1,6 @@
 {
-  "id": "e250c0d5-4ee8-4f55-850b-0ec142777f13",
-  "prevId": "878c509e-b1ad-4864-a269-498297e74dcd",
+  "id": "ae889d28-c585-42fa-b22c-f356904c416c",
+  "prevId": "736ea5c7-e30d-4975-bdb2-6d3c8fdec411",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -402,301 +402,6 @@
         "agreement_acceptance_signature_hash_format": {
           "name": "agreement_acceptance_signature_hash_format",
           "value": "\"agreement_acceptance\".\"signature_hash\" IS NULL OR \"agreement_acceptance\".\"signature_hash\" ~ '^[0-9a-f]{64}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.agreement_signed_document": {
-      "name": "agreement_signed_document",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agreement_id": {
-          "name": "agreement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "party": {
-          "name": "party",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "upload_expires_at": {
-          "name": "upload_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filename": {
-          "name": "filename",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_type": {
-          "name": "content_type",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "char(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signer_common_name": {
-          "name": "signer_common_name",
-          "type": "varchar(160)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issuer_common_name": {
-          "name": "issuer_common_name",
-          "type": "varchar(160)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "certificate_serial": {
-          "name": "certificate_serial",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "certificate_signing_time": {
-          "name": "certificate_signing_time",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "digest_algorithm": {
-          "name": "digest_algorithm",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_by_kind": {
-          "name": "uploaded_by_kind",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_by_id": {
-          "name": "uploaded_by_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "agreement_signed_document_one_ready_per_party": {
-          "name": "agreement_signed_document_one_ready_per_party",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agreement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "party",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "where": "\"agreement_signed_document\".\"status\" = 'READY'",
-          "concurrently": false
-        },
-        "agreement_signed_document_agreement_id_index": {
-          "name": "agreement_signed_document_agreement_id_index",
-          "columns": [
-            {
-              "expression": "agreement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "agreement_signed_document_status_expires_index": {
-          "name": "agreement_signed_document_status_expires_index",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "upload_expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "agreement_signed_document_company_fk": {
-          "name": "agreement_signed_document_company_fk",
-          "tableFrom": "agreement_signed_document",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "tableTo": "company",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "agreement_signed_document_agreement_fk": {
-          "name": "agreement_signed_document_agreement_fk",
-          "tableFrom": "agreement_signed_document",
-          "columnsFrom": [
-            "company_id",
-            "agreement_id"
-          ],
-          "tableTo": "agreement",
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "agreement_signed_document_acceptance_fk": {
-          "name": "agreement_signed_document_acceptance_fk",
-          "tableFrom": "agreement_signed_document",
-          "columnsFrom": [
-            "company_id",
-            "agreement_id",
-            "party"
-          ],
-          "tableTo": "agreement_acceptance",
-          "columnsTo": [
-            "company_id",
-            "agreement_id",
-            "party"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "agreement_signed_document_storage_key_unique": {
-          "name": "agreement_signed_document_storage_key_unique",
-          "columns": [
-            "storage_key"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "agreement_signed_document_party_valid": {
-          "name": "agreement_signed_document_party_valid",
-          "value": "\"agreement_signed_document\".\"party\" IN ('CONSUMER', 'COLLABORATOR', 'COMPANY')"
-        },
-        "agreement_signed_document_status_valid": {
-          "name": "agreement_signed_document_status_valid",
-          "value": "\"agreement_signed_document\".\"status\" IN ('PENDING', 'READY')"
-        },
-        "agreement_signed_document_pending_expires": {
-          "name": "agreement_signed_document_pending_expires",
-          "value": "(\"agreement_signed_document\".\"status\" = 'PENDING') = (\"agreement_signed_document\".\"upload_expires_at\" IS NOT NULL)"
-        },
-        "agreement_signed_document_ready_verified": {
-          "name": "agreement_signed_document_ready_verified",
-          "value": "(\"agreement_signed_document\".\"status\" = 'READY') = (\"agreement_signed_document\".\"verified_at\" IS NOT NULL AND \"agreement_signed_document\".\"sha256\" IS NOT NULL AND \"agreement_signed_document\".\"signer_common_name\" IS NOT NULL AND \"agreement_signed_document\".\"digest_algorithm\" IS NOT NULL)"
-        },
-        "agreement_signed_document_size_positive": {
-          "name": "agreement_signed_document_size_positive",
-          "value": "\"agreement_signed_document\".\"size_bytes\" > 0"
-        },
-        "agreement_signed_document_pdf_only": {
-          "name": "agreement_signed_document_pdf_only",
-          "value": "\"agreement_signed_document\".\"content_type\" = 'application/pdf'"
-        },
-        "agreement_signed_document_sha256_hex": {
-          "name": "agreement_signed_document_sha256_hex",
-          "value": "\"agreement_signed_document\".\"sha256\" IS NULL OR \"agreement_signed_document\".\"sha256\" ~ '^[0-9a-f]{64}$'"
-        },
-        "agreement_signed_document_uploaded_by_kind_valid": {
-          "name": "agreement_signed_document_uploaded_by_kind_valid",
-          "value": "\"agreement_signed_document\".\"uploaded_by_kind\" IN ('CONSUMER', 'EMPLOYEE', 'SYSTEM')"
-        },
-        "agreement_signed_document_uploaded_by_id_matches_kind": {
-          "name": "agreement_signed_document_uploaded_by_id_matches_kind",
-          "value": "(\"agreement_signed_document\".\"uploaded_by_kind\" = 'SYSTEM') = (\"agreement_signed_document\".\"uploaded_by_id\" IS NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1480,6 +1185,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "session_generation": {
+          "name": "session_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -2601,6 +2313,126 @@
           "value": "\"notification_outbox\".\"recipient_id\" IS NOT NULL"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.password_reset_token": {
+      "name": "password_reset_token",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumer_id": {
+          "name": "consumer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "password_reset_token_consumer_index": {
+          "name": "password_reset_token_consumer_index",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "consumer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "password_reset_token_company_fk": {
+          "name": "password_reset_token_company_fk",
+          "tableFrom": "password_reset_token",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "company",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "password_reset_token_consumer_fk": {
+          "name": "password_reset_token_consumer_fk",
+          "tableFrom": "password_reset_token",
+          "columnsFrom": [
+            "company_id",
+            "consumer_id"
+          ],
+          "tableTo": "consumer",
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "password_reset_token_hash_unique": {
+          "name": "password_reset_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.role": {

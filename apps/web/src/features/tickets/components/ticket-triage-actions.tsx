@@ -56,7 +56,6 @@ export function TicketTriageActions({
 
       {canPrioritize && (
         <div className="flex flex-col gap-2">
-          <h4 className="text-sm font-medium">Prioridade</h4>
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={priorityId}>Prioridade</Label>
@@ -199,7 +198,6 @@ function AssigneePicker({
           </div>
           <Button
             type="button"
-            variant="secondary"
             disabled={selectedId === '' || selectedId === ticket.assigneeId || isPending}
             onClick={submit}
           >

@@ -108,6 +108,7 @@ describe('TicketTriageActions', () => {
     const button = screen.getByRole('button', { name: 'Definir prioridade' });
     expect(button.hasAttribute('disabled')).toBe(true);
 
+    expect(screen.getAllByText('Prioridade')).toHaveLength(1);
     await user.selectOptions(screen.getByLabelText('Prioridade'), 'HIGH');
     await user.click(button);
 
@@ -146,8 +147,20 @@ describe('TicketTriageActions', () => {
 
   it('routes the chamado to an enabled sector only', async () => {
     vi.mocked(listSectors).mockResolvedValue([
-      { id: SECTOR_ID, name: 'Atendimento ao cliente', description: null, enabled: true },
-      { id: DISABLED_SECTOR_ID, name: 'Jurídico antigo', description: null, enabled: false },
+      {
+        id: SECTOR_ID,
+        name: 'Atendimento ao cliente',
+        description: null,
+        enabled: true,
+        version: 0,
+      },
+      {
+        id: DISABLED_SECTOR_ID,
+        name: 'Jurídico antigo',
+        description: null,
+        enabled: false,
+        version: 0,
+      },
     ]);
     const user = userEvent.setup();
     renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));
@@ -168,14 +181,23 @@ describe('TicketTriageActions', () => {
   it('assigns the chamado to another mediator from the picker', async () => {
     const OTHER_EMPLOYEE_ID = '99999999-9999-9999-9999-999999999999';
     vi.mocked(listAssignees).mockResolvedValue([
-      { id: OTHER_EMPLOYEE_ID, name: 'Carlos Mediador', sectorId: SECTOR_ID, sectorName: 'Setor A' },
+      {
+        id: OTHER_EMPLOYEE_ID,
+        name: 'Carlos Mediador',
+        sectorId: SECTOR_ID,
+        sectorName: 'Setor A',
+      },
     ]);
     const user = userEvent.setup();
     renderActions(buildTicket(), buildAccount(['TICKET_ASSIGN']));
 
     const select = await screen.findByLabelText('Mediador / Atendente');
+    const assignButton = screen.getByRole('button', { name: 'Atribuir' });
+    expect(assignButton.classList.contains('bg-primary')).toBe(true);
+    expect(assignButton.hasAttribute('disabled')).toBe(true);
     await user.selectOptions(select, OTHER_EMPLOYEE_ID);
-    await user.click(screen.getByRole('button', { name: 'Atribuir' }));
+    expect(assignButton.hasAttribute('disabled')).toBe(false);
+    await user.click(assignButton);
 
     expect(vi.mocked(assignTicket).mock.calls[0]?.slice(0, 2)).toEqual([
       TICKET_ID,

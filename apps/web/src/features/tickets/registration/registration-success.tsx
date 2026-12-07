@@ -93,7 +93,7 @@ export function RegistrationSuccess({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="consumer-surface consumer-form-panel consumer-stack consumer-wizard">
       <div className="flex flex-col gap-2">
         <PageHeading
           ref={headingRef}

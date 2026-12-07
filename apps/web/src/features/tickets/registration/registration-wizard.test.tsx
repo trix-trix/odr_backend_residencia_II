@@ -89,6 +89,7 @@ const CATEGORIES = [
     defaultSectorId: null,
     defaultPriority: null,
     enabled: true,
+    version: 0,
   },
 ];
 
@@ -157,7 +158,7 @@ describe('RegistrationWizard', () => {
     renderWizard();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nova reclamação' })).toBeTruthy();
-    expect(currentStepText()).toBe('1. Informar problema');
+    expect(currentStepText()).toBe('1 Informar problema');
     expect(screen.getByText('Etapa 1 de 5')).toBeTruthy();
     expect(screen.getByLabelText('Descreva o problema')).toBeTruthy();
   });
@@ -197,7 +198,7 @@ describe('RegistrationWizard', () => {
     expect(await screen.findByText('Preencha este campo.')).toBeTruthy();
     expect(screen.getByLabelText('Descreva o problema')).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /Cobrança indevida/ })).toBeNull();
-    expect(currentStepText()).toBe('1. Informar problema');
+    expect(currentStepText()).toBe('1 Informar problema');
   });
 
   it('disables "Voltar" on the first step and goes back a step without losing the answers', async () => {
@@ -208,15 +209,15 @@ describe('RegistrationWizard', () => {
 
     await fillProblemAndCategory(user);
     await user.click(continueButton());
-    expect(currentStepText()).toBe('3. Adicionar detalhes');
+    expect(currentStepText()).toBe('3 Adicionar detalhes');
 
     const backAgain = screen.getByRole('button', { name: 'Voltar' }) as HTMLButtonElement;
     expect(backAgain.disabled).toBe(false);
     await user.click(backAgain);
 
-    expect(currentStepText()).toBe('2. Selecionar categoria');
+    expect(currentStepText()).toBe('2 Selecionar categoria');
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
-    expect(currentStepText()).toBe('1. Informar problema');
+    expect(currentStepText()).toBe('1 Informar problema');
     expect(screen.getByLabelText('Descreva o problema')).toHaveProperty('value', PROBLEM);
   });
 
@@ -356,7 +357,7 @@ describe('RegistrationWizard', () => {
 
     const problem = await screen.findByLabelText('Descreva o problema');
     expect(problem).toHaveProperty('value', '');
-    expect(currentStepText()).toBe('1. Informar problema');
+    expect(currentStepText()).toBe('1 Informar problema');
     expect(screen.queryByText('Reclamação registrada')).toBeNull();
   });
 
@@ -454,7 +455,7 @@ describe('RegistrationWizard', () => {
       await user.click(continueButton());
 
       // Stays on step 1 and auto-triggers AI review.
-      expect(currentStepText()).toBe('1. Informar problema');
+      expect(currentStepText()).toBe('1 Informar problema');
       await waitFor(() => expect(requestComplaintAssist).toHaveBeenCalledTimes(1));
       expect(
         await screen.findByText('A empresa me cobrou duas vezes pela mesma compra.'),
@@ -464,7 +465,7 @@ describe('RegistrationWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Aplicar sugestão' }));
       await user.click(continueButton());
       await screen.findByRole('radio', { name: /Cobrança indevida/ });
-      expect(currentStepText()).toBe('2. Selecionar categoria');
+      expect(currentStepText()).toBe('2 Selecionar categoria');
     });
 
     it('unlocks continuing after manually removing offensive words even without applying AI', async () => {
@@ -475,13 +476,13 @@ describe('RegistrationWizard', () => {
       const input = screen.getByLabelText('Descreva o problema');
       await user.type(input, 'Vocês são uns babacas, cobraram errado.');
       await user.click(continueButton());
-      expect(currentStepText()).toBe('1. Informar problema');
+      expect(currentStepText()).toBe('1 Informar problema');
 
       await user.clear(input);
       await user.type(input, 'Fui cobrado errado na última fatura.');
       await user.click(continueButton());
       await screen.findByRole('radio', { name: /Cobrança indevida/ });
-      expect(currentStepText()).toBe('2. Selecionar categoria');
+      expect(currentStepText()).toBe('2 Selecionar categoria');
     });
   });
 });

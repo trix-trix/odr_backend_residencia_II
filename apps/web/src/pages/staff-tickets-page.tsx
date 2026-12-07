@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import { SearchIcon } from 'lucide-react';
+import { FilterIcon, SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { PageHeading } from '@/components/page-heading';
@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useAssignees, useCategories, useSectors } from '@/features/catalog/queries';
+import { canUseWideQueue, staffQueueScopeLabel } from '@/features/staff/scope';
+import { dateInputToRange } from '@/features/reports/format';
 import { useSession } from '@/features/auth/queries';
 import { StaffTicketList } from '@/features/tickets/components/staff-ticket-list';
 import { TrackingCodeLookupForm } from '@/features/tickets/components/tracking-code-lookup';
@@ -15,7 +18,7 @@ import { messageForError } from '@/lib/error-messages';
 import { hasPermission } from '@/lib/permissions';
 import { ticketStatusLabels, ticketTypeLabels } from '@/lib/labels';
 import { TicketStatus, TicketType } from '@residencia/contracts';
-import type { AccountResponse, TicketSummary } from '@residencia/contracts';
+import type { AccountResponse, TicketListQuery, TicketSummary } from '@residencia/contracts';
 
 type Scope = 'mine' | 'all';
 
@@ -28,9 +31,10 @@ export function StaffTicketsPage() {
     void navigate({ to: '/reclamacoes/$ticketId', params: { ticketId: ticket.id } });
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack staff-page">
       <PageHeading
-        title="Meus atendimentos"
+        title="Atendimentos"
+        className="consumer-page-title"
         description="Acompanhe os chamados disponíveis para o seu perfil."
       />
       <TrackingCodeLookupForm />
@@ -52,25 +56,55 @@ function StaffQueue({
   account: AccountResponse;
   onOpen: (ticket: TicketSummary) => void;
 }) {
-  const canSeeAll = hasPermission(account, 'TICKET_VIEW_ALL');
-  const [scope, setScope] = useState<Scope>('mine');
+  const canSeeAll = canUseWideQueue(account);
+  const canListAssignees =
+    hasPermission(account, 'TICKET_ASSIGN') || hasPermission(account, 'STAFF_VIEW');
+  const assignees = useAssignees(canListAssignees);
+  const sectors = useSectors();
+  const categories = useCategories();
+  const [scope, setScope] = useState<Scope>(canSeeAll ? 'all' : 'mine');
   const [status, setStatus] = useState<TicketStatus>();
   const [type, setType] = useState<TicketType>();
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState<string>();
   const [page, setPage] = useState(1);
+  const [categoryId, setCategory] = useState('');
+  const [sectorId, setSector] = useState('');
+  const [assigneeId, setAssignee] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [sort, setSort] = useState<TicketListQuery['sort']>('-updatedAt');
+  const invalidRange = Boolean(start && end && start > end);
+  const names = new Map(assignees.data?.map(({ id, name }) => [id, name]));
+  const sectorNames = new Map(sectors.data?.map(({ id, name }) => [id, name]));
 
   // Without TICKET_VIEW_ALL the queue is always the account's own, whatever the scope state holds.
   const effectiveScope: Scope = canSeeAll ? scope : 'mine';
-  const filtered = status !== undefined || type !== undefined || search !== undefined;
+  const filtered = Boolean(
+    status ||
+    type ||
+    search ||
+    categoryId ||
+    sectorId ||
+    (effectiveScope === 'all' && assigneeId) ||
+    start ||
+    end,
+  );
 
-  const tickets = useMyTickets({
-    page,
-    status,
-    type,
-    q: search,
-    assigneeId: effectiveScope === 'mine' ? account.id : undefined,
-  });
+  const tickets = useMyTickets(
+    {
+      page,
+      status,
+      type,
+      q: search,
+      assigneeId: effectiveScope === 'mine' ? account.id : assigneeId || undefined,
+      categoryId: categoryId || undefined,
+      sectorId: sectorId || undefined,
+      sort,
+      ...dateInputToRange(start, end),
+    },
+    !invalidRange,
+  );
   const pagination = tickets.data?.pagination;
 
   function changeScope(next: Scope) {
@@ -90,13 +124,19 @@ function StaffQueue({
     setType(undefined);
     setSearchText('');
     setSearch(undefined);
+    setCategory('');
+    setSector('');
+    setAssignee('');
+    setStart('');
+    setEnd('');
+    setSort('-updatedAt');
     setPage(1);
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="consumer-stack">
       {canSeeAll ? (
-        <div role="group" aria-label="Escopo" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Escopo" className="consumer-filters">
           <Button
             variant={effectiveScope === 'mine' ? 'default' : 'outline'}
             aria-pressed={effectiveScope === 'mine'}
@@ -118,11 +158,7 @@ function StaffQueue({
         aria-label="Filtros de atendimentos"
         className="rounded-xl border bg-card p-4 shadow-sm sm:p-5"
       >
-        <form
-          role="search"
-          onSubmit={submitSearch}
-          className="grid grid-cols-1 items-end gap-4 md:grid-cols-[minmax(16rem,1fr)_12rem_12rem_auto]"
-        >
+        <form role="search" onSubmit={submitSearch} className="staff-filters">
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor="staff-search">Buscar por assunto</Label>
             <div className="relative">
@@ -190,30 +226,154 @@ function StaffQueue({
               Limpar filtros
             </Button>
           </div>
+          <details className="staff-filter-details">
+            <summary>
+              <FilterIcon aria-hidden className="size-4" /> Mais filtros
+            </summary>
+            <div className="staff-filter-options">
+              <label>
+                Categoria
+                <NativeSelect
+                  value={categoryId}
+                  onChange={(event) => {
+                    setCategory(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Todas</option>
+                  {categories.data?.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label>
+                Setor
+                <NativeSelect
+                  value={sectorId}
+                  onChange={(event) => {
+                    setSector(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Todos</option>
+                  {sectors.data?.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              {effectiveScope === 'all' && canListAssignees && (
+                <label>
+                  Responsável
+                  <NativeSelect
+                    value={assigneeId}
+                    onChange={(event) => {
+                      setAssignee(event.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">Todos</option>
+                    {assignees.data?.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+              )}
+              <label>
+                Data inicial
+                <Input
+                  type="date"
+                  value={start}
+                  onChange={(event) => {
+                    setStart(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+              <label>
+                Data final
+                <Input
+                  type="date"
+                  value={end}
+                  onChange={(event) => {
+                    setEnd(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+              <label>
+                Ordenar por
+                <NativeSelect
+                  value={sort}
+                  onChange={(event) => {
+                    setSort(event.target.value as TicketListQuery['sort']);
+                    setPage(1);
+                  }}
+                >
+                  <option value="-updatedAt">Atualizados recentemente</option>
+                  <option value="-createdAt">Registrados recentemente</option>
+                  <option value="createdAt">Registrados primeiro</option>
+                  <option value="updatedAt">Atualizados primeiro</option>
+                </NativeSelect>
+              </label>
+            </div>
+            {invalidRange && (
+              <p role="alert" className="text-sm text-destructive">
+                A data inicial deve vir antes ou ser igual à data final.
+              </p>
+            )}
+            {(categories.isError || sectors.isError || assignees.isError) && (
+              <p role="status" className="consumer-caption">
+                Algumas opções de filtro estão indisponíveis.
+              </p>
+            )}
+          </details>
         </form>
       </section>
 
-      <StaffTicketList
-        tickets={tickets.data?.data ?? []}
-        loading={tickets.isPending}
-        error={
-          tickets.error
-            ? messageForError(
-                tickets.error,
-                'Não foi possível carregar os chamados. Use o botão Tentar de novo.',
-              )
-            : null
-        }
-        onRetry={() => void tickets.refetch()}
-        onOpen={onOpen}
-        emptyMessage={
-          effectiveScope === 'mine' && !filtered
-            ? 'Você não tem atendimentos.'
-            : 'Nenhum chamado encontrado.'
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2 consumer-caption">
+        <span>
+          {effectiveScope === 'mine'
+            ? 'Atendimentos atribuídos a você'
+            : staffQueueScopeLabel(account)}
+        </span>
+        {pagination && !invalidRange && !tickets.isError && (
+          <span role="status">
+            {pagination.total} {pagination.total === 1 ? 'resultado' : 'resultados'}
+          </span>
+        )}
+      </div>
+      {!invalidRange && (
+        <StaffTicketList
+          names={names}
+          sectorNames={sectorNames}
+          account={account}
+          tickets={tickets.data?.data ?? []}
+          loading={tickets.isPending}
+          error={
+            tickets.error
+              ? messageForError(
+                  tickets.error,
+                  'Não foi possível carregar os chamados. Use o botão Tentar de novo.',
+                )
+              : null
+          }
+          onRetry={() => void tickets.refetch()}
+          onOpen={onOpen}
+          emptyMessage={
+            effectiveScope === 'mine' && !filtered
+              ? 'Você não tem atendimentos.'
+              : 'Nenhum chamado encontrado.'
+          }
+        />
+      )}
 
-      {pagination && pagination.totalPages > 1 ? (
+      {!invalidRange && pagination && pagination.totalPages > 1 ? (
         <nav
           aria-label="Paginação"
           className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm"

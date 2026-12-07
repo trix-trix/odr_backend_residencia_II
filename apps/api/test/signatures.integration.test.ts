@@ -4,7 +4,10 @@ import {
   AgreementResponse,
   ComplaintAssistResponse,
   ExternalEnvelopeResponse,
+  SatisfactionResponse,
   SignatureProviderStatusResponse,
+  TicketEventList,
+  TicketResponse,
 } from '@residencia/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -212,5 +215,27 @@ describe('External signature provider, webhooks, and offensive-language gate', (
       provider: 'CLICKSIGN',
       externalSignatureId: 'cs-sig-2',
     });
+
+    // The signed agreement resolved the chamado (no mediation, so as a negotiation) and opened
+    // the survey; the system is the actor, since the provider's webhook did it.
+    expect(
+      TicketResponse.parse((await consumer.get(`/api/tickets/${ticketId}`)).json()),
+    ).toMatchObject({
+      status: 'RESOLVED',
+      resolution: 'Estorno integral de R$ 250,00 em até 5 dias úteis.',
+      resolutionPath: 'NEGOTIATION',
+    });
+    const andamento = TicketEventList.parse(
+      (await consumer.get(`/api/tickets/${ticketId}/events`)).json(),
+    );
+    expect(andamento.slice(-2).map((e) => [e.kind, e.actor.kind])).toStrictEqual([
+      ['RESULT_FORMALISED', 'SYSTEM'],
+      ['RESOLVED', 'SYSTEM'],
+    ]);
+    expect(
+      SatisfactionResponse.parse(
+        (await consumer.get(`/api/tickets/${ticketId}/satisfaction`)).json(),
+      ).status,
+    ).toBe('PENDING');
   });
 });

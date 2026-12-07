@@ -130,7 +130,7 @@ describe('MediationsPage', () => {
     const lista = await screen.findByRole('list');
     expect(within(lista).getByText('Aguardando mediador')).toBeTruthy();
     expect(within(lista).getByText('Sem mediador')).toBeTruthy();
-    expect(within(lista).getByText('Prazo de resposta: 12/10/2026 18:00')).toBeTruthy();
+    expect(within(lista).getByText(/^Prazo de resposta: 12\/10\/2026 18:00/)).toBeTruthy();
   });
 
   it('shows a refusal justification as literal text, never as markup', async () => {
@@ -175,7 +175,8 @@ describe('MediationsPage', () => {
 
   it('shows a service error and retries the queue when asked', async () => {
     let chamadasDaLista = 0;
-    renderApp(sessaoAutenticada, () => {
+    renderApp(sessaoAutenticada, (url) => {
+      if (url.searchParams.get('pageSize') === '1') return json(pagina([]));
       chamadasDaLista += 1;
       if (chamadasDaLista === 1) {
         return json({ message: 'indisponivel', fieldErrors: {} }, 503);
@@ -188,7 +189,7 @@ describe('MediationsPage', () => {
       'O serviço está temporariamente indisponível. Tente novamente em alguns minutos.',
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    await userEvent.click(within(alerta).getByRole('button', { name: 'Tentar de novo' }));
 
     expect(await screen.findByRole('button', { name: 'Abrir caso' })).toBeTruthy();
     expect(chamadasDaLista).toBe(2);

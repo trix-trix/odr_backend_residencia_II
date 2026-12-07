@@ -5,6 +5,7 @@ import {
   MediationList,
   MediationPage,
   MediationResponse,
+  MediationSettingsResponse,
   NoAgreementResponse,
   SignatureProviderStatusResponse,
   StartSignedDocumentUploadResponse,
@@ -17,6 +18,7 @@ import {
   type NoAgreementRequest,
   type RefuseMediationRequest,
   type StartSignedDocumentUploadRequest,
+  type UpdateMediationSettingsRequest,
 } from '@residencia/contracts';
 import { z } from 'zod';
 
@@ -202,4 +204,19 @@ export function signedDocumentContentUrl(agreementId: string, documentId: string
   const base = `/api/agreements/${id(agreementId)}/signed-documents/${id(documentId)}/content`;
   const company = selectedCompany();
   return company ? `${base}?${new URLSearchParams({ company })}` : base;
+}
+
+export function getMediationSettings(): Promise<MediationSettingsResponse> {
+  return apiRequest({ path: '/api/admin/mediation-settings', schema: MediationSettingsResponse });
+}
+
+export function updateMediationSettings(
+  body: UpdateMediationSettingsRequest,
+): Promise<MediationSettingsResponse> {
+  return apiRequest({
+    path: '/api/admin/mediation-settings',
+    method: 'PUT',
+    body,
+    schema: MediationSettingsResponse,
+  });
 }

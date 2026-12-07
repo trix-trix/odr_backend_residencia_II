@@ -93,7 +93,7 @@ export function SimulatedStaffLoginForm({
         )}
       </div>
 
-      <Button type="submit" variant="outline" className="w-full" disabled={login.isPending}>
+      <Button type="submit" className="w-full" disabled={login.isPending}>
         {login.isPending ? (
           <>
             <LoadingSpinner />

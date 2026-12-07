@@ -14,7 +14,7 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uploadMessageAttachment } from '@/features/attachments/api';
-import { listConversations, sendMessage } from '@/features/conversations/api';
+import { listConversations, listMessages, sendMessage } from '@/features/conversations/api';
 import { resetCsrfToken } from '@/lib/api/client';
 import { createAppRouter } from '@/router';
 
@@ -98,6 +98,7 @@ const events: TicketEventResponse[] = [
       name: 'Ana Souza',
     },
     note: null,
+    notePublic: false,
     occurredAt: AT,
   },
 ];
@@ -126,7 +127,10 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function renderReplyPage({ aiEnabled = false }: { aiEnabled?: boolean } = {}) {
+function renderReplyPage({
+  aiEnabled = false,
+  basepath = '',
+}: { aiEnabled?: boolean; basepath?: string } = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -152,7 +156,8 @@ function renderReplyPage({ aiEnabled = false }: { aiEnabled?: boolean } = {}) {
   });
   const router = createAppRouter(
     queryClient,
-    createMemoryHistory({ initialEntries: [`/atendimentos/${TICKET_ID}/responder`] }),
+    createMemoryHistory({ initialEntries: [`${basepath}/atendimentos/${TICKET_ID}/responder`] }),
+    basepath,
   );
   render(
     <QueryClientProvider client={queryClient}>
@@ -164,6 +169,7 @@ function renderReplyPage({ aiEnabled = false }: { aiEnabled?: boolean } = {}) {
 
 beforeEach(() => {
   vi.mocked(listConversations).mockReset().mockResolvedValue([conversation]);
+  vi.mocked(listMessages).mockResolvedValue({ data: [], nextCursor: null });
   vi.mocked(sendMessage).mockReset().mockResolvedValue(sentMessage);
   vi.mocked(uploadMessageAttachment)
     .mockReset()
@@ -182,26 +188,57 @@ describe('StaffReplyPage', () => {
     renderReplyPage();
 
     expect(
-      await screen.findByRole('heading', {
-        name: 'Responder atendimento #K7QM-4TXP-92HD',
-      }),
+      await screen.findByRole(
+        'heading',
+        { name: 'Responder atendimento #K7QM-4TXP-92HD' },
+        { timeout: 3500 },
+      ),
     ).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Ana Souza' })).toBeTruthy();
     expect(screen.getByText('AS')).toBeTruthy();
-    expect(screen.getByText('Ana Souza')).toBeTruthy();
     expect(screen.getByText('Cobrança duplicada')).toBeTruthy();
     expect(screen.getByLabelText('Escreva sua resposta')).toBeTruthy();
     expect(screen.getByText('0 de 5000 caracteres')).toBeTruthy();
-    expect(screen.getByText(/até 20 arquivos de 10,0 MB cada/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Ações da mensagem' }));
+    expect(await screen.findByText(/até 20 arquivos de 10,0 MB cada/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enviar resposta' })).toBeTruthy();
+  });
+
+  it('returns from a direct company URL by keyboard and keeps the draft in the ticket conversation', async () => {
+    const user = userEvent.setup();
+    const basepath = '/e/acme';
+    const router = renderReplyPage({ basepath });
+    const replyField = await screen.findByRole('textbox', { name: 'Escreva sua resposta' });
+    await user.type(replyField, 'Rascunho para este atendimento');
+
+    const back = screen.getByRole('link', { name: 'Voltar ao atendimento' });
+    const title = screen.getByRole('heading', { name: /Responder atendimento/ });
+    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(back.getAttribute('href')).toBe(`${basepath}/reclamacoes/${TICKET_ID}`);
+    back.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(router.history.location.pathname).toBe(`${basepath}/reclamacoes/${TICKET_ID}`),
+    );
+    await user.click(await screen.findByRole('tab', { name: 'Conversa' }));
+    expect(await screen.findByRole('textbox', { name: 'Mensagem' })).toHaveProperty(
+      'value',
+      'Rascunho para este atendimento',
+    );
+    await user.click(screen.getByRole('link', { name: 'Responder' }));
+    expect(await screen.findByRole('textbox', { name: 'Escreva sua resposta' })).toHaveProperty(
+      'value',
+      'Rascunho para este atendimento',
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('returns to the matching ticket without sending when cancelled', async () => {
     const user = userEvent.setup();
     const router = renderReplyPage();
 
-    await screen.findByRole('button', { name: 'Cancelar' });
-    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }, { timeout: 3500 }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/reclamacoes/${TICKET_ID}`));
     expect(sendMessage).not.toHaveBeenCalled();
@@ -225,6 +262,9 @@ describe('StaffReplyPage', () => {
 
     resolveSend(sentMessage);
     expect(await screen.findByRole('heading', { name: 'Resposta enviada' })).toBeTruthy();
+    await user.click(screen.getByRole('link', { name: 'Voltar ao atendimento' }));
+    await user.click(await screen.findByRole('tab', { name: 'Conversa' }));
+    expect(await screen.findByRole('textbox', { name: 'Mensagem' })).toHaveProperty('value', '');
   });
 
   it('keeps the response form and reports an API send failure', async () => {
@@ -251,10 +291,12 @@ describe('StaffReplyPage', () => {
       .mockResolvedValueOnce({} as never);
     renderReplyPage();
 
+    await user.click(await screen.findByRole('button', { name: 'Ações da mensagem' }));
     await user.upload(
       await screen.findByLabelText('Anexar arquivos'),
       new File(['comprovante'], 'comprovante.pdf', { type: 'application/pdf' }),
     );
+    await user.keyboard('{Escape}');
     await user.type(screen.getByLabelText('Escreva sua resposta'), 'Vamos analisar.');
     await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
 
@@ -283,7 +325,7 @@ describe('StaffReplyPage', () => {
   it('hides the AI draft when assistance is off', async () => {
     renderReplyPage();
     await screen.findByLabelText('Escreva sua resposta');
-    expect(screen.queryByText('Rascunho assistido por IA')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assistência por IA' })).toBeNull();
   });
 
   it('puts an AI draft in the reply field on request and never sends it alone', async () => {
@@ -291,6 +333,7 @@ describe('StaffReplyPage', () => {
     renderReplyPage({ aiEnabled: true });
     await user.type(await screen.findByLabelText('Escreva sua resposta'), 'Texto anterior');
 
+    await user.click(screen.getByRole('button', { name: 'Assistência por IA' }));
     await user.selectOptions(await screen.findByLabelText('Tom da resposta'), 'FORMAL');
     await user.click(screen.getByRole('button', { name: 'Gerar rascunho' }));
     await screen.findByLabelText('Rascunho gerado');
@@ -303,12 +346,14 @@ describe('StaffReplyPage', () => {
     );
     expect(sendMessage).not.toHaveBeenCalled();
 
-    // Editing and re-clicking must re-apply the draft without sending.
+    // Editing and reopening must preserve the generated draft without sending.
+    await user.keyboard('{Escape}');
     await user.type(screen.getByLabelText('Escreva sua resposta'), ' Texto editado.');
     expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
       'value',
       'Prezado(a) consumidor(a), seu caso está em análise. Texto editado.',
     );
+    await user.click(screen.getByRole('button', { name: 'Assistência por IA' }));
     await user.click(screen.getByRole('button', { name: 'Usar no campo de resposta' }));
     expect(screen.getByLabelText('Escreva sua resposta')).toHaveProperty(
       'value',
@@ -316,6 +361,7 @@ describe('StaffReplyPage', () => {
     );
     expect(sendMessage).not.toHaveBeenCalled();
 
+    await user.keyboard('{Escape}');
     await user.type(screen.getByLabelText('Escreva sua resposta'), ' Obrigada.');
     await user.click(screen.getByRole('button', { name: 'Enviar resposta' }));
     await waitFor(() =>

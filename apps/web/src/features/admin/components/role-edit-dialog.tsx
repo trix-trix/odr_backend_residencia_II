@@ -40,7 +40,7 @@ export function RoleEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} className="staff-dialog sm:max-w-lg">
         {role ? <RoleEditForm key={role.id} role={role} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>
@@ -95,12 +95,16 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
 
     // Sequential, and the role first: if the second call fails, the first has already
     // landed and a retry sends only what is still different from the role as reloaded.
+    // Each call sends the version it expects, so an edit made elsewhere since the dialog opened
+    // is refused (409) instead of overwritten; the first call's result carries the next one.
     try {
+      let version = role.version;
       if (detailsChanged) {
-        await updateRole.mutateAsync({ id: role.id, body });
+        version = (await updateRole.mutateAsync({ id: role.id, body: { ...body, version } }))
+          .version;
       }
       if (permissionsChanged) {
-        await updatePermissions.mutateAsync({ id: role.id, body: { permissions } });
+        await updatePermissions.mutateAsync({ id: role.id, body: { permissions, version } });
       }
       onClose();
     } catch (error) {

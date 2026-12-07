@@ -1,3 +1,4 @@
+import { DownloadIcon, FileIcon } from 'lucide-react';
 import type { AttachmentResponse } from '@residencia/contracts';
 
 import { SkeletonGroup } from '@/components/loading';
@@ -10,16 +11,38 @@ import { messageForError } from '@/lib/error-messages';
 
 type TicketAttachmentsProps = {
   ticketId: string;
+  consumer?: boolean;
+  enhanced?: boolean;
 };
 
-function AttachmentItem({ attachment }: { attachment: AttachmentResponse }) {
+function AttachmentItem({
+  attachment,
+  consumer,
+}: {
+  attachment: AttachmentResponse;
+  consumer: boolean;
+}) {
   const { id, filename, sizeBytes, uploadedAt, status } = attachment;
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 py-3">
-      <div className="flex min-w-0 flex-col gap-1">
+    <li
+      className={
+        consumer
+          ? 'flex flex-wrap items-center gap-3 py-3'
+          : 'flex flex-wrap items-center justify-between gap-2 py-3'
+      }
+    >
+      {consumer && (
+        <span className="consumer-icon">
+          <FileIcon aria-hidden />
+        </span>
+      )}
+      <div
+        className={consumer ? 'flex min-w-0 flex-1 flex-col gap-1' : 'flex min-w-0 flex-col gap-1'}
+      >
         <span className="break-all">{filename}</span>
         <span className="text-sm text-muted-foreground">
+          {consumer && `${attachment.contentType} · `}
           {formatFileSize(sizeBytes)} · {formatDateTime(uploadedAt)}
         </span>
       </div>
@@ -33,7 +56,7 @@ function AttachmentItem({ attachment }: { attachment: AttachmentResponse }) {
           aria-label={`Baixar ${filename}`}
           className="text-sm font-medium text-primary underline underline-offset-4"
         >
-          Baixar
+          {consumer && <DownloadIcon aria-hidden className="mr-1 inline size-4" />}Baixar
         </a>
       ) : (
         <span className="text-sm text-muted-foreground">Envio não concluído</span>
@@ -42,7 +65,11 @@ function AttachmentItem({ attachment }: { attachment: AttachmentResponse }) {
   );
 }
 
-export function TicketAttachments({ ticketId }: TicketAttachmentsProps) {
+export function TicketAttachments({
+  ticketId,
+  consumer = false,
+  enhanced = consumer,
+}: TicketAttachmentsProps) {
   const { data, error, isPending, isError, refetch } = useTicketAttachments(ticketId);
 
   return (
@@ -65,11 +92,20 @@ export function TicketAttachments({ ticketId }: TicketAttachmentsProps) {
           }}
         />
       ) : data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum anexo neste caso.</p>
+        enhanced ? (
+          <div className="consumer-empty">
+            <span className="consumer-icon">
+              <FileIcon aria-hidden />
+            </span>
+            <p>Nenhum anexo neste caso.</p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nenhum anexo neste caso.</p>
+        )
       ) : (
         <ul className="divide-y">
           {data.map((attachment) => (
-            <AttachmentItem key={attachment.id} attachment={attachment} />
+            <AttachmentItem key={attachment.id} attachment={attachment} consumer={enhanced} />
           ))}
         </ul>
       )}

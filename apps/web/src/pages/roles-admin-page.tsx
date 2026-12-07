@@ -27,10 +27,10 @@ export function RolesAdminPage() {
   const [editing, setEditing] = useState<RoleDetail | null>(null);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="consumer-stack staff-admin">
       <div className="flex flex-col gap-2">
         <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading title="Cargos e permissões" />
+        <PageHeading className="consumer-page-title" title="Cargos e permissões" />
       </div>
 
       <p role="note" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
@@ -57,12 +57,9 @@ export function RolesAdminPage() {
       ) : null}
 
       {roles.data && roles.data.length > 0 ? (
-        <ul className="flex flex-col divide-y rounded-xl border">
+        <ul className="consumer-surface staff-admin-list">
           {roles.data.map((role) => (
-            <li
-              key={role.id}
-              className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:items-start sm:justify-between"
-            >
+            <li key={role.id} className="staff-admin-row text-sm">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-heading text-base leading-snug font-medium">{role.name}</h2>

@@ -12,9 +12,11 @@ import { cn } from '@/lib/utils';
 export function NotificationsLink({
   className,
   variant = 'text',
+  onClick,
 }: {
   className?: string;
   variant?: 'icon' | 'text';
+  onClick?: () => void;
 }) {
   const { data } = useUnreadCount(true);
   const count = data?.count ?? 0;
@@ -26,6 +28,7 @@ export function NotificationsLink({
     return (
       <Link
         to="/notificacoes"
+        onClick={onClick}
         aria-label={label}
         title="Notificações"
         className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative', className)}
@@ -46,6 +49,7 @@ export function NotificationsLink({
   return (
     <Link
       to="/notificacoes"
+      onClick={onClick}
       className={cn('items-center gap-2', className)}
       aria-label={count > 0 ? label : undefined}
     >

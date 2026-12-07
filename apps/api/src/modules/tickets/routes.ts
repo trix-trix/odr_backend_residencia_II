@@ -30,6 +30,7 @@ import { publishNotification } from '../realtime/publish';
 import { canReadTicket, readableTicketsCondition } from './access';
 import { DEFAULT_FIRST_RESPONSE_DAYS, addCalendarDays, computeSlaStatus } from './sla';
 import { generateTrackingCode, normalizeTrackingCode } from './tracking-code';
+import { noteVisibleToConsumer } from './event-visibility';
 
 const selection = {
   ticket,
@@ -315,7 +316,8 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: IdParam, response: { 200: TicketEventList } } },
     async (request) =>
       withCompany(app.db, companyOf(request).id, async (tx) => {
-        await readable(tx, request.params.id, accountOf(request));
+        const account = accountOf(request);
+        await readable(tx, request.params.id, account);
         // Names come from the actor's own table; an anonymous consumer has none to show.
         const events = await tx
           .select({ event: ticketEvent, employeeName: employee.name, consumerName: consumer.name })
@@ -330,18 +332,23 @@ export const ticketRoutes: FastifyPluginAsyncZod = async (app) => {
           )
           .where(eq(ticketEvent.ticketId, request.params.id))
           .orderBy(asc(ticketEvent.occurredAt), asc(ticketEvent.id));
-        return events.map(({ event, employeeName, consumerName }) => ({
-          id: event.id,
-          ticketId: event.ticketId,
-          kind: event.kind,
-          actor: {
-            kind: event.actorKind,
-            id: event.actorId,
-            name: event.actorKind === 'EMPLOYEE' ? employeeName : consumerName,
-          },
-          note: event.note,
-          occurredAt: event.occurredAt.toISOString(),
-        }));
+        const forConsumer = account.kind === 'CONSUMER';
+        return events.map(({ event, employeeName, consumerName }) => {
+          const notePublic = noteVisibleToConsumer(event);
+          return {
+            id: event.id,
+            ticketId: event.ticketId,
+            kind: event.kind,
+            actor: {
+              kind: event.actorKind,
+              id: event.actorId,
+              name: event.actorKind === 'EMPLOYEE' ? employeeName : consumerName,
+            },
+            note: forConsumer && !notePublic ? null : event.note,
+            notePublic,
+            occurredAt: event.occurredAt.toISOString(),
+          };
+        });
       }),
   );
 };

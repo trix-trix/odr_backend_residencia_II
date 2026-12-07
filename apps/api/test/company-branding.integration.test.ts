@@ -146,7 +146,37 @@ describe('company branding', () => {
         tradeName: harness.company.tradeName,
         cpfCnpj: harness.company.cpfCnpj,
         updatedAt: null,
+        version: null,
       });
+    });
+
+    it('answers 409 to a version that no longer matches, including before the first edit', async () => {
+      const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
+
+      const early = await patch(admin, '/api/admin/branding', {
+        primaryColor: '#000000',
+        version: 0,
+      });
+      expect(early.statusCode, early.body).toBe(409);
+      expect(await brandingRows()).toHaveLength(0);
+
+      const created = await patch(admin, '/api/admin/branding', {
+        primaryColor: '#000000',
+        version: null,
+      });
+      expect(created.statusCode, created.body).toBe(200);
+      expect(created.json()).toMatchObject({ version: 0 });
+
+      const stale = await patch(admin, '/api/admin/branding', {
+        primaryColor: '#ffffff',
+        version: null,
+      });
+      expect(stale.statusCode, stale.body).toBe(409);
+      const current = await patch(admin, '/api/admin/branding', {
+        primaryColor: '#ffffff',
+        version: 0,
+      });
+      expect(current.json()).toMatchObject({ primaryColor: '#ffffff', version: 1 });
     });
 
     it('creates branding on the first edit, then updates only the fields sent', async () => {

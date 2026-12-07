@@ -246,6 +246,26 @@ describe('administration of the catalog', () => {
       expect(response.statusCode, response.body).toBe(409);
       expect(await categoryRow(made.id)).toMatchObject({ name: 'Cobrança', version: 1 });
     });
+
+    it('answers 409 to a version the client read before another edit', async () => {
+      const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
+      const made = await insertCategory(harness.db, harness.company.id, 'Cobrança');
+      const url = `/api/admin/categories/${made.id}`;
+      const [listed] = (await admin.get('/api/admin/categories')).json<CategoryResponse[]>();
+      expect(listed).toMatchObject({ id: made.id, version: 0 });
+
+      const first = await patch(admin, url, { name: 'Primeira', version: 0 });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toMatchObject({ name: 'Primeira', version: 1 });
+
+      const stale = await patch(admin, url, { name: 'Atrasada', version: 0 });
+      expect(stale.statusCode, stale.body).toBe(409);
+      expect(stale.json()).toMatchObject({ code: 'VERSION_CONFLICT' });
+      expect(await categoryRow(made.id)).toMatchObject({ name: 'Primeira', version: 1 });
+
+      // A body carrying only the version changes nothing and is refused as empty.
+      expect((await patch(admin, url, { version: 1 })).statusCode).toBe(400);
+    });
   });
 
   describe('sectors', () => {
@@ -311,6 +331,7 @@ describe('administration of the catalog', () => {
         name: 'Atendimento',
         description: 'Primeira linha',
         enabled: true,
+        version: 0,
       });
       expect(await sectorRow(made.id)).toMatchObject({ companyId: harness.company.id, version: 0 });
       await admin.post('/api/company/sectors', { name: 'Financeiro' });
@@ -329,6 +350,7 @@ describe('administration of the catalog', () => {
         name: 'SAC',
         description: null,
         enabled: false,
+        version: 1,
       });
       expect(await sectorRow(made.id)).toMatchObject({ version: 1 });
     });
@@ -393,6 +415,18 @@ describe('administration of the catalog', () => {
       );
       expect(response.statusCode, response.body).toBe(409);
       expect(await sectorRow(made.id)).toMatchObject({ name: 'Atendimento', version: 1 });
+    });
+
+    it('answers 409 to a stale sector version and accepts the current one', async () => {
+      const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
+      const made = await insertSector(harness.db, harness.company.id, 'Atendimento');
+      const url = `/api/company/sectors/${made.id}`;
+
+      const stale = await patch(admin, url, { name: 'Outro', version: 3 });
+      expect(stale.statusCode, stale.body).toBe(409);
+      const current = await patch(admin, url, { name: 'Outro', version: 0 });
+      expect(current.statusCode, current.body).toBe(200);
+      expect(current.json()).toMatchObject({ name: 'Outro', version: 1 });
     });
 
     describe('for a holder whose role is narrower than the installation', () => {

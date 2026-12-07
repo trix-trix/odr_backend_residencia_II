@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { CreateUploadRequest, UploadTarget } from './attachments';
-import { PageQuery, pageOf } from './common';
+import { PageQuery, RowVersion, pageOf } from './common';
 
 export const MediationStatus = z.enum([
   'FORWARDED',
@@ -11,6 +11,8 @@ export const MediationStatus = z.enum([
   'IN_PROGRESS',
   'AGREEMENT_PENDING',
   'CLOSED',
+  /** Nobody took it up before its response deadline; the chamado went back to service. */
+  'DEADLINE_EXPIRED',
 ]);
 export type MediationStatus = z.infer<typeof MediationStatus>;
 
@@ -69,6 +71,8 @@ export type MediationPage = z.infer<typeof MediationPage>;
 
 export const ForwardToMediationRequest = z.object({
   note: z.string().trim().max(500).optional(),
+  /** Internal unless true; see ChooseResolutionPathRequest. */
+  notePublic: z.boolean().optional(),
 });
 export type ForwardToMediationRequest = z.infer<typeof ForwardToMediationRequest>;
 
@@ -146,7 +150,8 @@ export type AgreementResponse = z.infer<typeof AgreementResponse>;
 export const CreateAgreementRequest = z.object({
   mediationId: z.uuid().optional(),
   terms: z.string().trim().min(1).max(5000),
-  acceptanceDeadlineAt: z.iso.datetime(),
+  /** Omitted, the company's agreement-acceptance deadline applies (MediationSettings). */
+  acceptanceDeadlineAt: z.iso.datetime().optional(),
 });
 export type CreateAgreementRequest = z.infer<typeof CreateAgreementRequest>;
 
@@ -225,3 +230,28 @@ export const NoAgreementResponse = z.object({
   registeredAt: z.iso.datetime(),
 });
 export type NoAgreementResponse = z.infer<typeof NoAgreementResponse>;
+
+/** Deadlines a company sets for its mediations, in calendar days. */
+export const MEDIATION_DEADLINE_DEFAULT_DAYS = 10;
+export const MEDIATION_DEADLINE_MAX_DAYS = 90;
+
+const deadlineDays = z.number().int().min(1).max(MEDIATION_DEADLINE_MAX_DAYS);
+
+/**
+ * `responseDays`: how long a forwarded mediation waits for a mediator to take it before it expires
+ * (`DEADLINE_EXPIRED`) and the chamado returns to service. `agreementAcceptanceDays`: how long the
+ * parties have to sign an agreement whose proposer set no deadline. `version` is null until saved.
+ */
+export const MediationSettingsResponse = z.object({
+  responseDays: deadlineDays,
+  agreementAcceptanceDays: deadlineDays,
+  version: RowVersion.nullable(),
+});
+export type MediationSettingsResponse = z.infer<typeof MediationSettingsResponse>;
+
+export const UpdateMediationSettingsRequest = z.object({
+  responseDays: deadlineDays,
+  agreementAcceptanceDays: deadlineDays,
+  version: RowVersion.optional(),
+});
+export type UpdateMediationSettingsRequest = z.infer<typeof UpdateMediationSettingsRequest>;
