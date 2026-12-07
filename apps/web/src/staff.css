@@ -453,6 +453,8 @@
     z-index: 1;
     border-inline-start: 1px solid var(--consumer-border);
     background: var(--surface-elevated);
+    /* marks that columns scroll under this one */
+    box-shadow: -10px 0 12px -10px rgb(0 0 0 / 0.35);
   }
 
   .staff-ticket-table th.staff-table-action {
