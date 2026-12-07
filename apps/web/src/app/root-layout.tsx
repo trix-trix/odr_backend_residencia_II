@@ -54,7 +54,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
-import { isSafeHttpUrl, isValidHexColor } from '@/features/branding/apply-branding';
+import {
+  isSafeHttpUrl,
+  isValidHexColor,
+  lightModeBackground,
+} from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
@@ -423,19 +427,16 @@ export function RootLayout() {
 
   const brandingData = branding.data;
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
+  const pageBackground = lightModeBackground(brandingData?.backgroundColor);
   const publicTheme = {
     ...(isValidHexColor(brandingData?.secondaryColor) && {
       '--portal-art-accent': 'var(--secondary)',
       '--portal-art-accent-foreground': 'var(--secondary-foreground)',
     }),
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--portal-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--portal-background': pageBackground }),
   } as CSSProperties;
   const consumerTheme = {
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--consumer-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--consumer-background': pageBackground }),
   } as CSSProperties;
   const logoUrl = brandingData?.logoUrl ?? null;
   const showLogo = logoUrl !== null && isSafeHttpUrl(logoUrl) && failedLogoUrl !== logoUrl;
@@ -526,7 +527,7 @@ export function RootLayout() {
                 variant="ghost"
                 size="icon"
                 className="consumer-sidebar-toggle"
-                aria-label={sidebar.pinned ? 'Recolher menu lateral' : 'Expandir menu lateral'}
+                aria-label="Menu lateral"
                 aria-expanded={sidebar.pinned}
                 aria-controls="consumer-primary-navigation"
                 title={sidebar.pinned ? 'Recolher menu lateral' : 'Expandir menu lateral'}
@@ -563,7 +564,10 @@ export function RootLayout() {
         </Sidebar>
       ) : (
         !visitor && (
-          <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+          <aside
+            aria-label="Barra lateral"
+            className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+          >
             <div className="flex h-16 items-center gap-3 border-b px-6">
               {showLogo ? (
                 <img

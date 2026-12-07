@@ -144,10 +144,10 @@ describe('RootLayout', () => {
     expect(sidebar.getByText('ODRCOM')).toBeTruthy();
     expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
     expect(sidebar.queryByRole('link', { name: /Notificações/ })).toBeNull();
-    await userEvent.click(sidebar.getByRole('button', { name: 'Recolher menu lateral' }));
-    expect(
-      sidebar.getByRole('button', { name: 'Expandir menu lateral' }).getAttribute('aria-expanded'),
-    ).toBe('false');
+    const toggle = sidebar.getByRole('button', { name: 'Menu lateral' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(sidebar.getByRole('link', { name: 'Minhas reclamações' })).toBeTruthy();
     expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
   });
@@ -157,9 +157,10 @@ describe('RootLayout', () => {
     stubServer(autenticada);
     renderApp();
 
-    await screen.findByRole('button', { name: 'Expandir menu lateral' });
+    const toggle = await screen.findByRole('button', { name: 'Menu lateral' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await userEvent.keyboard('{Control>}b{/Control}');
-    expect(await screen.findByRole('button', { name: 'Recolher menu lateral' })).toBeTruthy();
+    await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
     expect(localStorage.getItem('odr-sidebar')).toBe('expanded');
   });
 

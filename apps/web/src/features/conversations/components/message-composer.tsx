@@ -390,7 +390,7 @@ function ComposerForm({
         >
           <PopoverTrigger
             render={<Button type="button" variant="outline" size="icon" />}
-            aria-label="Ações da mensagem"
+            aria-label="Anexar arquivo"
             disabled={attachmentsDisabled}
           >
             <PaperclipIcon aria-hidden />

@@ -140,29 +140,33 @@ export function StaffTicketList({
                   <TableCell className="px-4 py-3 font-mono text-xs font-medium text-(--brand-accent-ink)">
                     {ticket.trackingCode}
                   </TableCell>
-                  <TableCell className="py-3 text-muted-foreground">
+                  <TableCell data-label="Tipo" className="py-3 text-muted-foreground">
                     {ticketTypeLabels[ticket.type]}
                   </TableCell>
                   <TableCell className="max-w-80 whitespace-normal wrap-anywhere py-3 font-medium leading-snug">
                     {ticket.problem}
                   </TableCell>
-                  <TableCell className="max-w-56 whitespace-normal py-3 text-muted-foreground">
+                  <TableCell
+                    data-label="Categoria"
+                    className="max-w-56 whitespace-normal py-3 text-muted-foreground"
+                  >
                     {ticket.categoryName}
                   </TableCell>
-                  <TableCell className="min-w-36 py-3">
+                  <TableCell data-label="Prioridade" className="min-w-36 py-3">
                     {ticket.priority !== null ? (
                       <PriorityBadge priority={ticket.priority} />
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="min-w-40 py-3">
+                  <TableCell data-label="Situação" className="min-w-40 py-3">
                     <StatusBadge status={ticket.status} />
                   </TableCell>
-                  <TableCell className="min-w-36 py-3">
+                  <TableCell data-label="Prazo (SLA)" className="min-w-36 py-3">
                     <SlaBadge status={ticket.slaStatus} />
                   </TableCell>
                   <TableCell
+                    data-label="Atribuição"
                     className={`py-3 ${ticket.assigneeId === null ? 'text-muted-foreground' : ''}`}
                   >
                     {ticket.assigneeId === null
@@ -171,13 +175,15 @@ export function StaffTicketList({
                         ? (account?.name ?? 'Você')
                         : (names?.get(ticket.assigneeId) ?? 'Responsável definido')}
                   </TableCell>
-                  <TableCell className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground">
-                    {ticket.sectorId !== null && <span className="sm:hidden">Setor: </span>}
+                  <TableCell
+                    data-label="Setor"
+                    className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground"
+                  >
                     {ticket.sectorId === null
                       ? 'Sem setor'
                       : (sectorNames?.get(ticket.sectorId) ?? 'Setor definido')}
                   </TableCell>
-                  <TableCell className="py-3 text-muted-foreground">
+                  <TableCell data-label="Atualizado" className="py-3 text-muted-foreground">
                     {formatDateTime(ticket.updatedAt)}
                   </TableCell>
                   <TableCell className="staff-table-action min-w-32 px-4 py-3 text-right group-hover:bg-muted">
@@ -186,7 +192,7 @@ export function StaffTicketList({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label={`Ver atendimento: ${ticket.problem}`}
+                        aria-label={`Detalhes: ${ticket.problem}`}
                         onClick={() => onOpen(ticket)}
                         className="text-(--brand-accent-ink)"
                       >

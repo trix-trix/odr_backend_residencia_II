@@ -56,7 +56,7 @@ function textbox() {
 }
 
 async function attach(user: ReturnType<typeof userEvent.setup>, files: File | File[]) {
-  const actions = screen.getByRole('button', { name: 'Ações da mensagem' });
+  const actions = screen.getByRole('button', { name: 'Anexar arquivo' });
   actions.focus();
   await user.keyboard('{Enter}');
   await user.upload(await screen.findByLabelText('Anexar arquivos'), files);

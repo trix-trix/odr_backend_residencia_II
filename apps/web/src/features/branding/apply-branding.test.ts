@@ -8,6 +8,7 @@ import {
   contrastForegroundFor,
   isSafeHttpUrl,
   isValidHexColor,
+  lightModeBackground,
 } from './apply-branding';
 
 describe('isValidHexColor', () => {
@@ -49,6 +50,16 @@ describe('contrastForegroundFor', () => {
   });
 });
 
+describe('lightModeBackground', () => {
+  it('keeps light backgrounds and drops dark or invalid ones', () => {
+    expect(lightModeBackground('#fef9c3')).toBe('#fef9c3');
+    expect(lightModeBackground('#0f172a')).toBeNull();
+    expect(lightModeBackground('#1e3a8a')).toBeNull();
+    expect(lightModeBackground('blue')).toBeNull();
+    expect(lightModeBackground(null)).toBeNull();
+  });
+});
+
 describe('applyBrandingTheme', () => {
   it('applies valid hex colors and accessible contrast foregrounds', () => {
     const root = document.createElement('div');
@@ -72,8 +83,9 @@ describe('applyBrandingTheme', () => {
     expect(root.style.getPropertyValue('--secondary-foreground')).toBe('#111827');
     expect(root.style.getPropertyValue('--accent-foreground')).toBe('#111827');
 
-    expect(root.style.getPropertyValue('--background')).toBe('#0f172a');
-    expect(root.style.getPropertyValue('--foreground')).toBe('#ffffff');
+    // A dark company background stays out of light mode too (Etapa 11): text on it failed 1.00:1.
+    expect(root.style.getPropertyValue('--background')).toBe('');
+    expect(root.style.getPropertyValue('--foreground')).toBe('');
 
     cleanup();
     for (const cssVar of BRANDING_CSS_VARS) {

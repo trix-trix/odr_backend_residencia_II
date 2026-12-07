@@ -59,7 +59,11 @@ export function RegisterForm({
     setServerErrors({});
 
     const result = validate(RegisterRequest, values);
-    if (result.errors) return;
+    if (result.errors) {
+      const first = (['name', 'email', 'password'] as const).find((field) => result.errors[field]);
+      if (first) document.getElementById(`${id}-${first}`)?.focus();
+      return;
+    }
 
     let account: AccountResponse;
     try {
@@ -103,7 +107,7 @@ export function RegisterForm({
           aria-describedby={describedBy(nameError && nameErrorId)}
         />
         {nameError && (
-          <p id={nameErrorId} className="text-sm text-destructive">
+          <p id={nameErrorId} role="alert" className="text-sm text-destructive">
             {nameError}
           </p>
         )}
@@ -123,7 +127,7 @@ export function RegisterForm({
           aria-describedby={describedBy(emailError && emailErrorId)}
         />
         {emailError && (
-          <p id={emailErrorId} className="text-sm text-destructive">
+          <p id={emailErrorId} role="alert" className="text-sm text-destructive">
             {emailError}
           </p>
         )}
@@ -144,7 +148,7 @@ export function RegisterForm({
           Use pelo menos {PASSWORD_MIN_LENGTH} caracteres.
         </p>
         {passwordError && (
-          <p id={passwordErrorId} className="text-sm text-destructive">
+          <p id={passwordErrorId} role="alert" className="text-sm text-destructive">
             {passwordError}
           </p>
         )}

@@ -92,6 +92,14 @@ export function contrastForegroundFor(
   return contrastWithWhite >= contrastWithDark ? LIGHT_FOREGROUND : DARK_FOREGROUND;
 }
 
+/**
+ * The company background, when light mode can use it. Cards stay white with dark ink, so a dark
+ * page background would leave the text placed straight on it (header, tabs, footer) unreadable.
+ */
+export function lightModeBackground(color: string | null | undefined): string | null {
+  return isValidHexColor(color) && contrastForegroundFor(color) !== LIGHT_FOREGROUND ? color : null;
+}
+
 /** Mixes channel by channel in gamma-encoded sRGB, like `color-mix(in srgb, …)`. */
 export function mixHex(from: string, to: string, amount: number): string {
   let mixed = '#';
@@ -170,10 +178,7 @@ export function applyBrandingTheme(
           ...(secondary && contrastForegroundFor(secondary) !== LIGHT_FOREGROUND
             ? [secondary]
             : []),
-          ...(isValidHexColor(branding.backgroundColor) &&
-          contrastForegroundFor(branding.backgroundColor) !== LIGHT_FOREGROUND
-            ? [branding.backgroundColor]
-            : []),
+          ...[lightModeBackground(branding.backgroundColor)].filter((color) => color !== null),
         ];
     const ring = withTextContrast(
       primary,
@@ -207,11 +212,11 @@ export function applyBrandingTheme(
   }
 
   // The company background is a light-mode choice; in dark mode `.dark` keeps the dark canvas.
-  if (!dark && branding && isValidHexColor(branding.backgroundColor)) {
-    const fg = contrastForegroundFor(branding.backgroundColor);
-    root.style.setProperty('--background', branding.backgroundColor);
-    root.style.setProperty('--foreground', fg);
-    root.style.setProperty('--brand-light-bg', branding.backgroundColor);
+  const background = dark ? null : lightModeBackground(branding?.backgroundColor);
+  if (background) {
+    root.style.setProperty('--background', background);
+    root.style.setProperty('--foreground', contrastForegroundFor(background));
+    root.style.setProperty('--brand-light-bg', background);
   } else {
     removeProperties(root, BACKGROUND_CSS_VARS);
   }

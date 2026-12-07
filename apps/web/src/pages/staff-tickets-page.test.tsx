@@ -292,7 +292,7 @@ describe('StaffTicketsPage', () => {
     );
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Ver atendimento: Cobrança duplicada' }),
+      await screen.findByRole('button', { name: 'Detalhes: Cobrança duplicada' }),
     );
 
     await waitFor(() =>

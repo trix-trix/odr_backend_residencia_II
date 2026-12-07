@@ -62,6 +62,11 @@ const MATRIX = [
       branding: { primaryColor, secondaryColor: VERY_LIGHT, backgroundColor: VERY_LIGHT },
     },
     {
+      // Etapa 11: a dark company background in light mode must not reach the page.
+      name: `${primaryColor} + fundo azul-marinho`,
+      branding: { primaryColor, secondaryColor: null, backgroundColor: NAVY },
+    },
+    {
       name: `${primaryColor} + secundária azul-marinho`,
       branding: { primaryColor, secondaryColor: NAVY, backgroundColor: null },
     },
@@ -77,6 +82,9 @@ function textPairs(token: (name: string) => string, mode: Mode): [string, string
     ['botão primário', token('--primary-foreground'), token('--primary')],
     ['texto', token('--foreground'), token('--background')],
     ['texto no cartão', token('--card-foreground'), token('--card')],
+    // Text placed straight on the page background (header, tabs, footer), which cards do not cover.
+    ['texto secundário na página', token('--ink-secondary'), token('--background')],
+    ['marca na página', ink, token('--background')],
     ['texto secundário', token('--muted-foreground'), token('--muted')],
     ['secundária', token('--secondary-foreground'), token('--secondary')],
     ['hover/accent', token('--accent-foreground'), token('--accent')],
