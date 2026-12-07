@@ -627,16 +627,19 @@ export function RootLayout() {
                 )}
                 <span>{companyDisplayName ?? data.company.name}</span>
               </Link>
-              {onPortal && (
-                <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <Link to="/entrar" className="public-link">
-                    Entrar
-                  </Link>
-                  <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
-                    Criar conta
-                  </Link>
-                </nav>
-              )}
+              <div className="flex items-center gap-2">
+                {onPortal && (
+                  <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <Link to="/entrar" className="public-link">
+                      Entrar
+                    </Link>
+                    <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
+                      Criar conta
+                    </Link>
+                  </nav>
+                )}
+                <ThemeToggle />
+              </div>
             </div>
           </header>
         ) : (
@@ -666,24 +669,17 @@ export function RootLayout() {
                 ) : null}
               </div>
 
-              <div
-                className={cn(
-                  'shrink-0 items-center gap-2',
-                  authenticated ? 'flex' : 'hidden lg:flex',
-                )}
-              >
+              <div className="flex shrink-0 items-center gap-2">
+                {account !== null ? <NotificationsLink variant="icon" /> : null}
+                <ThemeToggle />
                 {account !== null ? (
-                  <>
-                    <NotificationsLink variant="icon" />
-                    <ThemeToggle />
-                    <AccountMenu
-                      account={account}
-                      signingOut={logout.isPending}
-                      onSignOut={signOut}
-                    />
-                  </>
+                  <AccountMenu
+                    account={account}
+                    signingOut={logout.isPending}
+                    onSignOut={signOut}
+                  />
                 ) : session.isPending ? (
-                  <Skeleton aria-hidden="true" className="h-7 w-24" />
+                  <Skeleton aria-hidden="true" className="hidden h-7 w-24 lg:block" />
                 ) : null}
               </div>
 

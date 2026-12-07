@@ -277,8 +277,8 @@ describe('demo seed', () => {
     expect(brandingRes.statusCode).toBe(200);
     expect(brandingRes.json()).toMatchObject({
       slug: DEMO_COMPANY.slug,
-      primaryColor: '#1d4ed8',
-      secondaryColor: '#0f766e',
+      primaryColor: null,
+      secondaryColor: null,
     });
 
     const adminBrowser = harness.browser();

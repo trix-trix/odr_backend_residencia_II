@@ -49,7 +49,7 @@ const COLOR_FIELDS: readonly {
     id: 'branding-primary-color',
     label: 'Cor principal',
     description: 'Usada em botões principais, destaques e foco de campos.',
-    defaultSwatch: '#1d4ed8',
+    defaultSwatch: '#161c26',
   },
   {
     field: 'secondaryColor',

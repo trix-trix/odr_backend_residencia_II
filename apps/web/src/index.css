@@ -82,8 +82,8 @@
   --duration-base: 200ms;
   --duration-overlay: 240ms;
 
-  --brand-primary: #1d4ed8;
-  --brand-primary-foreground: #ffffff;
+  --brand-primary: #161c26;
+  --brand-primary-foreground: #f5f4f0;
 
   /* Semantic status scale (WCAG AA >= 4.5:1) */
   --status-info-bg: #ebf3fa;
@@ -135,7 +135,7 @@
   --radius: 0.5rem;
 
   /* Data visualization tokens */
-  --chart-1: #1d4ed8;
+  --chart-1: #161c26;
   --chart-2: #116958;
   --chart-3: #5b3b8c;
   --chart-4: #9a5410;
@@ -201,7 +201,7 @@
   --shadow-overlay: 0 16px 36px -8px rgb(0 0 0 / 0.55), 0 0 0 1px var(--border-strong);
 
   /* Data visualization, lightened for dark surfaces (each >= 5:1 on --surface-elevated) */
-  --chart-1: #608cf7;
+  --chart-1: #f2f1ec;
   --chart-2: #3ec4a6;
   --chart-3: #a78bfa;
   --chart-4: #e8a84c;
@@ -215,8 +215,8 @@
   --chart-status-resolved: #3ec4a6;
   --chart-status-closed: #939fb0;
 
-  --brand-primary: #608cf7;
-  --brand-primary-foreground: #0e131d;
+  --brand-primary: #f2f1ec;
+  --brand-primary-foreground: #12151c;
 
   --status-info-bg: #14283b;
   --status-info-border: #254868;
