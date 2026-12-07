@@ -24,6 +24,7 @@ import { formatDateTime } from '@/lib/format';
 import { mediationEnabled } from '@/lib/features';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
+import { ManagementInsights } from './management-insights';
 import { canUseWideQueue, staffQueueScopeLabel } from './scope';
 
 export function StaffDashboard({ account }: { account: AccountResponse }) {
@@ -61,6 +62,7 @@ export function StaffDashboard({ account }: { account: AccountResponse }) {
         </div>
       </section>
       {canView ? <StaffOverview account={account} /> : <RecentNotifications />}
+      {canReport && <ManagementInsights />}
       {(canMediate || canReport || settings.length > 0) && (
         <section
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
