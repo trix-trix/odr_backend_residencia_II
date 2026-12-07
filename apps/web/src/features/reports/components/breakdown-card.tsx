@@ -1,4 +1,12 @@
+import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis, YAxis } from 'recharts';
+
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
 import { cn } from '@/lib/utils';
 
 export interface BreakdownItem {
@@ -8,6 +16,7 @@ export interface BreakdownItem {
 }
 
 const percentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const integer = new Intl.NumberFormat('pt-BR');
 
 const palette = [
   'var(--chart-1)',
@@ -27,11 +36,47 @@ const statusColors: Record<string, string> = {
   CLOSED: 'var(--chart-status-closed)',
 };
 
+const chartConfig = { count: { label: 'Quantidade' } } satisfies ChartConfig;
+
+// Recharts 3.8 paints tick values with a fixed #666 that chart.tsx no longer targets.
+const axisInk = '[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground';
+
 interface BreakdownCardProps {
   title: string;
   items: readonly BreakdownItem[];
   empty?: boolean;
   variant?: 'bars' | 'donut' | 'columns';
+}
+
+interface ChartDatum extends BreakdownItem {
+  rank: string;
+  fill: string;
+  ratio: number;
+}
+
+interface RankTickProps {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: string | number; index?: number };
+}
+
+// Axes show the item's number; the full label lives in the legend list and in a native SVG title.
+function rankTick(data: readonly ChartDatum[]) {
+  return function RankTick({ x = 0, y = 0, payload }: RankTickProps) {
+    const datum = data[payload?.index ?? -1];
+    return (
+      <svg x={x} y={y} overflow="visible">
+        {datum && <title>{datum.label}</title>}
+        <text dy={12} textAnchor="middle" className="fill-muted-foreground tabular-nums">
+          {payload?.value}
+        </text>
+      </svg>
+    );
+  };
+}
+
+function tooltipLabel(_: unknown, payload: readonly { payload?: unknown }[]) {
+  return (payload[0]?.payload as ChartDatum | undefined)?.label;
 }
 
 export function BreakdownCard({
@@ -41,14 +86,12 @@ export function BreakdownCard({
   variant = 'bars',
 }: BreakdownCardProps) {
   const total = items.reduce((sum, item) => sum + item.count, 0);
-  const maximum = items.reduce((max, item) => Math.max(max, item.count), 1);
-  const values = items.map((item, index) => {
-    const color = statusColors[item.key] ?? palette[index % palette.length] ?? 'var(--chart-1)';
-    const ratio = total > 0 ? (item.count / total) * 100 : 0;
-    const previousCount = items.slice(0, index).reduce((sum, previous) => sum + previous.count, 0);
-    const start = total > 0 ? (previousCount / total) * 100 : 0;
-    return { ...item, color, ratio, stop: `${color} ${start}% ${start + ratio}%` };
-  });
+  const data: ChartDatum[] = items.map((item, index) => ({
+    ...item,
+    rank: String(index + 1),
+    fill: statusColors[item.key] ?? palette[index % palette.length] ?? 'var(--chart-1)',
+    ratio: total > 0 ? (item.count / total) * 100 : 0,
+  }));
 
   return (
     <Card className="consumer-surface staff-chart">
@@ -62,59 +105,103 @@ export function BreakdownCard({
           <div
             className={cn('staff-chart-body', variant === 'donut' && 'staff-chart-donut-layout')}
           >
-            {variant === 'donut' && (
-              <div
-                className="staff-chart-donut"
-                aria-hidden
-                style={{
-                  backgroundImage: `conic-gradient(${values.map(({ stop }) => stop).join(', ')})`,
-                }}
-              >
-                <span>{total}</span>
-              </div>
-            )}
-            {variant === 'columns' && (
-              <div className="staff-chart-columns" aria-hidden>
-                {values.map(({ key, label, color, count }, index) => (
-                  <span key={key} title={label}>
-                    <i style={{ height: `${(count / maximum) * 100}%`, backgroundColor: color }} />
-                    <b>{index + 1}</b>
-                  </span>
-                ))}
-              </div>
-            )}
-            <ul className="flex min-w-0 flex-col gap-3">
-              {values.map(({ key, label, count, ratio, color }, index) => (
-                <li key={key} className="flex flex-col gap-1.5">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="flex min-w-0 items-baseline font-medium">
-                      {variant === 'donut' && (
-                        <i
-                          className="staff-chart-dot shrink-0"
-                          aria-hidden
-                          style={{ backgroundColor: color }}
-                        />
-                      )}
-                      {variant === 'columns' && (
-                        <span className="consumer-caption mr-2 shrink-0" aria-hidden>
-                          {index + 1}.
-                        </span>
-                      )}
-                      <span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      <strong className="font-semibold text-foreground">{count}</strong> (
-                      {percentage.format(ratio)}%)
-                    </span>
-                  </div>
-                  {variant === 'bars' && (
-                    <div aria-hidden className="h-2 w-full overflow-hidden rounded-sm bg-muted">
-                      <div
-                        className={cn('h-full rounded-sm', count > 0 && 'min-w-1')}
-                        style={{ width: `${ratio}%`, backgroundColor: color }}
+            {/* The list below carries the same data for assistive technology. */}
+            <div aria-hidden className="min-w-0">
+              {variant === 'donut' ? (
+                <ChartContainer config={chartConfig} className="staff-chart-donut aspect-square">
+                  <PieChart accessibilityLayer={false}>
+                    <ChartTooltip content={<ChartTooltipContent nameKey="label" hideLabel />} />
+                    <Pie
+                      data={data}
+                      dataKey="count"
+                      nameKey="label"
+                      innerRadius="62%"
+                      outerRadius="100%"
+                      strokeWidth={2}
+                      stroke="var(--surface-elevated)"
+                    >
+                      <Label
+                        position="center"
+                        value={integer.format(total)}
+                        className="fill-foreground font-heading text-2xl font-semibold tabular-nums"
                       />
-                    </div>
-                  )}
+                    </Pie>
+                  </PieChart>
+                </ChartContainer>
+              ) : variant === 'columns' ? (
+                <ChartContainer
+                  config={chartConfig}
+                  className={cn(axisInk, 'aspect-auto h-44 w-full')}
+                >
+                  <BarChart data={data} accessibilityLayer={false} margin={{ top: 8 }}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                      dataKey="rank"
+                      tickLine={false}
+                      axisLine={false}
+                      interval={0}
+                      tick={rankTick(data)}
+                    />
+                    <YAxis width={32} allowDecimals={false} tickLine={false} axisLine={false} />
+                    <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent labelFormatter={tooltipLabel} />}
+                    />
+                    <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  </BarChart>
+                </ChartContainer>
+              ) : (
+                <ChartContainer
+                  config={chartConfig}
+                  className={cn(axisInk, 'aspect-auto w-full')}
+                  style={{ height: data.length * 32 + 8 }}
+                >
+                  <BarChart
+                    data={data}
+                    layout="vertical"
+                    accessibilityLayer={false}
+                    margin={{ right: 8 }}
+                  >
+                    <CartesianGrid horizontal={false} />
+                    <XAxis type="number" hide allowDecimals={false} />
+                    <YAxis
+                      type="category"
+                      dataKey="rank"
+                      width={28}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent labelFormatter={tooltipLabel} />}
+                    />
+                    <Bar dataKey="count" radius={4} maxBarSize={20} minPointSize={2} />
+                  </BarChart>
+                </ChartContainer>
+              )}
+            </div>
+            <ul className="flex min-w-0 flex-col gap-3">
+              {data.map(({ key, label, count, ratio, fill, rank }) => (
+                <li key={key} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="flex min-w-0 items-baseline font-medium">
+                    <i
+                      className="staff-chart-dot shrink-0"
+                      aria-hidden
+                      style={{ backgroundColor: fill }}
+                    />
+                    {variant !== 'donut' && (
+                      <span className="consumer-caption mr-2 shrink-0 tabular-nums" aria-hidden>
+                        {rank}.
+                      </span>
+                    )}
+                    <span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span>
+                  </span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    <strong className="font-semibold text-foreground">
+                      {integer.format(count)}
+                    </strong>{' '}
+                    ({percentage.format(ratio)}%)
+                  </span>
                 </li>
               ))}
             </ul>
