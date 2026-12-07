@@ -18,7 +18,7 @@
   - `backgroundColor` do tenant só aplica no Light Mode (`--background`, `--foreground`, `--brand-light-bg`); em Dark Mode é removido inline e barrado por `.dark .consumer-shell` e `.dark .public-shell`.
   - `primaryColor` no Dark Mode clareia via busca binária sRGB para `>= 4.5:1` contra `#1c222d`; no Light Mode mantém a cor da marca em `--primary` e escurece `--ring` e `--brand-accent-ink` para `>= 4.5:1` contra `#ffffff`; `contrastForegroundFor` usa fallback `#000000` em mid-tones (ex.: `#8b5cf6`, `#ff0000`) garantindo `>= 4.5:1` nos 216 tons da grade 6×6×6.
   - `secondaryColor` no Dark Mode vira superfície tinturada escura (18% da secundária sobre `#1c222d`) com texto `#f2f1ec`.
-- **Logo ODR aprovada (Paper):** conceito 02 · Pedra-Chave (2026-12-07). Fontes em `docs/design/logo/`; no código, `PublicMark` e `public/favicon.svg`; wordmark `ODRCOM` na sidebar
+- **Logo ODR aprovada (Paper):** conceito 03 · Fólio Recíproco (2026-12-07; substitui o 02, aprovado por engano). Fontes em `docs/design/logo/`; no código, `PublicMark` e `public/favicon.svg`; wordmark `ODRCOM` na sidebar
 - **Decisão Motion (CSS-first vs lib):** *(a confirmar na Etapa 9 — preferência CSS-first + `@starting-style`)*
 - **Invariantes técnicos:** TS pinado `~6.0.3`; `@base-ui/react` (`render={}`, sem `asChild`); zero edição em `src/components/ui/*` e `src/hooks/use-mobile.ts`; zero ramificação por `roleCode`/`role.name`; preservar `branding.logoUrl`, `expectedVersion`/`409`, `404` não revelador, `basepath: '/e/<slug>'`, `<a href="/">` para troca de empresa e `public.css`.
 

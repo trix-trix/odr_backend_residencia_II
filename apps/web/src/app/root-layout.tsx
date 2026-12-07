@@ -509,7 +509,9 @@ export function RootLayout() {
                 ) : (
                   <span className="flex min-w-0 items-center gap-2">
                     <PublicMark />
-                    <strong className={collapsed ? 'sr-only' : 'text-lg tracking-wider'}>
+                    <strong
+                      className={collapsed ? 'sr-only' : 'text-lg font-semibold tracking-[0.06em]'}
+                    >
                       ODRCOM
                     </strong>
                   </span>

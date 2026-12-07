@@ -28,9 +28,9 @@ export function PublicMark() {
     <span className="public-mark" aria-hidden="true">
       {/* Same geometry as docs/design/logo/symbol.svg. */}
       <svg viewBox="3 3 26 26" fill="currentColor">
-        <path d="M6 4H8L10 18V28H4A1 1 0 0 1 3 27V7A3 3 0 0 1 6 4Z" />
-        <path d="M24 4H26A3 3 0 0 1 29 7V27A1 1 0 0 1 28 28H22V18Z" />
-        <path d="M11 4H21L19 18H13Z" />
+        <path d="M3 21V9A6 6 0 0 1 9 3H21V8H9A1 1 0 0 0 8 9V21Z" />
+        <path d="M29 11V23A6 6 0 0 1 23 29H11V24H23A1 1 0 0 0 24 23V11Z" />
+        <rect x="12" y="12" width="8" height="8" rx="1.5" />
       </svg>
     </span>
   );
