@@ -7,9 +7,12 @@ import { useSession } from '@/features/auth/queries';
 import { useAssignees } from '@/features/catalog/queries';
 import { useTicket } from '@/features/tickets/queries';
 import { hasAnyPermission } from '@/lib/permissions';
-import { PageHeading } from '@/components/page-heading';
+import { MetricCard } from '@/components/metric-card';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { StatusPill, type StatusTone } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
@@ -21,6 +24,15 @@ import { messageForError } from '@/lib/error-messages';
 import { mediationStatusLabels } from '@/lib/labels';
 
 const situacoes = MediationStatus.options;
+
+const mediationStatusTones: Record<MediationStatus, StatusTone> = {
+  FORWARDED: 'info',
+  IN_PROGRESS: 'active',
+  AGREEMENT_PENDING: 'warn',
+  REFUSED: 'danger',
+  DEADLINE_EXPIRED: 'danger',
+  CLOSED: 'neutral',
+};
 
 export function MediationsPage() {
   const navigate = useNavigate();
@@ -45,47 +57,61 @@ export function MediationsPage() {
 
   return (
     <div className="consumer-stack staff-page">
-      <PageHeading
+      <PageHeader
         title="Mediações"
-        className="consumer-page-title"
         description="Acompanhe mediações autorizadas e propostas em andamento."
       />
 
       <section className="consumer-metrics" aria-label="Resumo das mediações">
         {[
-          { title: 'Total de mediações', result: total, icon: ClipboardListIcon, tone: 'slate' },
-          { title: 'Em andamento', result: active, icon: HandshakeIcon, tone: 'blue' },
-          { title: 'Acordos pendentes', result: pending, icon: ClockIcon, tone: 'amber' },
-          { title: 'Encerradas', result: closed, icon: CircleCheckIcon, tone: 'green' },
-        ].map(({ title, result, icon: Icon, tone }) => (
-          <article key={title} className="consumer-surface consumer-metric">
-            <span className="consumer-icon" data-tone={tone}>
-              <Icon aria-hidden />
-            </span>
-            {result.isPending ? (
-              <Skeleton className="h-7 w-10" />
-            ) : (
-              <strong>{result.isError ? '—' : (result.data?.pagination.total ?? '—')}</strong>
-            )}
-            <h2>{title}</h2>
-            {result.isError && (
-              <button
-                type="button"
-                className="consumer-text-link w-fit"
-                onClick={() => void result.refetch()}
-              >
-                Tentar de novo
-              </button>
-            )}
-          </article>
+          {
+            title: 'Total de mediações',
+            result: total,
+            icon: ClipboardListIcon,
+            tone: 'neutral' as const,
+          },
+          { title: 'Em andamento', result: active, icon: HandshakeIcon, tone: 'active' as const },
+          {
+            title: 'Acordos pendentes',
+            result: pending,
+            icon: ClockIcon,
+            tone: 'warn' as const,
+          },
+          { title: 'Encerradas', result: closed, icon: CircleCheckIcon, tone: 'success' as const },
+        ].map(({ title, result, icon, tone }) => (
+          <MetricCard
+            key={title}
+            label={title}
+            value={result.isError ? '—' : (result.data?.pagination.total ?? '—')}
+            icon={icon}
+            tone={tone}
+            loading={result.isPending}
+            caption={
+              result.isError ? (
+                <button
+                  type="button"
+                  className="consumer-text-link w-fit"
+                  onClick={() => void result.refetch()}
+                >
+                  Tentar de novo
+                </button>
+              ) : undefined
+            }
+          />
         ))}
       </section>
 
-      <div className="consumer-surface staff-mediation-filter">
+      <SurfaceCard
+        as="section"
+        aria-label="Filtros de mediações"
+        padding="md"
+        className="flex-row flex-wrap items-center gap-3 sm:px-5"
+      >
         <Label htmlFor="mediacoes-situacao">Situação</Label>
         <NativeSelect
           id="mediacoes-situacao"
           value={status}
+          className="w-full sm:w-56"
           onChange={(event) => {
             const value = event.target.value;
             setStatus(value === '' ? '' : MediationStatus.parse(value));
@@ -99,7 +125,7 @@ export function MediationsPage() {
             </option>
           ))}
         </NativeSelect>
-      </div>
+      </SurfaceCard>
 
       {mediations.isPending ? (
         <SkeletonGroup className="flex flex-col gap-3">
@@ -120,41 +146,48 @@ export function MediationsPage() {
           ) : null}
 
           {items.length === 0 && !mediations.error ? (
-            <Empty>
-              <EmptyDescription>Nenhuma mediação encontrada.</EmptyDescription>
-            </Empty>
+            <SurfaceCard padding="md">
+              <Empty>
+                <EmptyDescription>Nenhuma mediação encontrada.</EmptyDescription>
+              </Empty>
+            </SurfaceCard>
           ) : null}
 
           {items.length > 0 ? (
-            <ul className="consumer-surface staff-admin-list">
-              {items.map((mediation) => (
-                <MediationItem
-                  key={mediation.id}
-                  mediation={mediation}
-                  mediatorName={
-                    mediation.mediatorId === account?.id
-                      ? account?.name
-                      : mediatorNames.get(mediation.mediatorId ?? '')
-                  }
-                  canReadTicket={Boolean(
-                    account &&
-                    hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']),
-                  )}
-                  onOpen={() =>
-                    void navigate({
-                      to: '/reclamacoes/$ticketId',
-                      params: { ticketId: mediation.ticketId },
-                    })
-                  }
-                />
-              ))}
-            </ul>
+            <SurfaceCard padding="none" className="overflow-hidden">
+              <ul className="divide-y divide-(--border-subtle)">
+                {items.map((mediation) => (
+                  <MediationItem
+                    key={mediation.id}
+                    mediation={mediation}
+                    mediatorName={
+                      mediation.mediatorId === account?.id
+                        ? account?.name
+                        : mediatorNames.get(mediation.mediatorId ?? '')
+                    }
+                    canReadTicket={Boolean(
+                      account &&
+                      hasAnyPermission(account, ['TICKET_VIEW_ASSIGNED', 'TICKET_VIEW_ALL']),
+                    )}
+                    onOpen={() =>
+                      void navigate({
+                        to: '/reclamacoes/$ticketId',
+                        params: { ticketId: mediation.ticketId },
+                      })
+                    }
+                  />
+                ))}
+              </ul>
+            </SurfaceCard>
           ) : null}
         </div>
       )}
 
       {pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-surface) border border-(--border-subtle) bg-(--surface-elevated) px-4 py-3 text-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}
@@ -196,7 +229,7 @@ function MediationItem({
   );
 
   return (
-    <li className="staff-admin-row">
+    <li className="flex min-w-0 flex-col gap-3 p-4 wrap-anywhere sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <div className="min-w-0 space-y-2">
         {ticket.data && (
           <>
@@ -204,8 +237,10 @@ function MediationItem({
             <p className="font-semibold wrap-anywhere">{ticket.data.problem}</p>
           </>
         )}
-        <div className="flex flex-wrap gap-x-3 gap-y-1 consumer-caption">
-          <span className="staff-record-status">{mediationStatusLabels[mediation.status]}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 consumer-caption">
+          <StatusPill tone={mediationStatusTones[mediation.status]}>
+            {mediationStatusLabels[mediation.status]}
+          </StatusPill>
           {mediation.mediatorId === null ? (
             <span className="text-muted-foreground">Sem mediador</span>
           ) : (
@@ -227,13 +262,13 @@ function MediationItem({
           ) : null}
         </div>
         {mediation.status === 'REFUSED' && mediation.refusalJustification ? (
-          <>
+          <div className="flex flex-col gap-0.5 text-sm">
             <span className="text-muted-foreground">Justificativa da recusa</span>
             <p>{mediation.refusalJustification}</p>
-          </>
+          </div>
         ) : null}
       </div>
-      <Button variant="outline" size="sm" className="w-fit" onClick={onOpen}>
+      <Button variant="outline" size="sm" className="w-fit shrink-0" onClick={onOpen}>
         Abrir caso
       </Button>
     </li>
