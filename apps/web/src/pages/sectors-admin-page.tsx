@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 
-import { BackLink } from '@/components/back-link';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { StatusPill } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,18 +46,15 @@ export function SectorsAdminPage() {
 
   return (
     <div className="consumer-stack staff-admin">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          className="consumer-page-title"
-          title="Setores"
-          actions={
-            canCreate ? (
-              <Button onClick={() => setForm({ sector: null })}>Novo setor</Button>
-            ) : undefined
-          }
-        />
-      </div>
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Setores"
+        actions={
+          canCreate ? (
+            <Button onClick={() => setForm({ sector: null })}>Novo setor</Button>
+          ) : undefined
+        }
+      />
 
       {toggle.isError && (
         <Alert variant="destructive">
@@ -85,30 +83,34 @@ export function SectorsAdminPage() {
       )}
 
       {sectors.isSuccess && sectors.data.length === 0 && (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Nenhum setor cadastrado.</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <SurfaceCard variant="subtle" padding="none">
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Nenhum setor cadastrado.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        </SurfaceCard>
       )}
 
       {sectors.isSuccess && sectors.data.length > 0 && (
-        <ul className="consumer-surface staff-admin-list">
-          {sectors.data.map((sector) => (
-            <SectorItem
-              key={sector.id}
-              sector={sector}
-              canEdit={canEditSector(sector)}
-              onEdit={() => setForm({ sector })}
-              onToggle={() =>
-                toggle.mutate({
-                  id: sector.id,
-                  body: { enabled: !sector.enabled, version: sector.version },
-                })
-              }
-            />
-          ))}
-        </ul>
+        <SurfaceCard padding="none">
+          <ul className="staff-admin-list">
+            {sectors.data.map((sector) => (
+              <SectorItem
+                key={sector.id}
+                sector={sector}
+                canEdit={canEditSector(sector)}
+                onEdit={() => setForm({ sector })}
+                onToggle={() =>
+                  toggle.mutate({
+                    id: sector.id,
+                    body: { enabled: !sector.enabled, version: sector.version },
+                  })
+                }
+              />
+            ))}
+          </ul>
+        </SurfaceCard>
       )}
 
       {form && <SectorFormDialog sector={form.sector} onClose={() => setForm(null)} />}
@@ -132,16 +134,16 @@ function SectorItem({
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{sector.name}</span>
-          <span className="staff-record-status" data-enabled={sector.enabled}>
+          <StatusPill tone={sector.enabled ? 'success' : 'neutral'} data-enabled={sector.enabled}>
             {sector.enabled ? 'Ativo' : 'Desativado'}
-          </span>
+          </StatusPill>
         </div>
         {sector.description && (
           <p className="text-sm text-muted-foreground">{sector.description}</p>
         )}
       </div>
       {canEdit && (
-        <div className="flex gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={onEdit}>
             Editar
           </Button>

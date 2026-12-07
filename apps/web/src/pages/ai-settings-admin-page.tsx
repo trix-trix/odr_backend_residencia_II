@@ -10,13 +10,14 @@ import {
   type AdminAiSettingsResponse,
 } from '@residencia/contracts';
 
-import { BackLink } from '@/components/back-link';
 import { SkeletonGroup } from '@/components/loading';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
+import { SectionHeader } from '@/components/section-header';
+import { StatusPill } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -56,14 +57,12 @@ export function AiSettingsAdminPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          title="Inteligência artificial"
-          description="Escolha o provedor e o modelo usados nas sugestões de IA e informe a chave de API da empresa. Sem essa configuração, a empresa não usa IA."
-        />
-      </div>
+    <div className="consumer-stack staff-admin">
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Inteligência artificial"
+        description="Escolha o provedor e o modelo usados nas sugestões de IA e informe a chave de API da empresa. Sem essa configuração, a empresa não usa IA."
+      />
 
       {settings.isPending && (
         <SkeletonGroup className="flex flex-col gap-4">
@@ -231,22 +230,24 @@ function AiSettingsForm({
       {notice && (
         <div
           role="status"
-          className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm"
+          className="rounded-(--radius-control) border border-(--status-success-border) bg-(--status-success-bg) px-4 py-3 text-sm text-(--status-success-ink)"
         >
           {notice}
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Provedor</CardTitle>
-          <CardDescription>
-            As chamadas usam a conta da empresa no provedor e são cobradas por ele. Antes de sair do
-            sistema, os textos são anonimizados: CPF, CNPJ, e-mails, telefones e nomes conhecidos
-            são retirados.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
+      <SurfaceCard as="section" padding="lg">
+        <SectionHeader
+          title="Provedor"
+          description="As chamadas usam a conta da empresa no provedor e são cobradas por ele. Antes de sair do sistema, os textos são anonimizados: CPF, CNPJ, e-mails, telefones e nomes conhecidos são retirados."
+          bordered
+          action={
+            <StatusPill tone={enabled ? 'success' : 'neutral'}>
+              {enabled ? 'Ativa' : 'Desativada'}
+            </StatusPill>
+          }
+        />
+        <div className="flex flex-col gap-5">
           <div className="flex items-center gap-3">
             <Switch
               id={`${id}-enabled`}
@@ -259,40 +260,43 @@ function AiSettingsForm({
             <Label htmlFor={`${id}-enabled`}>Usar sugestões de IA</Label>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-provider`}>Provedor</Label>
-            <NativeSelect
-              id={`${id}-provider`}
-              value={provider}
-              onChange={(event) => changeProvider(CompanyAiProvider.parse(event.target.value))}
-            >
-              {CompanyAiProvider.options.map((option) => (
-                <NativeSelectOption key={option} value={option}>
-                  {companyAiProviderLabels[option]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${id}-provider`}>Provedor</Label>
+              <NativeSelect
+                id={`${id}-provider`}
+                className="w-full"
+                value={provider}
+                onChange={(event) => changeProvider(CompanyAiProvider.parse(event.target.value))}
+              >
+                {CompanyAiProvider.options.map((option) => (
+                  <NativeSelectOption key={option} value={option}>
+                    {companyAiProviderLabels[option]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-model`}>Modelo</Label>
-            <Input
-              id={`${id}-model`}
-              value={model}
-              maxLength={AI_MODEL_MAX_LENGTH}
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={errors.model ? true : undefined}
-              aria-describedby={describedBy('model', `${id}-model-help`)}
-              onChange={(event) => {
-                setModel(event.target.value);
-                touched();
-              }}
-            />
-            <p id={`${id}-model-help`} className="text-sm text-muted-foreground">
-              Sugestão para {companyAiProviderLabels[provider]}: {AI_DEFAULT_MODELS[provider]}.
-            </p>
-            {fieldError('model')}
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${id}-model`}>Modelo</Label>
+              <Input
+                id={`${id}-model`}
+                value={model}
+                maxLength={AI_MODEL_MAX_LENGTH}
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={errors.model ? true : undefined}
+                aria-describedby={describedBy('model', `${id}-model-help`)}
+                onChange={(event) => {
+                  setModel(event.target.value);
+                  touched();
+                }}
+              />
+              <p id={`${id}-model-help`} className="text-sm text-muted-foreground">
+                Sugestão para {companyAiProviderLabels[provider]}: {AI_DEFAULT_MODELS[provider]}.
+              </p>
+              {fieldError('model')}
+            </div>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -308,7 +312,7 @@ function AiSettingsForm({
               <Label htmlFor={`${id}-custom`}>Usar endereço personalizado</Label>
             </div>
             {useCustomUrl ? (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex max-w-2xl flex-col gap-1.5">
                 <Label htmlFor={`${id}-url`}>Endereço da API</Label>
                 <Input
                   id={`${id}-url`}
@@ -334,12 +338,12 @@ function AiSettingsForm({
             ) : (
               <p className="text-sm text-muted-foreground">
                 Endereço oficial:{' '}
-                <span className="font-mono">{AI_OFFICIAL_BASE_URLS[provider]}</span>
+                <span className="font-mono break-all">{AI_OFFICIAL_BASE_URLS[provider]}</span>
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex max-w-2xl flex-col gap-1.5">
             <Label htmlFor={`${id}-key`}>Chave de API</Label>
             <Input
               id={`${id}-key`}
@@ -365,29 +369,38 @@ function AiSettingsForm({
             </p>
             {fieldError('apiKey')}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </SurfaceCard>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border-subtle) pt-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {data.version !== null &&
+            (confirmingRemoval ? (
+              <>
+                <span className="text-sm font-medium">
+                  Remover a configuração e apagar a chave?
+                </span>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={removeSettings}
+                >
+                  {remove.isPending ? 'Removendo…' : 'Sim, remover'}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setConfirmingRemoval(false)}>
+                  Cancelar
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => setConfirmingRemoval(true)}>
+                Remover configuração
+              </Button>
+            ))}
+        </div>
         <Button type="submit" disabled={busy}>
           {update.isPending ? 'Salvando…' : 'Salvar configuração'}
         </Button>
-        {data.version !== null &&
-          (confirmingRemoval ? (
-            <>
-              <span className="text-sm font-medium">Remover a configuração e apagar a chave?</span>
-              <Button type="button" variant="destructive" disabled={busy} onClick={removeSettings}>
-                {remove.isPending ? 'Removendo…' : 'Sim, remover'}
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setConfirmingRemoval(false)}>
-                Cancelar
-              </Button>
-            </>
-          ) : (
-            <Button type="button" variant="outline" onClick={() => setConfirmingRemoval(true)}>
-              Remover configuração
-            </Button>
-          ))}
       </div>
     </form>
   );
