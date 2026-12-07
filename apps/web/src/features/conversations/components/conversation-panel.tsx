@@ -37,8 +37,9 @@ export function ConversationPanel({
   const hasConversations = (conversations.data?.length ?? 0) > 0;
 
   return (
-    <section className="chat-panel min-w-0 space-y-3">
-      <h2 className="shrink-0 text-lg font-semibold">Conversa</h2>
+    <section className="chat-panel min-w-0">
+      {/* The tab already shows this title; the heading stays for screen readers. */}
+      <h2 className="sr-only">Conversa</h2>
 
       <div className="chat-panel-content flex min-h-0 flex-1 flex-col gap-4">
         {conversations.isPending ? (
@@ -186,7 +187,7 @@ export function ChatWorkspace({
   return (
     <section className="chat-workspace" aria-label={title}>
       <header className="chat-header">
-        <div className="min-w-0">
+        <div className="chat-title">
           <h3 className="font-semibold wrap-anywhere">{title}</h3>
           {participant && <p className="text-sm wrap-anywhere">{participant}</p>}
           <p className="text-xs text-muted-foreground">

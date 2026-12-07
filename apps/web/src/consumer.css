@@ -626,6 +626,8 @@
 
 .consumer-tab {
   flex: none;
+  /* The trigger is 100% of the list by default, which breaks once the tabs wrap. */
+  height: auto;
   min-height: 2.5rem;
   padding-inline: var(--space-3);
   color: var(--consumer-copy);

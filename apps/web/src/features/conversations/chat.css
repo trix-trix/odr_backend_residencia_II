@@ -25,6 +25,50 @@
   border-block-end: 1px solid var(--border-subtle);
 }
 
+.chat-title {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+/* With the conversation open the case header shrinks, so the messages get the height. */
+.staff-workspace-page:has(> [data-conversation-open='true']) {
+  gap: var(--space-4);
+}
+
+[data-conversation-open='true'] {
+  row-gap: var(--space-4);
+
+  > .consumer-case-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
+    padding-block: var(--space-3);
+
+    > :first-child {
+      flex-basis: 100%;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+    }
+  }
+
+  .consumer-chat.consumer-detail-panel {
+    padding: var(--space-3);
+  }
+}
+
+@media (width >= 64rem) {
+  /* The consumer page scrolls, so size the chat to keep the composer above the fold. */
+  .consumer-stack[data-conversation-open='true'] .chat-workspace {
+    block-size: clamp(23rem, 100dvh - 20rem, 56rem);
+  }
+}
+
 .chat-footer {
   display: block;
   border-block-start: 1px solid var(--border-subtle);

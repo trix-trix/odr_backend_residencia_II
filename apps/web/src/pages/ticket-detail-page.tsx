@@ -143,7 +143,7 @@ function ConsumerTicketDetail({
   const selectedTab = tab === 'acordos' && !showMediation ? 'resumo' : tab;
 
   return (
-    <div className="consumer-stack">
+    <div className="consumer-stack" data-conversation-open={selectedTab === 'conversa'}>
       <header className="consumer-surface consumer-case-header">
         <div className="flex flex-wrap items-center gap-2">
           <span className="consumer-case-code">{ticket.trackingCode}</span>

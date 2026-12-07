@@ -7,7 +7,8 @@
 - **Estado Etapa 2 (`@residencia/web`, gates de 2026-12-07 após a última correção):** `typecheck` ok · `lint` ok · `test` 109/109 arquivos e 927/927 testes (+46) · `build` ok (3750 módulos; `1,081.35 kB` JS / `281.51 kB` CSS) · `ui/*` e `use-mobile.ts` 100% intocados · 0 `@ts-ignore`/`eslint-disable`/`.skip` · **B1, B2 e B3 FECHADOS**
 - **Última etapa concluída:** Etapa 4 (2026-12-07): `typecheck`, `lint`, `build`, 109/109 arquivos e 931/931 testes; conferida no navegador (1280px e 375px, claro e escuro, API simulada)
 - **Etapas 3 e 5 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferidas no navegador (1280px e 375px, claro e escuro, API simulada)
-- **Próxima etapa:** Etapa 6 (Chat ampliado)
+- **Etapa 6 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferida no navegador (375px a 1920px, API simulada). Com a aba Conversa aberta o cabeçalho do caso fica compacto; mensagens no atendimento do staff em 1440×900 passaram de 189px para 351px; no consumidor desktop o campo de escrever fica visível sem rolar. Corrigidas as abas sobrepostas no celular
+- **Próxima etapa:** Etapa 7 (páginas operacionais + 8 telas admin)
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -39,7 +40,7 @@
 - [x] Etapa 3 — Logo no Paper + Integração
 - [x] Etapa 4 — Shell Global + Sidebar shadcn/ui
 - [x] Etapa 5 — Dashboards + Relatórios Recharts
-- [ ] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
+- [x] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
 - [ ] Etapa 7 — Páginas Operacionais + 8 Telas Admin
 - [ ] Etapa 8 — Skeletons + Estados Vazio/Erro/Sucesso
 - [ ] Etapa 9 — Microinterações `/emil-design-eng`
