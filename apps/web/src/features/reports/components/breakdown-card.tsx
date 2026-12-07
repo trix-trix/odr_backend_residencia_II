@@ -34,6 +34,12 @@ const statusColors: Record<string, string> = {
   IN_MEDIATION: 'var(--chart-status-in-mediation)',
   RESOLVED: 'var(--chart-status-resolved)',
   CLOSED: 'var(--chart-status-closed)',
+  // Satisfaction runs from amber (worst) through neutral gray to green (best).
+  SCORE_1: 'var(--chart-4)',
+  SCORE_2: 'var(--chart-3)',
+  SCORE_3: 'var(--chart-5)',
+  SCORE_4: 'var(--chart-1)',
+  SCORE_5: 'var(--chart-2)',
 };
 
 const chartConfig = { count: { label: 'Quantidade' } } satisfies ChartConfig;

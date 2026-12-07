@@ -95,6 +95,35 @@ describe('BreakdownCard', () => {
     expect(within(card('Por setor')).getByText(label, { selector: 'li span' })).toBeTruthy();
   });
 
+  it('colors satisfaction scores from amber to green', async () => {
+    render(
+      <BreakdownCard
+        title="Satisfação"
+        variant="columns"
+        items={[1, 2, 3, 4, 5].map((score) => ({
+          key: `SCORE_${score}`,
+          label: `Nota ${score}`,
+          count: 1,
+        }))}
+      />,
+    );
+
+    const chart = card('Satisfação').querySelector('[data-slot=chart]')!;
+    await waitFor(() =>
+      expect(chart.querySelectorAll('.recharts-bar-rectangle path')).toHaveLength(5),
+    );
+    const fills = [...chart.querySelectorAll('.recharts-bar-rectangle path')].map((bar) =>
+      bar.getAttribute('fill'),
+    );
+    expect(fills).toEqual([
+      'var(--chart-4)',
+      'var(--chart-3)',
+      'var(--chart-5)',
+      'var(--chart-1)',
+      'var(--chart-2)',
+    ]);
+  });
+
   it('shows the empty state without a chart when flagged empty or when every count is zero', () => {
     render(
       <>

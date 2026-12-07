@@ -81,7 +81,7 @@ function buildBreakdowns(data: DashboardResponse) {
     data.satisfaction.distribution.map((row) => [row.score, row.count]),
   );
   const satisfactionDistribution: BreakdownItem[] = SATISFACTION_SCORES.map((score) => ({
-    key: String(score),
+    key: `SCORE_${score}`,
     label: `Nota ${score}`,
     count: countsByScore.get(score) ?? 0,
   }));
