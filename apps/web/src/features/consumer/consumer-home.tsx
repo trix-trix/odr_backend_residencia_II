@@ -2,11 +2,8 @@ import { useQueries } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
-  CircleCheckIcon,
   ClipboardListIcon,
-  ClockIcon,
   FilePlus2Icon,
-  FolderClosedIcon,
   ShieldCheckIcon,
 } from 'lucide-react';
 import type {
@@ -16,7 +13,6 @@ import type {
   TicketSummary,
 } from '@residencia/contracts';
 
-import { PortalArtwork } from '@/components/public/public-ui';
 import { QueryError } from '@/components/query-error';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,10 +29,10 @@ import { awaitsConsumer } from './followups';
 import { activeStatuses } from './ticket-groups';
 
 const metrics = [
-  { group: 'all', label: 'Total de atendimentos', icon: ClipboardListIcon, tone: 'blue' },
-  { group: 'active', label: 'Em andamento', icon: ClockIcon, tone: 'amber' },
-  { group: 'RESOLVED', label: 'Resolvidos', icon: CircleCheckIcon, tone: 'green' },
-  { group: 'CLOSED', label: 'Encerrados', icon: FolderClosedIcon, tone: 'slate' },
+  { group: 'all', label: 'Total de atendimentos' },
+  { group: 'active', label: 'Em andamento' },
+  { group: 'RESOLVED', label: 'Resolvidos' },
+  { group: 'CLOSED', label: 'Encerrados' },
 ] as const;
 
 const countQueries: Partial<TicketListQuery>[] = (
@@ -93,15 +89,11 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
             </Link>
           ) : null}
         </div>
-        <PortalArtwork
-          theme={anonymous ? 'anonymous' : 'portal'}
-          className="consumer-welcome-art"
-        />
       </section>
 
       {!anonymous ? (
         <section aria-label="Indicadores de atendimentos" className="consumer-metrics">
-          {metrics.map(({ group, label, icon: Icon, tone }, index) => (
+          {metrics.map(({ group, label }, index) => (
             <Link
               key={group}
               aria-label={values[index] === undefined ? label : `${values[index]} ${label}`}
@@ -109,11 +101,8 @@ export function ConsumerHome({ account }: { account: AccountResponse }) {
               search={group === 'all' ? {} : { situacao: group }}
               className="consumer-surface consumer-metric"
             >
-              <span className="consumer-icon" data-tone={tone}>
-                <Icon aria-hidden />
-              </span>
-              <strong>{values[index] ?? '—'}</strong>
               <span>{label}</span>
+              <strong>{values[index] ?? '—'}</strong>
             </Link>
           ))}
           {counts.some((query) => query.isError) ? (

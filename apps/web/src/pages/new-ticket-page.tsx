@@ -67,7 +67,7 @@ function AnonymousNewTicket({
           <CardContent className="flex flex-col gap-4 pt-6">
             <div className="flex flex-col gap-1">
               <span className="text-sm text-muted-foreground">Código da sua reclamação</span>
-              <p className="font-mono text-lg font-semibold text-primary">
+              <p className="font-mono text-lg font-semibold text-(--brand-accent-ink)">
                 {existing.trackingCode}
               </p>
               <p className="text-sm text-muted-foreground">{existing.problem}</p>

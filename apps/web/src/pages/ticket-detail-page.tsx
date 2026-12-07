@@ -299,7 +299,7 @@ function StaffTicketDetail({
         <PageHeading
           title={
             <>
-              Atendimento <span className="font-mono text-primary">#{ticket.trackingCode}</span>
+              Atendimento <span className="font-mono text-(--brand-accent-ink)">#{ticket.trackingCode}</span>
             </>
           }
           className="consumer-page-title"
@@ -307,7 +307,7 @@ function StaffTicketDetail({
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge
                 status={ticket.status}
-                className="border-primary/20 bg-primary/10 text-primary"
+                className="border-primary/20 bg-primary/10 text-(--brand-accent-ink)"
               />
               <SlaBadge status={ticket.slaStatus} />
               {ticket.priority !== null ? <PriorityBadge priority={ticket.priority} /> : null}
@@ -405,7 +405,7 @@ function StaffTicketDetail({
                       setTab('conversa');
                       setChatOpened(true);
                     }}
-                    className="w-fit text-sm font-medium text-primary underline"
+                    className="w-fit text-sm font-medium text-(--brand-accent-ink) underline"
                   >
                     Ver mensagem na conversa
                   </a>

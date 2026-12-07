@@ -59,7 +59,7 @@ export function NotificationsPage() {
 
       <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-(--brand-accent-ink)">
             <BellIcon aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">

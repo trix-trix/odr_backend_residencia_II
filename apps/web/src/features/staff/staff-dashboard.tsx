@@ -5,13 +5,10 @@ import {
   BarChart3Icon,
   ClipboardListIcon,
   HandshakeIcon,
-  HeadsetIcon,
-  InboxIcon,
 } from 'lucide-react';
 import type { AccountResponse, TicketSummary } from '@residencia/contracts';
 
 import { NavCard } from '@/components/nav-card';
-import { PortalArtwork } from '@/components/public/public-ui';
 import { QueryError } from '@/components/query-error';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -62,7 +59,6 @@ export function StaffDashboard({ account }: { account: AccountResponse }) {
             </Link>
           ) : null}
         </div>
-        <PortalArtwork theme="staff" className="consumer-welcome-art" />
       </section>
       {canView ? <StaffOverview account={account} /> : <RecentNotifications />}
       {(canMediate || canReport || settings.length > 0) && (
@@ -114,10 +110,10 @@ function StaffOverview({ account }: { account: AccountResponse }) {
   const names = new Map(assignees.data?.map(({ id, name }) => [id, name]));
   const rows = recent.data?.data ?? [];
   const metrics = [
-    { title: 'Total de chamados', query: recent, icon: InboxIcon, tone: 'slate' },
-    { title: 'Aguardando triagem', query: submitted, icon: ClipboardListIcon, tone: 'amber' },
-    { title: 'Em atendimento', query: service, icon: HeadsetIcon, tone: 'blue' },
-    { title: 'Em mediação', query: mediation, icon: HandshakeIcon, tone: 'green' },
+    { title: 'Total de chamados', query: recent },
+    { title: 'Aguardando triagem', query: submitted },
+    { title: 'Em atendimento', query: service },
+    { title: 'Em mediação', query: mediation },
   ] as const;
   const agreements = useQueries({
     queries: rows.map((ticket) => ({
@@ -151,17 +147,14 @@ function StaffOverview({ account }: { account: AccountResponse }) {
   return (
     <>
       <section aria-label="Resumo dos atendimentos" className="consumer-metrics">
-        {metrics.map(({ title, query, tone, icon: Icon }) => (
+        {metrics.map(({ title, query }) => (
           <article className="consumer-surface consumer-metric" key={title}>
-            <span className="consumer-icon" data-tone={tone}>
-              <Icon aria-hidden />
-            </span>
+            <h2>{title}</h2>
             {query.isPending ? (
               <Skeleton className="h-7 w-10" />
             ) : (
               <strong>{query.isError ? '—' : (query.data?.pagination.total ?? '—')}</strong>
             )}
-            <h2>{title}</h2>
             {query.isError && query !== recent && (
               <button
                 type="button"

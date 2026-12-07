@@ -9,16 +9,22 @@ export interface BreakdownItem {
 
 const percentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
-const palette = ['#2454d6', '#0f766e', '#7255ae', '#a3540d', '#397796', '#526481'];
+const palette = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+];
 
 const statusColors: Record<string, string> = {
-  SUBMITTED: '#1f74a1',
-  ROUTED: '#13808a',
-  IN_SERVICE: '#2454d6',
-  IN_NEGOTIATION: '#514a9f',
-  IN_MEDIATION: '#7846a6',
-  RESOLVED: '#0f766e',
-  CLOSED: '#526481',
+  SUBMITTED: 'var(--chart-status-submitted)',
+  ROUTED: 'var(--chart-status-routed)',
+  IN_SERVICE: 'var(--chart-status-in-service)',
+  IN_NEGOTIATION: 'var(--chart-status-in-negotiation)',
+  IN_MEDIATION: 'var(--chart-status-in-mediation)',
+  RESOLVED: 'var(--chart-status-resolved)',
+  CLOSED: 'var(--chart-status-closed)',
 };
 
 interface BreakdownCardProps {
@@ -37,7 +43,7 @@ export function BreakdownCard({
   const total = items.reduce((sum, item) => sum + item.count, 0);
   const maximum = items.reduce((max, item) => Math.max(max, item.count), 1);
   const values = items.map((item, index) => {
-    const color = statusColors[item.key] ?? palette[index % palette.length] ?? '#2454d6';
+    const color = statusColors[item.key] ?? palette[index % palette.length] ?? 'var(--chart-1)';
     const ratio = total > 0 ? (item.count / total) * 100 : 0;
     const previousCount = items.slice(0, index).reduce((sum, previous) => sum + previous.count, 0);
     const start = total > 0 ? (previousCount / total) * 100 : 0;
@@ -102,9 +108,9 @@ export function BreakdownCard({
                     </span>
                   </div>
                   {variant === 'bars' && (
-                    <div aria-hidden className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div aria-hidden className="h-2 w-full overflow-hidden rounded-sm bg-muted">
                       <div
-                        className={cn('h-full rounded-full', count > 0 && 'min-w-1')}
+                        className={cn('h-full rounded-sm', count > 0 && 'min-w-1')}
                         style={{ width: `${ratio}%`, backgroundColor: color }}
                       />
                     </div>

@@ -163,7 +163,7 @@ function AssigneePicker({
 
   return (
     <div className="mt-2 flex flex-col gap-2 border-t pt-3">
-      <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+      <h5 className="text-xs font-semibold text-muted-foreground">
         Atribuir a outro mediador
       </h5>
       {assignees.isPending && (

@@ -57,7 +57,7 @@ function DraftPanel({
       className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3 sm:p-4"
     >
       <h3 id={`${id}-title`} className="flex items-center gap-2 font-semibold">
-        <SparklesIcon aria-hidden="true" className="size-4 text-primary" />
+        <SparklesIcon aria-hidden="true" className="size-4 text-(--brand-accent-ink)" />
         Rascunho assistido por IA
       </h3>
       <div className="flex flex-wrap items-end gap-3">

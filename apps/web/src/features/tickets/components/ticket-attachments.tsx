@@ -54,7 +54,7 @@ function AttachmentItem({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Baixar ${filename}`}
-          className="text-sm font-medium text-primary underline underline-offset-4"
+          className="text-sm font-medium text-(--brand-accent-ink) underline underline-offset-4"
         >
           {consumer && <DownloadIcon aria-hidden className="mr-1 inline size-4" />}Baixar
         </a>

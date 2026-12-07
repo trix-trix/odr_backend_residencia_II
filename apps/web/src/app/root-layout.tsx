@@ -86,7 +86,7 @@ interface NavEntry {
 }
 
 const linkClass =
-  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary';
+  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-(--brand-accent-ink)';
 
 /** The primary navigation for an account, following its permissions and never its cargo. */
 function navigationFor(account: AccountResponse | null): NavEntry[] {
@@ -204,7 +204,7 @@ function AccountMenu({
       >
         <span
           aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-(--brand-accent-ink)"
         >
           {accountInitials(displayName)}
         </span>
@@ -234,11 +234,7 @@ function AccountMenu({
 }
 
 function SectionHeading({ children }: { children: string }) {
-  return (
-    <h2 className="px-2.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-      {children}
-    </h2>
-  );
+  return <h2 className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{children}</h2>;
 }
 
 function PrimaryNavigation({
@@ -407,10 +403,6 @@ export function RootLayout() {
   const brandingData = branding.data;
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
   const publicTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
     ...(isValidHexColor(brandingData?.secondaryColor) && {
       '--portal-art-accent': 'var(--secondary)',
       '--portal-art-accent-foreground': 'var(--secondary-foreground)',
@@ -420,10 +412,6 @@ export function RootLayout() {
     }),
   } as CSSProperties;
   const consumerTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
     ...(isValidHexColor(brandingData?.backgroundColor) && {
       '--consumer-background': brandingData.backgroundColor,
     }),
@@ -490,7 +478,7 @@ export function RootLayout() {
               )}
             </div>
             {!collapsed && (
-              <p className="text-sm text-slate-200">
+              <p className="text-xs font-medium text-muted-foreground">
                 {consumer ? 'Área do consumidor' : 'Área de funcionários'}
               </p>
             )}
@@ -515,7 +503,7 @@ export function RootLayout() {
               grouped={employee}
             />
           </div>
-          <div className="border-t border-white/15 p-3">
+          <div className="border-t border-border p-3">
             <Button
               variant="ghost"
               className="consumer-nav-link w-full"
@@ -544,7 +532,7 @@ export function RootLayout() {
                   <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                     O
                   </span>
-                  <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+                  <span className="text-lg font-bold tracking-tight text-(--brand-accent-ink)">ODR</span>
                 </>
               )}
             </div>

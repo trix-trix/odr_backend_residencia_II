@@ -123,7 +123,7 @@ export function StaffReplyPage() {
             title={
               <>
                 Responder atendimento{' '}
-                <span className="font-mono text-primary">#{ticket.data.trackingCode}</span>
+                <span className="font-mono text-(--brand-accent-ink)">#{ticket.data.trackingCode}</span>
               </>
             }
           />
@@ -204,7 +204,7 @@ export function StaffReplyPage() {
                 tabIndex={0}
               >
                 <div className="flex flex-wrap items-center gap-4 border-b pb-5">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-(--brand-accent-ink)">
                     {name ? (
                       initials(name)
                     ) : (

@@ -444,7 +444,9 @@ describe('RootLayout', () => {
       (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
     ).toBe('page');
     expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('bg-primary/10');
-    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('text-primary');
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
+      'text-(--brand-accent-ink)',
+    );
     expect(
       nav.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('aria-current'),
     ).toBeNull();

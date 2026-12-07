@@ -20,20 +20,14 @@ const SLA_VARIANTS: Record<SlaStatus, BadgeVariant> = {
   MET: 'outline',
 };
 
-const SLA_CLASSES: Record<SlaStatus, string> = {
-  ON_TRACK: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  DUE_TODAY: 'border-amber-300 bg-amber-50 text-amber-900',
-  OVERDUE: '',
-  MET: 'border-slate-200 bg-slate-100 text-slate-700',
-};
-
 const badgeTextClass = 'h-auto min-h-5 min-w-max whitespace-nowrap px-2.5 py-1 leading-none';
 
 export function SlaBadge({ status, className }: { status: SlaStatus; className?: string }) {
   return (
     <Badge
+      data-sla-status={status}
       variant={SLA_VARIANTS[status]}
-      className={cn(badgeTextClass, SLA_CLASSES[status], className)}
+      className={cn(badgeTextClass, className)}
     >
       {SLA_LABELS[status]}
     </Badge>

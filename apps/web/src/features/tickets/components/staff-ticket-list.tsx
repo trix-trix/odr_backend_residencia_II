@@ -146,7 +146,7 @@ export function StaffTicketList({
             <TableBody>
               {tickets.map((ticket) => (
                 <TableRow key={ticket.id} className="group">
-                  <TableCell className="px-4 py-3 font-mono text-xs font-medium text-primary">
+                  <TableCell className="px-4 py-3 font-mono text-xs font-medium text-(--brand-accent-ink)">
                     {ticket.trackingCode}
                   </TableCell>
                   <TableCell className="py-3 text-muted-foreground">
@@ -199,7 +199,7 @@ export function StaffTicketList({
                       size="sm"
                       aria-label={`Ver atendimento: ${ticket.problem}`}
                       onClick={() => onOpen(ticket)}
-                      className="text-primary"
+                      className="text-(--brand-accent-ink)"
                     >
                       <span>Detalhes</span>
                       <ArrowUpRightIcon aria-hidden="true" />

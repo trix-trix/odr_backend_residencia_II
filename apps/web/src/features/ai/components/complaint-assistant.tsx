@@ -138,7 +138,7 @@ function AssistantPanel({
       className="mt-6 flex flex-col gap-3 rounded-xl border bg-muted/20 p-4"
     >
       <div className="flex items-center gap-2">
-        <SparklesIcon aria-hidden="true" className="size-4 text-primary" />
+        <SparklesIcon aria-hidden="true" className="size-4 text-(--brand-accent-ink)" />
         <h3 id={`${id}-title`} className="font-semibold">
           Assistente de IA (opcional)
         </h3>

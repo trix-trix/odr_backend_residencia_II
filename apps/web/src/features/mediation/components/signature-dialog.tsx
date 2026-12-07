@@ -113,7 +113,7 @@ export function SignatureDialog({
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldCheckIcon aria-hidden="true" className="size-5 text-primary" />
+            <ShieldCheckIcon aria-hidden="true" className="size-5 text-(--brand-accent-ink)" />
             Assinar acordo
           </DialogTitle>
           <DialogDescription>
@@ -188,7 +188,7 @@ export function SignatureDialog({
                   href="https://assinador.iti.br"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex w-fit items-center gap-1 font-medium text-primary underline"
+                  className="inline-flex w-fit items-center gap-1 font-medium text-(--brand-accent-ink) underline"
                 >
                   Abrir Assinador Gov.br (assinador.iti.br)
                   <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
