@@ -141,7 +141,7 @@ describe('RootLayout', () => {
     const sidebar = within(
       await screen.findByRole('complementary', { name: 'Área do consumidor' }),
     );
-    expect(sidebar.getByText('ODR')).toBeTruthy();
+    expect(sidebar.getByText('ODRCOM')).toBeTruthy();
     expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
     expect(sidebar.queryByRole('link', { name: /Notificações/ })).toBeNull();
     await userEvent.click(sidebar.getByRole('button', { name: 'Recolher menu lateral' }));
@@ -628,10 +628,10 @@ describe('RootLayout', () => {
     const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
     const logo = await within(sidebar).findByAltText('Logo de Minha Empresa Ltda');
     expect(logo.getAttribute('src')).toBe('https://cdn.exemplo.com.br/logo.png');
-    expect(within(sidebar).queryByText('ODR')).toBeNull();
+    expect(within(sidebar).queryByText('ODRCOM')).toBeNull();
 
     fireEvent.error(logo);
-    expect(await within(sidebar).findByText('ODR')).toBeTruthy();
+    expect(await within(sidebar).findByText('ODRCOM')).toBeTruthy();
   });
 
   it('ignores unsafe non-http logo URLs and keeps the default ODR mark', async () => {
@@ -650,7 +650,7 @@ describe('RootLayout', () => {
     renderApp();
 
     const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
-    await waitFor(() => expect(within(sidebar).getByText('ODR')).toBeTruthy());
+    await waitFor(() => expect(within(sidebar).getByText('ODRCOM')).toBeTruthy());
     expect(within(sidebar).queryByRole('img')).toBeNull();
   });
 

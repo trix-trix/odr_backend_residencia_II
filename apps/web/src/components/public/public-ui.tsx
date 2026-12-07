@@ -26,7 +26,12 @@ import { cn } from '@/lib/utils';
 export function PublicMark() {
   return (
     <span className="public-mark" aria-hidden="true">
-      <MessagesSquareIcon />
+      {/* Same geometry as docs/design/logo/symbol.svg. */}
+      <svg viewBox="3 3 26 26" fill="currentColor">
+        <path d="M6 4H8L10 18V28H4A1 1 0 0 1 3 27V7A3 3 0 0 1 6 4Z" />
+        <path d="M24 4H26A3 3 0 0 1 29 7V27A1 1 0 0 1 28 28H22V18Z" />
+        <path d="M11 4H21L19 18H13Z" />
+      </svg>
     </span>
   );
 }
