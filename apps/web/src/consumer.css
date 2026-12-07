@@ -21,22 +21,33 @@
   padding: clamp(1rem, 3vw, 2rem);
 }
 
-/* Light framed-sheet sidebar (matches canvas ground, 1px hairline separation) */
+/* The shadcn sidebar owns position and width; this is what goes inside it. */
 .consumer-sidebar {
-  position: sticky;
-  top: 0;
-  display: none;
-  width: 15rem;
-  height: 100dvh;
-  flex: none;
+  display: flex;
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
   color: var(--ink-primary);
 }
 
-.consumer-sidebar[data-collapsed='true'] {
-  width: 4.5rem;
+.consumer-shell [data-slot='sidebar-gap'],
+.consumer-shell [data-slot='sidebar-container'] {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+/* Above the sticky header, so the hover preview covers it. */
+.consumer-shell [data-slot='sidebar-container'] {
+  z-index: 20;
+}
+
+/* A hover preview floats over the page: the gap keeps the rail's width, so nothing reflows. */
+.consumer-shell[data-hover-open='true'] [data-slot='sidebar-gap'] {
+  width: var(--sidebar-width-icon);
+}
+
+.consumer-shell[data-hover-open='true'] [data-slot='sidebar-container'] {
+  box-shadow: var(--shadow-overlay);
 }
 
 .consumer-sidebar-brand {
@@ -780,9 +791,6 @@
     border-inline-start: 1px solid var(--consumer-border);
   }
 
-  .consumer-sidebar {
-    display: flex;
-  }
   .consumer-ticket-card {
     grid-template-columns: minmax(0, 1fr) minmax(8rem, max-content) auto;
     align-items: center;

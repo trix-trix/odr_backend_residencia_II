@@ -5,8 +5,8 @@
 - **Orquestração:** Modo `/orchestador-pessoal` via `maestri` CLI (`Vellum` = `claude-opus-5-5 max`, `Loom` = `claude-opus-5-5 medium`, `Prism` = `claude-haiku-5-5 high`; cota third-party do `agy` esgotada por ~82h)
 - **Baseline Etapa 1 (`@residencia/web`):** `typecheck` ok · `lint` ok · `test` 106/106 (881/881) · `build` ok (`1,054.78 kB` JS / `276.80 kB` CSS)
 - **Estado Etapa 2 (`@residencia/web`, gates de 2026-12-07 após a última correção):** `typecheck` ok · `lint` ok · `test` 109/109 arquivos e 927/927 testes (+46) · `build` ok (3750 módulos; `1,081.35 kB` JS / `281.51 kB` CSS) · `ui/*` e `use-mobile.ts` 100% intocados · 0 `@ts-ignore`/`eslint-disable`/`.skip` · **B1, B2 e B3 FECHADOS**
-- **Última etapa concluída:** Etapa 2 (Fase A aprovada + Fase B implementada e validada em 2026-12-07)
-- **Próxima etapa:** Etapa 3 (Fase A — Exploração e aprovação visual da logo ODR no Paper)
+- **Última etapa concluída:** Etapa 4 (2026-12-07): `typecheck`, `lint`, `build`, 109/109 arquivos e 931/931 testes; conferida no navegador (1280px e 375px, claro e escuro, API simulada)
+- **Próxima etapa:** Etapa 5 (Dashboards + Recharts). Etapa 3 adiada: Paper MCP indisponível
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -35,8 +35,8 @@
 ## Status por Etapa
 - [x] Etapa 1 — Auditoria & Plano (aprovada)
 - [x] Etapa 2 — Design System + Theme/Branding (concluída — Fase A aprovada, Fase B validada)
-- [ ] Etapa 3 — Logo no Paper + Integração (próxima)
-- [ ] Etapa 4 — Shell Global + Sidebar shadcn/ui
+- [ ] Etapa 3 — Logo no Paper + Integração (adiada: depende do Paper)
+- [x] Etapa 4 — Shell Global + Sidebar shadcn/ui
 - [ ] Etapa 5 — Dashboards + Relatórios Recharts
 - [ ] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
 - [ ] Etapa 7 — Páginas Operacionais + 8 Telas Admin
@@ -47,6 +47,8 @@
 - [ ] Etapa 12 — QA Final & Polimento
 
 ## Dívidas, Desvios ou Atenções para Próximas Etapas
+- **Etapa 4, como ficou:** `app/use-sidebar-state.ts` (só o fixado persiste, em `localStorage` `odr-sidebar`), `Sidebar collapsible="icon"` em `root-layout.tsx`, overlay no hover por CSS em `consumer.css`, `src/test-setup.ts` (stub de `matchMedia`). O menu mobile antigo foi mantido (`< 768px`).
+- **Etapa 4, desvios:** não separei `app-sidebar`/`app-header`; o gatilho da sidebar fica nela, não no header; `Ctrl+B` também é capturado (sem efeito) na área pública; sem modo workspace novo (as regras `:has()` de `staff.css` seguem valendo, revisar na Etapa 6).
 - **B3 — FECHADO na Etapa 2 em 2026-12-07:** regra — texto, ícone e traço em superfície clara usam `--brand-accent-ink` (`>= 4.5:1` no claro, igual ao `--ring`); preenchimentos (`bg-primary`, `border-primary`, `text-primary-foreground`) continuam em `--primary`; marca padrão inalterada, porque o token `= --primary` em `:root` e `.dark`. Verificação: `grep` de `text-primary` e `fill-primary`, zero fora de `components/ui/` (`ZERO_MATCHES`); `--portal-accent` (`public.css:7`) e `--consumer-accent` (`consumer.css:5`) migrados para `var(--brand-accent-ink)` e bundle CSS confirmado. Na Etapa 10, auditar ainda combinações de `text-(--brand-accent-ink)` sobre `--accent` tinturado no modo escuro.
 - **Nota de contraste `--chart-3`:** ajustado de `#463774` para `#5b3b8c` conforme spec aprovada (7.79:1 no canvas).
 - **ThemeToggle na UI (Etapa 4):** `ThemeProvider` já está montado com default `'system'`, mas `<ThemeToggle />` entra no `AppHeader` na Etapa 4 (usuários em SO escuro verão `.dark` antes do toggle aparecer até a Etapa 4).

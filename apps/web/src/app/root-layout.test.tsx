@@ -128,6 +128,7 @@ afterEach(() => {
   clearBrandingTheme();
   window.history.pushState({}, '', '/');
   document.title = '';
+  localStorage.clear();
   vi.unstubAllGlobals();
   resetCsrfToken();
 });
@@ -147,9 +148,53 @@ describe('RootLayout', () => {
     expect(
       sidebar.getByRole('button', { name: 'Expandir menu lateral' }).getAttribute('aria-expanded'),
     ).toBe('false');
-    expect(sidebar.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('title')).toBe(
-      'Minhas reclamações',
-    );
+    expect(sidebar.getByRole('link', { name: 'Minhas reclamações' })).toBeTruthy();
+    expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
+  });
+
+  it('starts collapsed when that was the last choice, and Ctrl+B pins it open', async () => {
+    localStorage.setItem('odr-sidebar', 'collapsed');
+    stubServer(autenticada);
+    renderApp();
+
+    await screen.findByRole('button', { name: 'Expandir menu lateral' });
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(await screen.findByRole('button', { name: 'Recolher menu lateral' })).toBeTruthy();
+    expect(localStorage.getItem('odr-sidebar')).toBe('expanded');
+  });
+
+  it.each([
+    ['a mouse', true, 'false'],
+    ['a touch screen', false, 'true'],
+  ])('previews the collapsed sidebar on hover only with %s', async (_, fine, collapsed) => {
+    localStorage.setItem('odr-sidebar', 'collapsed');
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: fine && media.includes('hover'),
+      media,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    stubServer(autenticada);
+    renderApp();
+
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
+    await userEvent.hover(sidebar);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(sidebar.getAttribute('data-collapsed')).toBe(collapsed);
+
+    await userEvent.unhover(sidebar);
+    await waitFor(() => expect(sidebar.getAttribute('data-collapsed')).toBe('true'));
+    // Hovering is a preview: the pinned choice stays.
+    expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
+  });
+
+  it('shows the theme control and the current section in the header', async () => {
+    stubServer(autenticada);
+    renderApp('/reclamacoes/nova');
+
+    const header = within(await screen.findByRole('banner', { name: 'Cabeçalho da conta' }));
+    expect(header.getByRole('button', { name: 'Alternar tema' })).toBeTruthy();
+    expect(await header.findByText('Nova reclamação')).toBeTruthy();
   });
 
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
@@ -580,7 +625,7 @@ describe('RootLayout', () => {
     });
     renderApp();
 
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
     const logo = await within(sidebar).findByAltText('Logo de Minha Empresa Ltda');
     expect(logo.getAttribute('src')).toBe('https://cdn.exemplo.com.br/logo.png');
     expect(within(sidebar).queryByText('ODR')).toBeNull();
@@ -604,7 +649,7 @@ describe('RootLayout', () => {
     });
     renderApp();
 
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
     await waitFor(() => expect(within(sidebar).getByText('ODR')).toBeTruthy());
     expect(within(sidebar).queryByRole('img')).toBeNull();
   });
