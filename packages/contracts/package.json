@@ -1,6 +1,7 @@
 {
   "name": "@residencia/contracts",
   "version": "0.0.0",
+  "license": "MIT",
   "private": true,
   "description": "Request and response schemas shared by the API and its clients.",
   "type": "module",

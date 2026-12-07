@@ -1055,3 +1055,7 @@ note that its routes are gated more narrowly than the screens (see TODO.md).
 included) and `X-Company`. It returns enabled categories for that company, sorted
 by name, using `CategoryList`. An unconfigured company receives an empty array.
 Category administration is in the [Administration API](#administration-api).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
