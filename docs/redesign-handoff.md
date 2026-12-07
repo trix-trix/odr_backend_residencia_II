@@ -6,7 +6,8 @@
 - **Baseline Etapa 1 (`@residencia/web`):** `typecheck` ok · `lint` ok · `test` 106/106 (881/881) · `build` ok (`1,054.78 kB` JS / `276.80 kB` CSS)
 - **Estado Etapa 2 (`@residencia/web`, gates de 2026-12-07 após a última correção):** `typecheck` ok · `lint` ok · `test` 109/109 arquivos e 927/927 testes (+46) · `build` ok (3750 módulos; `1,081.35 kB` JS / `281.51 kB` CSS) · `ui/*` e `use-mobile.ts` 100% intocados · 0 `@ts-ignore`/`eslint-disable`/`.skip` · **B1, B2 e B3 FECHADOS**
 - **Última etapa concluída:** Etapa 4 (2026-12-07): `typecheck`, `lint`, `build`, 109/109 arquivos e 931/931 testes; conferida no navegador (1280px e 375px, claro e escuro, API simulada)
-- **Próxima etapa:** Etapa 5 (Dashboards + Recharts). Etapa 3 adiada: Paper MCP indisponível
+- **Etapas 3 e 5 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferidas no navegador (1280px e 375px, claro e escuro, API simulada)
+- **Próxima etapa:** Etapa 6 (Chat ampliado)
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -17,7 +18,7 @@
   - `backgroundColor` do tenant só aplica no Light Mode (`--background`, `--foreground`, `--brand-light-bg`); em Dark Mode é removido inline e barrado por `.dark .consumer-shell` e `.dark .public-shell`.
   - `primaryColor` no Dark Mode clareia via busca binária sRGB para `>= 4.5:1` contra `#1c222d`; no Light Mode mantém a cor da marca em `--primary` e escurece `--ring` e `--brand-accent-ink` para `>= 4.5:1` contra `#ffffff`; `contrastForegroundFor` usa fallback `#000000` em mid-tones (ex.: `#8b5cf6`, `#ff0000`) garantindo `>= 4.5:1` nos 216 tons da grade 6×6×6.
   - `secondaryColor` no Dark Mode vira superfície tinturada escura (18% da secundária sobre `#1c222d`) com texto `#f2f1ec`.
-- **Logo ODR aprovada (Paper):** *(a aprovar na Etapa 3)*
+- **Logo ODR aprovada (Paper):** conceito 02 · Pedra-Chave (2026-12-07). Fontes em `docs/design/logo/`; no código, `PublicMark` e `public/favicon.svg`; wordmark `ODRCOM` na sidebar
 - **Decisão Motion (CSS-first vs lib):** *(a confirmar na Etapa 9 — preferência CSS-first + `@starting-style`)*
 - **Invariantes técnicos:** TS pinado `~6.0.3`; `@base-ui/react` (`render={}`, sem `asChild`); zero edição em `src/components/ui/*` e `src/hooks/use-mobile.ts`; zero ramificação por `roleCode`/`role.name`; preservar `branding.logoUrl`, `expectedVersion`/`409`, `404` não revelador, `basepath: '/e/<slug>'`, `<a href="/">` para troca de empresa e `public.css`.
 
@@ -35,9 +36,9 @@
 ## Status por Etapa
 - [x] Etapa 1 — Auditoria & Plano (aprovada)
 - [x] Etapa 2 — Design System + Theme/Branding (concluída — Fase A aprovada, Fase B validada)
-- [ ] Etapa 3 — Logo no Paper + Integração (adiada: depende do Paper)
+- [x] Etapa 3 — Logo no Paper + Integração
 - [x] Etapa 4 — Shell Global + Sidebar shadcn/ui
-- [ ] Etapa 5 — Dashboards + Relatórios Recharts
+- [x] Etapa 5 — Dashboards + Relatórios Recharts
 - [ ] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
 - [ ] Etapa 7 — Páginas Operacionais + 8 Telas Admin
 - [ ] Etapa 8 — Skeletons + Estados Vazio/Erro/Sucesso

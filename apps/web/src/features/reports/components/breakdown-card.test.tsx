@@ -70,6 +70,7 @@ describe('BreakdownCard', () => {
       'var(--chart-2)',
     ]);
     expect(within(card('Por tipo')).getByText('Reclamação')).toBeTruthy();
+    expect(within(card('Por tipo')).getByText('Total: 1.234')).toBeTruthy();
   });
 
   it('numbers columns on the axis and keeps the full label as the tick title', async () => {

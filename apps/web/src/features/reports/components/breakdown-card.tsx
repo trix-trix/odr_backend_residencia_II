@@ -105,6 +105,7 @@ export function BreakdownCard({
           <div
             className={cn('staff-chart-body', variant === 'donut' && 'staff-chart-donut-layout')}
           >
+            {variant === 'donut' && <p className="sr-only">Total: {integer.format(total)}</p>}
             {/* The list below carries the same data for assistive technology. */}
             <div aria-hidden className="min-w-0">
               {variant === 'donut' ? (
