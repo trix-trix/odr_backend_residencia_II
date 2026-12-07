@@ -21,13 +21,16 @@ const SLA_VARIANTS: Record<SlaStatus, BadgeVariant> = {
 };
 
 const badgeTextClass = 'h-auto min-h-5 min-w-max whitespace-nowrap px-2.5 py-1 leading-none';
+// The shadcn destructive badge reads 3.98:1 in dark mode; the status tokens hold 4.5:1 in both.
+const overdueClass =
+  'border-(--status-danger-border) bg-(--status-danger-bg) text-(--status-danger-ink)';
 
 export function SlaBadge({ status, className }: { status: SlaStatus; className?: string }) {
   return (
     <Badge
       data-sla-status={status}
       variant={SLA_VARIANTS[status]}
-      className={cn(badgeTextClass, className)}
+      className={cn(badgeTextClass, status === 'OVERDUE' && overdueClass, className)}
     >
       {SLA_LABELS[status]}
     </Badge>

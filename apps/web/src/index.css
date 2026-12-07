@@ -163,7 +163,8 @@
   --muted: var(--surface-subtle);
   --muted-foreground: var(--ink-secondary);
   --accent: color-mix(in srgb, var(--primary) 8%, var(--surface-elevated));
-  --accent-foreground: color-mix(in srgb, var(--primary) 75%, var(--ink-primary));
+  /* Brand ink is computed to read on this tint; a 75% mix of an amber brand did not (Etapa 10). */
+  --accent-foreground: var(--brand-accent-ink);
   --destructive: #b42318;
   --border: var(--border-subtle);
   --input: var(--border-input);

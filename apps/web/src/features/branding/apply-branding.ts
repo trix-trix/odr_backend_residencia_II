@@ -10,6 +10,13 @@ const MIN_TEXT_CONTRAST = 4.5;
 /** Mirror `.dark` in index.css: `--surface-elevated` (the canvas is darker) and `--ink-primary`. */
 const DARK_SURFACE = '#1c222d';
 const DARK_MODE_INK = '#f2f1ec';
+/** Light `:root` surfaces the brand ink sits on: elevated, canvas and subtle (sidebar). */
+const LIGHT_SURFACES = ['#ffffff', '#f5f4f0', '#eeece6'] as const;
+/** Darkest brand tints under brand ink: light `bg-primary/10`; dark `--accent` (16%, also covers /10). */
+const LIGHT_TINT_AMOUNT = 0.1;
+const DARK_ACCENT_AMOUNT = 0.16;
+/** Headroom over 4.5:1: Tailwind mixes `bg-primary/10` in oklab, these sums use sRGB. */
+const INK_CONTRAST = 4.6;
 /** Share of the company's secondary color in the tinted surface dark mode uses instead of it. */
 const DARK_TINT_AMOUNT = 0.18;
 
@@ -66,7 +73,7 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function contrastRatio(a: string, b: string): number {
+export function contrastRatio(a: string, b: string): number {
   const first = relativeLuminance(a);
   const second = relativeLuminance(b);
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
@@ -86,7 +93,7 @@ export function contrastForegroundFor(
 }
 
 /** Mixes channel by channel in gamma-encoded sRGB, like `color-mix(in srgb, …)`. */
-function mixHex(from: string, to: string, amount: number): string {
+export function mixHex(from: string, to: string, amount: number): string {
   let mixed = '#';
   for (const start of [1, 3, 5]) {
     const a = Number.parseInt(from.slice(start, start + 2), 16);
@@ -105,15 +112,18 @@ function mixHex(from: string, to: string, amount: number): string {
  */
 function withTextContrast(
   hex: string,
-  surface: string,
+  surfaces: readonly string[],
   toward: typeof BLACK | typeof LIGHT_FOREGROUND,
+  minimum = MIN_TEXT_CONTRAST,
 ) {
-  if (contrastRatio(hex, surface) >= MIN_TEXT_CONTRAST) return hex;
+  const reads = (color: string) =>
+    surfaces.every((surface) => contrastRatio(color, surface) >= minimum);
+  if (reads(hex)) return hex;
   let failing = 0;
   let passing = 1;
   for (let step = 0; step < 12; step += 1) {
     const middle = (failing + passing) / 2;
-    if (contrastRatio(mixHex(hex, toward, middle), surface) >= MIN_TEXT_CONTRAST) passing = middle;
+    if (reads(mixHex(hex, toward, middle))) passing = middle;
     else failing = middle;
   }
   return mixHex(hex, toward, passing);
@@ -143,9 +153,34 @@ export function applyBrandingTheme(
   if (branding && isValidHexColor(branding.primaryColor)) {
     // Light mode keeps the brand color and darkens only the ring; dark surfaces need it lighter.
     const primary = dark
-      ? withTextContrast(branding.primaryColor, DARK_SURFACE, LIGHT_FOREGROUND)
+      ? withTextContrast(branding.primaryColor, [DARK_SURFACE], LIGHT_FOREGROUND)
       : branding.primaryColor;
-    const ring = dark ? primary : withTextContrast(primary, LIGHT_FOREGROUND, BLACK);
+    // Brand ink (text, icons, focus ring) must also read on the tints made from the brand colors.
+    const secondary = isValidHexColor(branding.secondaryColor) ? branding.secondaryColor : null;
+    const inkSurfaces = dark
+      ? [
+          DARK_SURFACE,
+          mixHex(DARK_SURFACE, primary, DARK_ACCENT_AMOUNT),
+          ...(secondary ? [mixHex(DARK_SURFACE, secondary, DARK_TINT_AMOUNT)] : []),
+        ]
+      : [
+          ...LIGHT_SURFACES,
+          mixHex(LIGHT_SURFACES[2], primary, LIGHT_TINT_AMOUNT),
+          // A dark secondary in light mode carries its own foreground, never brand ink.
+          ...(secondary && contrastForegroundFor(secondary) !== LIGHT_FOREGROUND
+            ? [secondary]
+            : []),
+          ...(isValidHexColor(branding.backgroundColor) &&
+          contrastForegroundFor(branding.backgroundColor) !== LIGHT_FOREGROUND
+            ? [branding.backgroundColor]
+            : []),
+        ];
+    const ring = withTextContrast(
+      primary,
+      inkSurfaces,
+      dark ? LIGHT_FOREGROUND : BLACK,
+      INK_CONTRAST,
+    );
     const fg = contrastForegroundFor(primary);
     root.style.setProperty('--primary', primary);
     root.style.setProperty('--sidebar-primary', primary);

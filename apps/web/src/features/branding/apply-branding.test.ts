@@ -188,7 +188,8 @@ describe('applyBrandingTheme in light and dark mode', () => {
     } else {
       expect(contrast(css('--primary'), DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(css('--primary'), DARK_CANVAS)).toBeGreaterThanOrEqual(4.5);
-      expect(css('--ring')).toBe(css('--primary'));
+      expect(css('--ring')).toBe(css('--brand-accent-ink'));
+      expect(contrast(css('--ring'), DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
       for (const cssVar of LIGHT_BACKGROUND_VARS) expect(css(cssVar)).toBe('');
     }
   }
