@@ -233,6 +233,7 @@ function EmployeeForm({
           <NativeSelect
             id={`${id}-role`}
             name="roleId"
+            className="w-full"
             value={roleId}
             onChange={(event) => setRoleId(event.target.value)}
             aria-invalid={errors.roleId ? true : undefined}
@@ -253,6 +254,7 @@ function EmployeeForm({
           <NativeSelect
             id={`${id}-sector`}
             name="sectorId"
+            className="w-full"
             value={sectorId}
             onChange={(event) => setSectorId(event.target.value)}
             aria-invalid={errors.sectorId ? true : undefined}

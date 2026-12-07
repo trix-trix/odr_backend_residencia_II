@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 
-import { BackLink } from '@/components/back-link';
 import { MetaLine } from '@/components/meta-line';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { StatusPill } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -77,83 +78,89 @@ export function EmployeesAdminPage() {
 
   return (
     <div className="consumer-stack staff-admin">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          className="consumer-page-title"
-          title="Funcionários"
-          actions={
-            canManage ? <Button onClick={() => openDialog(null)}>Novo funcionário</Button> : null
-          }
-        />
-      </div>
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Funcionários"
+        actions={
+          canManage ? <Button onClick={() => openDialog(null)}>Novo funcionário</Button> : null
+        }
+      />
 
-      <form role="search" onSubmit={submitSearch} className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="employee-role">Cargo</Label>
-          <NativeSelect
-            id="employee-role"
-            value={roleId}
-            onChange={(event) => changeFilter(() => setRoleId(event.target.value))}
-          >
-            <option value="">Todos</option>
-            {(roles.data ?? []).map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+      <SurfaceCard>
+        <form
+          role="search"
+          onSubmit={submitSearch}
+          className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,11rem)_minmax(0,11rem)_minmax(0,10rem)_minmax(0,1fr)_auto]"
+        >
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="employee-role">Cargo</Label>
+            <NativeSelect
+              id="employee-role"
+              className="w-full"
+              value={roleId}
+              onChange={(event) => changeFilter(() => setRoleId(event.target.value))}
+            >
+              <option value="">Todos</option>
+              {(roles.data ?? []).map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="employee-sector">Setor</Label>
-          <NativeSelect
-            id="employee-sector"
-            value={sectorId}
-            onChange={(event) => changeFilter(() => setSectorId(event.target.value))}
-          >
-            <option value="">Todos</option>
-            {(sectors.data ?? []).map((sector) => (
-              <option key={sector.id} value={sector.id}>
-                {sector.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="employee-sector">Setor</Label>
+            <NativeSelect
+              id="employee-sector"
+              className="w-full"
+              value={sectorId}
+              onChange={(event) => changeFilter(() => setSectorId(event.target.value))}
+            >
+              <option value="">Todos</option>
+              {(sectors.data ?? []).map((sector) => (
+                <option key={sector.id} value={sector.id}>
+                  {sector.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="employee-enabled">Situação</Label>
-          <NativeSelect
-            id="employee-enabled"
-            value={enabled}
-            onChange={(event) =>
-              changeFilter(() => setEnabled(event.target.value as EnabledFilter))
-            }
-          >
-            <option value="">Todos</option>
-            <option value="true">Ativos</option>
-            <option value="false">Desativados</option>
-          </NativeSelect>
-        </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="employee-enabled">Situação</Label>
+            <NativeSelect
+              id="employee-enabled"
+              className="w-full"
+              value={enabled}
+              onChange={(event) =>
+                changeFilter(() => setEnabled(event.target.value as EnabledFilter))
+              }
+            >
+              <option value="">Todos</option>
+              <option value="true">Ativos</option>
+              <option value="false">Desativados</option>
+            </NativeSelect>
+          </div>
 
-        <div className="flex min-w-48 flex-1 flex-col gap-2">
-          <Label htmlFor="employee-search">Buscar</Label>
-          <Input
-            id="employee-search"
-            type="text"
-            maxLength={100}
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-          />
-        </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="employee-search">Buscar</Label>
+            <Input
+              id="employee-search"
+              type="text"
+              maxLength={100}
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+            />
+          </div>
 
-        <div className="flex gap-2">
-          <Button type="submit">Buscar</Button>
-          <Button type="button" variant="ghost" onClick={clearFilters}>
-            Limpar filtros
-          </Button>
-        </div>
-      </form>
+          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-1">
+            <Button type="submit">Buscar</Button>
+            <Button type="button" variant="ghost" onClick={clearFilters}>
+              Limpar filtros
+            </Button>
+          </div>
+        </form>
+      </SurfaceCard>
 
       {update.error ? (
         <Alert variant="destructive">
@@ -190,7 +197,10 @@ export function EmployeesAdminPage() {
       />
 
       {pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex flex-wrap items-center justify-between gap-2 text-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}
@@ -198,7 +208,7 @@ export function EmployeesAdminPage() {
           >
             Anterior
           </Button>
-          <span>{`Página ${page} de ${pagination.totalPages}`}</span>
+          <span className="text-muted-foreground tabular-nums">{`Página ${page} de ${pagination.totalPages}`}</span>
           <Button
             variant="outline"
             disabled={page >= pagination.totalPages}
@@ -255,52 +265,59 @@ function EmployeeList({
 
   if (employees.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Nenhum funcionário encontrado.</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <SurfaceCard variant="subtle" padding="none">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Nenhum funcionário encontrado.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      </SurfaceCard>
     );
   }
 
   return (
-    <ul className="consumer-surface staff-admin-list">
-      {employees.map((employee) => (
-        <li key={employee.id} className="staff-admin-row">
-          <div className="flex min-w-0 flex-col gap-1 text-sm">
-            <p className="flex flex-wrap items-center gap-2 font-medium">
-              {employee.name}
-              <span className="staff-record-status" data-enabled={employee.enabled}>
-                {employee.enabled ? 'Ativo' : 'Desativado'}
-              </span>
-            </p>
-            <MetaLine
-              items={[
-                `Cargo: ${employee.roleName}`,
-                employee.sectorName ? `Setor: ${employee.sectorName}` : 'Sem setor',
-                employee.email,
-                `Desde ${formatDate(employee.createdAt)}`,
-              ]}
-            />
-          </div>
-
-          {canManage ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => onEdit(employee)}>
-                Editar
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={togglePending}
-                onClick={() => onToggle(employee)}
-              >
-                {employee.enabled ? 'Desativar' : 'Ativar'}
-              </Button>
+    <SurfaceCard padding="none">
+      <ul className="staff-admin-list">
+        {employees.map((employee) => (
+          <li key={employee.id} className="staff-admin-row">
+            <div className="flex min-w-0 flex-col gap-1 text-sm">
+              <p className="flex flex-wrap items-center gap-2 font-medium">
+                {employee.name}
+                <StatusPill
+                  tone={employee.enabled ? 'success' : 'neutral'}
+                  data-enabled={employee.enabled}
+                >
+                  {employee.enabled ? 'Ativo' : 'Desativado'}
+                </StatusPill>
+              </p>
+              <MetaLine
+                items={[
+                  `Cargo: ${employee.roleName}`,
+                  employee.sectorName ? `Setor: ${employee.sectorName}` : 'Sem setor',
+                  employee.email,
+                  `Desde ${formatDate(employee.createdAt)}`,
+                ]}
+              />
             </div>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+
+            {canManage ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => onEdit(employee)}>
+                  Editar
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={togglePending}
+                  onClick={() => onToggle(employee)}
+                >
+                  {employee.enabled ? 'Desativar' : 'Ativar'}
+                </Button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </SurfaceCard>
   );
 }

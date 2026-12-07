@@ -40,7 +40,7 @@ export function RoleEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="staff-dialog sm:max-w-lg">
+      <DialogContent showCloseButton={false} className="staff-dialog sm:max-w-xl">
         {role ? <RoleEditForm key={role.id} role={role} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>
@@ -134,12 +134,12 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
       ) : null}
 
       {role.systemRole ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="rounded-(--radius-control) border border-(--border-subtle) bg-(--surface-subtle) px-3 py-2 text-sm text-muted-foreground">
           Cargo do sistema: o nome pode mudar, mas ele não pode ser excluído.
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor={nameId}>Nome</Label>
         <Input
           id={nameId}
@@ -156,7 +156,7 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor={descriptionId}>Descrição (opcional)</Label>
         <Textarea
           id={descriptionId}
@@ -172,7 +172,7 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor={scopeId}>Alcance</Label>
         <NativeSelect
           id={scopeId}
@@ -188,7 +188,7 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
         </NativeSelect>
       </div>
 
-      <fieldset className="flex flex-col gap-4">
+      <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 text-sm leading-none font-medium">Permissões</legend>
         {permissionGroups.map((group, index) => {
           // Titles hold spaces, which aria-labelledby would read as several ids.
@@ -198,26 +198,29 @@ function RoleEditForm({ role, onClose }: { role: RoleDetail; onClose: () => void
               key={group.title}
               role="group"
               aria-labelledby={groupId}
-              className="flex flex-col gap-2"
+              className="flex flex-col gap-2.5 rounded-(--radius-control) border border-(--border-subtle) bg-(--surface-subtle) p-3"
             >
-              <p id={groupId} className="text-sm font-medium text-muted-foreground">
+              <p id={groupId} className="text-xs font-semibold text-muted-foreground">
                 {group.title}
               </p>
-              {group.permissions.map((permission) => {
-                const checkboxId = `${ids}-perm-${permission}`;
-                return (
-                  <div key={permission} className="flex items-center gap-2">
-                    <Checkbox
-                      id={checkboxId}
-                      checked={selected.includes(permission)}
-                      onCheckedChange={(checked) => togglePermission(permission, checked)}
-                    />
-                    <Label htmlFor={checkboxId} className="font-normal">
-                      {permissionLabel(permission)}
-                    </Label>
-                  </div>
-                );
-              })}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {group.permissions.map((permission) => {
+                  const checkboxId = `${ids}-perm-${permission}`;
+                  return (
+                    <div key={permission} className="flex items-start gap-2">
+                      <Checkbox
+                        id={checkboxId}
+                        className="mt-0.5"
+                        checked={selected.includes(permission)}
+                        onCheckedChange={(checked) => togglePermission(permission, checked)}
+                      />
+                      <Label htmlFor={checkboxId} className="leading-snug font-normal">
+                        {permissionLabel(permission)}
+                      </Label>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           );
         })}

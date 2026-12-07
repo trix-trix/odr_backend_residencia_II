@@ -125,10 +125,19 @@
   gap: var(--space-4);
 }
 
+.staff-admin-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+}
+
 .staff-admin-grid a {
   padding: var(--space-5);
   border-color: var(--consumer-border);
   background: var(--surface-elevated);
+}
+
+.staff-admin-grid a:hover,
+.staff-admin-grid a:focus-visible {
+  border-color: var(--border-strong);
 }
 
 .staff-admin-grid a > span:first-child {
