@@ -46,6 +46,7 @@ const COMPANY_OWNED = [
   'mediation',
   'agreement',
   'agreement_acceptance',
+  'agreement_signed_document',
   'audit_log',
   'password_reset_token',
   'company_ai_settings',

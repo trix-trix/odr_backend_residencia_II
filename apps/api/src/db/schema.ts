@@ -972,6 +972,85 @@ export type Mediation = typeof mediation.$inferSelect;
 export type Agreement = typeof agreement.$inferSelect;
 export type AgreementAcceptance = typeof agreementAcceptance.$inferSelect;
 
+// Externally signed PAdES/PKCS#7 PDF uploaded by a party via presigned URL.
+// Reserved as PENDING until the server verifies magic bytes, size, SHA-256, and cryptographic
+// PAdES/PKCS#7 integrity; promoted to READY atomically with the party's acceptance.
+export const agreementSignedDocument = pgTable(
+  'agreement_signed_document',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    agreementId: uuid('agreement_id').notNull(),
+    party: varchar('party', { length: 16, enum: values(AgreementParty) }).notNull(),
+    status: varchar('status', { length: 16, enum: values(AttachmentStatus) }).notNull(),
+    uploadExpiresAt: timestamptz('upload_expires_at'),
+    storageKey: varchar('storage_key', { length: 255 }).notNull(),
+    filename: varchar('filename', { length: 255 }).notNull(),
+    contentType: varchar('content_type', { length: 255 }).notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    sha256: char('sha256', { length: 64 }),
+    signerCommonName: varchar('signer_common_name', { length: 160 }),
+    issuerCommonName: varchar('issuer_common_name', { length: 160 }),
+    certificateSerial: varchar('certificate_serial', { length: 128 }),
+    certificateSigningTime: timestamptz('certificate_signing_time'),
+    digestAlgorithm: varchar('digest_algorithm', { length: 32 }),
+    uploadedByKind: varchar('uploaded_by_kind', { length: 16, enum: values(ActorKind) }).notNull(),
+    uploadedById: uuid('uploaded_by_id'),
+    uploadedAt: timestamptz('uploaded_at').notNull(),
+    verifiedAt: timestamptz('verified_at'),
+  },
+  (t) => [
+    unique('agreement_signed_document_storage_key_unique').on(t.storageKey),
+    uniqueIndex('agreement_signed_document_one_ready_per_party')
+      .on(t.companyId, t.agreementId, t.party)
+      .where(sql`${t.status} = 'READY'`),
+    companyOwner('agreement_signed_document_company_fk', t.companyId),
+    foreignKey({
+      name: 'agreement_signed_document_agreement_fk',
+      columns: [t.companyId, t.agreementId],
+      foreignColumns: [agreement.companyId, agreement.id],
+    }),
+    foreignKey({
+      name: 'agreement_signed_document_acceptance_fk',
+      columns: [t.companyId, t.agreementId, t.party],
+      foreignColumns: [
+        agreementAcceptance.companyId,
+        agreementAcceptance.agreementId,
+        agreementAcceptance.party,
+      ],
+    }),
+    check('agreement_signed_document_party_valid', oneOf(t.party, AgreementParty.options)),
+    check('agreement_signed_document_status_valid', oneOf(t.status, AttachmentStatus.options)),
+    check(
+      'agreement_signed_document_pending_expires',
+      sql`(${t.status} = 'PENDING') = (${t.uploadExpiresAt} IS NOT NULL)`,
+    ),
+    check(
+      'agreement_signed_document_ready_verified',
+      sql`(${t.status} = 'READY') = (${t.verifiedAt} IS NOT NULL AND ${t.sha256} IS NOT NULL AND ${t.signerCommonName} IS NOT NULL AND ${t.digestAlgorithm} IS NOT NULL)`,
+    ),
+    check('agreement_signed_document_size_positive', sql`${t.sizeBytes} > 0`),
+    check('agreement_signed_document_pdf_only', sql`${t.contentType} = 'application/pdf'`),
+    check(
+      'agreement_signed_document_sha256_hex',
+      sql`${t.sha256} IS NULL OR ${t.sha256} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      'agreement_signed_document_uploaded_by_kind_valid',
+      oneOf(t.uploadedByKind, ActorKind.options),
+    ),
+    check(
+      'agreement_signed_document_uploaded_by_id_matches_kind',
+      actorIdMatchesKind(t.uploadedByKind, t.uploadedById),
+    ),
+    index('agreement_signed_document_agreement_id_index').on(t.agreementId),
+    index('agreement_signed_document_status_expires_index').on(t.status, t.uploadExpiresAt),
+  ],
+);
+
+export type AgreementSignedDocument = typeof agreementSignedDocument.$inferSelect;
+
 // Append-only LGPD audit trail recording sensitive exports and administrative role/employee changes.
 // Never stores CPFs, passwords, or access keys in metadata.
 export const auditLog = pgTable(

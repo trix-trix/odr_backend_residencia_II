@@ -190,6 +190,20 @@
       "when": 1796243121740,
       "tag": "0026_company_mediation_settings_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796612368598,
+      "tag": "0027_agreement_signed_document",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796612370646,
+      "tag": "0028_agreement_signed_document_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
   getSignatureProviderStatus,
   listTicketAgreements,
   recordNoAgreement,
+  uploadSignedAgreementDocument,
 } from '@/features/mediation/api';
 
 import { AgreementPanel } from './agreement-panel';
@@ -31,6 +32,7 @@ vi.mock('@/features/mediation/api', async (importOriginal) => ({
   recordNoAgreement: vi.fn(),
   getSignatureProviderStatus: vi.fn(),
   createExternalEnvelope: vi.fn(),
+  uploadSignedAgreementDocument: vi.fn(),
 }));
 
 const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
@@ -67,6 +69,7 @@ const equipe: AccountResponse = {
 };
 
 const companySignature: AgreementSignatureEvidence = {
+  method: 'INTERNAL',
   signerName: 'Marina Lopes',
   signerIdentifier: '***.456.789-**',
   ipAddress: '127.0.0.1',
@@ -75,6 +78,7 @@ const companySignature: AgreementSignatureEvidence = {
   provider: 'INTERNAL',
   externalSignatureId: null,
   signedAt: new Date(2026, 9, 6, 10, 0).toISOString(),
+  signedDocument: null,
 };
 
 const exemplo: AgreementResponse = {
@@ -114,6 +118,7 @@ const resposta: AcceptAgreementResponse = {
   agreementStatus: 'EFFECTIVE',
   pendingParties: [],
   signature: {
+    method: 'INTERNAL',
     signerName: 'Ana Souza',
     signerIdentifier: '***.111.222-**',
     ipAddress: '127.0.0.1',
@@ -122,6 +127,7 @@ const resposta: AcceptAgreementResponse = {
     provider: 'INTERNAL',
     externalSignatureId: null,
     signedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+    signedDocument: null,
   },
 };
 
@@ -131,6 +137,7 @@ const responder = vi.mocked(answerAgreement);
 const registrarSemAcordo = vi.mocked(recordNoAgreement);
 const statusProvedor = vi.mocked(getSignatureProviderStatus);
 const criarEnvelope = vi.mocked(createExternalEnvelope);
+const enviarPdfAssinado = vi.mocked(uploadSignedAgreementDocument);
 
 /** Today or later, as `AAAA-MM-DD` in local time: what `<input type="date">` holds. */
 function diaLocal(date: Date): string {
@@ -473,6 +480,109 @@ describe('AgreementPanel', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Não foi possível propor o acordo. Os dados continuam aqui; tente de novo.',
+    );
+  });
+
+  it('allows signing via Gov.br / PAdES signed PDF upload and displays signed document evidence', async () => {
+    const docId = 'c3d4e5f6-0000-4000-8000-000000000099';
+    const pdfHash = 'c'.repeat(64);
+    listar.mockResolvedValue([acordo()]);
+    enviarPdfAssinado.mockResolvedValue({
+      ...resposta,
+      signature: {
+        ...resposta.signature!,
+        method: 'EXTERNAL_PDF',
+        provider: 'GOVBR',
+        signedDocument: {
+          id: docId,
+          filename: 'acordo-assinado.pdf',
+          sizeBytes: 2048,
+          sha256: pdfHash,
+          signerCommonName: 'Ana Souza',
+          issuerCommonName: 'AC Gov.br',
+          certificateSerial: '01AB',
+          certificateSigningTime: new Date(2026, 9, 7, 7, 55).toISOString(),
+          digestAlgorithm: 'SHA-256',
+          verifiedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+        },
+      },
+    });
+    const user = userEvent.setup();
+    renderPanel(consumidor);
+
+    await user.click(await screen.findByRole('button', { name: 'Assinar acordo' }));
+    await user.click(screen.getByRole('tab', { name: /Gov\.br \/ Certificado/ }));
+
+    expect(screen.getByRole('link', { name: /Abrir Assinador Gov\.br/ }).getAttribute('href')).toBe(
+      'https://assinador.iti.br',
+    );
+
+    const file = new File(['%PDF-1.4 signed'], 'acordo-assinado.pdf', { type: 'application/pdf' });
+    await user.upload(screen.getByLabelText(/Envie o PDF assinado digitalmente/), file);
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /Declaro que li e concordo integralmente com os termos/,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Enviar PDF assinado' }));
+
+    await waitFor(() => expect(enviarPdfAssinado).toHaveBeenCalledTimes(1));
+    expect(enviarPdfAssinado.mock.calls[0]?.[0]).toBe(AGREEMENT_ID);
+    expect(enviarPdfAssinado.mock.calls[0]?.[1]).toBe(file);
+    expect(enviarPdfAssinado.mock.calls[0]?.[2]).toMatchObject({
+      termsHash: TERMS_HASH,
+      consentConfirmed: true,
+    });
+  });
+
+  it('renders PAdES certificate metadata and download/ITI links for signed PDF acceptances', async () => {
+    const docId = 'c3d4e5f6-0000-4000-8000-000000000099';
+    const pdfHash = 'd'.repeat(64);
+    listar.mockResolvedValue([
+      acordo({
+        status: 'EFFECTIVE',
+        effectiveAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+        acceptances: [
+          {
+            party: 'COMPANY',
+            accepted: true,
+            acceptedAt: new Date(2026, 9, 6, 10, 0).toISOString(),
+            signature: companySignature,
+          },
+          {
+            party: 'CONSUMER',
+            accepted: true,
+            acceptedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+            signature: {
+              ...resposta.signature!,
+              method: 'EXTERNAL_PDF',
+              provider: 'GOVBR',
+              signedDocument: {
+                id: docId,
+                filename: 'acordo-govbr.pdf',
+                sizeBytes: 4096,
+                sha256: pdfHash,
+                signerCommonName: 'Ana Souza',
+                issuerCommonName: 'AC Gov.br',
+                certificateSerial: '99FF',
+                certificateSigningTime: new Date(2026, 9, 7, 7, 55).toISOString(),
+                digestAlgorithm: 'SHA-256',
+                verifiedAt: new Date(2026, 9, 7, 8, 0).toISOString(),
+              },
+            },
+          },
+        ],
+      }),
+    ]);
+    renderPanel(consumidor);
+
+    expect(await screen.findByText('PDF Assinado (PAdES / SHA-256)')).toBeTruthy();
+    expect(screen.getByText('Emissor: AC Gov.br')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Baixar PDF assinado/ }).getAttribute('href')).toContain(
+      `/api/agreements/${AGREEMENT_ID}/signed-documents/${docId}/content`,
+    );
+    expect(screen.getByRole('link', { name: /Validar no ITI/ }).getAttribute('href')).toBe(
+      'https://validar.iti.gov.br',
     );
   });
 });

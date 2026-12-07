@@ -168,13 +168,30 @@ export function buildAgreementPdf(input: AgreementPdfInput): Buffer {
       if (sig.signerIdentifier) {
         add(`  Documento/Identificador: ${sig.signerIdentifier}`, 'F1', 9, 13);
       }
-      add(`  Data/Hora: ${formatDatePtBr(sig.signedAt)}`, 'F1', 9, 13);
+      add(`  Data/Hora (Servidor): ${formatDatePtBr(sig.signedAt)}`, 'F1', 9, 13);
       if (sig.ipAddress) {
         add(`  Endereco IP: ${sig.ipAddress}`, 'F1', 9, 13);
       }
       add(`  Provedor: ${PROVIDER_LABELS[sig.provider] ?? sig.provider}`, 'F1', 9, 13);
+      if (sig.signedDocument) {
+        const doc = sig.signedDocument;
+        add(`  Metodo: PDF Assinado Digitalmente (PAdES/${doc.digestAlgorithm})`, 'F1', 9, 13);
+        add(`  Certificado (CN): ${doc.signerCommonName}`, 'F1', 9, 13);
+        if (doc.issuerCommonName) {
+          add(`  Emissor do Certificado: ${doc.issuerCommonName}`, 'F1', 9, 13);
+        }
+        if (doc.certificateSigningTime) {
+          add(
+            `  Data/Hora declarada no Certificado: ${formatDatePtBr(doc.certificateSigningTime)}`,
+            'F1',
+            9,
+            13,
+          );
+        }
+        add(`  SHA-256 do PDF Assinado: ${doc.sha256}`, 'F1', 8, 12);
+      }
       if (sig.externalSignatureId) {
-        add(`  ID Assinatura Externa: ${sig.externalSignatureId}`, 'F1', 9, 13);
+        add(`  ID/Serial da Assinatura: ${sig.externalSignatureId}`, 'F1', 9, 13);
       }
       add(`  Hash da Assinatura (SHA-256): ${sig.signatureHash}`, 'F1', 8, 12);
     } else if (acceptance.acceptedAt) {

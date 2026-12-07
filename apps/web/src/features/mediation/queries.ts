@@ -20,6 +20,7 @@ import {
   recordNoAgreement,
   refuseMediation,
   updateMediationSettings,
+  uploadSignedAgreementDocument,
 } from './api';
 
 type ListQuery = Partial<Pick<MediationListQuery, 'page' | 'pageSize' | 'status'>>;
@@ -160,6 +161,22 @@ export function useCreateExternalEnvelope(ticketId: string) {
   const refresh = useRefreshAfter(ticketId);
   return useMutation({
     mutationFn: (agreementId: string) => createExternalEnvelope(agreementId),
+    onSuccess: refresh,
+  });
+}
+
+export function useUploadSignedAgreementDocument(ticketId: string) {
+  const refresh = useRefreshAfter(ticketId);
+  return useMutation({
+    mutationFn: ({
+      agreementId,
+      file,
+      body,
+    }: {
+      agreementId: string;
+      file: File;
+      body: Parameters<typeof uploadSignedAgreementDocument>[2];
+    }) => uploadSignedAgreementDocument(agreementId, file, body),
     onSuccess: refresh,
   });
 }
