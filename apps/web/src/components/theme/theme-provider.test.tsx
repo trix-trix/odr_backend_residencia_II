@@ -53,6 +53,12 @@ describe('ThemeProvider', () => {
     expect(root.style.colorScheme).toBe('light');
   });
 
+  it('holds transitions off only while the theme is painting', async () => {
+    renderTheme();
+    expect(root.classList.contains('theme-switching')).toBe(true);
+    await vi.waitFor(() => expect(root.classList.contains('theme-switching')).toBe(false));
+  });
+
   it('applies a saved dark theme', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     const { result } = renderTheme();

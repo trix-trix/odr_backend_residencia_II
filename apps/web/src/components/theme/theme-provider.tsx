@@ -56,8 +56,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.add('theme-switching');
     root.classList.toggle('dark', resolvedTheme === 'dark');
     root.style.colorScheme = resolvedTheme;
+    // Two frames: the new colours must paint before transitions come back.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => root.classList.remove('theme-switching'));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [resolvedTheme]);
 
   // Another tab changed (or cleared) the saved theme.

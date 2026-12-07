@@ -318,11 +318,28 @@
     [data-slot='drawer-viewport'],
     [data-slot='navigation-menu-content'],
     [data-slot='toast'],
-    [data-slot='toast-content']
+    [data-slot='toast-content'],
+    [data-slot='sidebar-gap'],
+    [data-slot='sidebar-container']
   ) {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The generated sheet and sidebar use stock curves; unlayered, so these win. */
+[data-slot='sheet-content'] {
+  transition-timing-function: var(--ease-drawer);
+}
+
+[data-slot^='sidebar-'] {
+  transition-timing-function: var(--ease-out);
+}
+
+/* A theme switch repaints everything at once instead of each element fading at its own pace. */
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
 }
 
 /*

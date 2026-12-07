@@ -10,7 +10,8 @@
 - **Etapa 6 (2026-12-07):** `typecheck`, `lint`, `build`, 110/110 arquivos e 942/942 testes; conferida no navegador (375px a 1920px, API simulada). Com a aba Conversa aberta o cabeçalho do caso fica compacto; mensagens no atendimento do staff em 1440×900 passaram de 189px para 351px; no consumidor desktop o campo de escrever fica visível sem rolar. Corrigidas as abas sobrepostas no celular
 - **Etapa 7 (2026-12-07):** `typecheck`, `lint`, `build`, web 942/942 e API 550 (7 pulados); revisão visual de 15 telas (375px e 1280px, claro e escuro, API simulada). Corrigidos: contraste do badge de notificações no escuro, `·` órfão no `MetaLine`, borda dupla no assistente de IA e sombra na coluna fixa da tabela de atendimentos. Junto: marca padrão neutra (era azul) e `ThemeToggle` nas telas públicas. Não vistos: modais, passos seguintes do wizard, estados vazio/erro (Etapa 8)
 - **Etapa 8 (2026-12-07):** carregamento, vazio e erro já estavam cobertos pelas telas; faltava o sucesso no CRUD administrativo (setores, categorias, funcionários, cargos), agora com `notify.success`. `typecheck`, `lint`, `build`, 942/942. Toast não conferido no navegador
-- **Próxima etapa:** Etapa 9 (microinterações)
+- **Etapa 9 (2026-12-07):** CSS-first, sem biblioteca: `--ease-drawer` no sheet, `--ease-out` na sidebar, sidebar coberta pelo `prefers-reduced-motion`, transições suspensas na troca de tema. O botão já tinha resposta ao toque. `typecheck`, `lint`, `build`, testes verdes. Movimento não conferido no navegador
+- **Próxima etapa:** Etapa 10 (auditoria claro/escuro × branding)
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -22,7 +23,7 @@
   - `primaryColor` no Dark Mode clareia via busca binária sRGB para `>= 4.5:1` contra `#1c222d`; no Light Mode mantém a cor da marca em `--primary` e escurece `--ring` e `--brand-accent-ink` para `>= 4.5:1` contra `#ffffff`; `contrastForegroundFor` usa fallback `#000000` em mid-tones (ex.: `#8b5cf6`, `#ff0000`) garantindo `>= 4.5:1` nos 216 tons da grade 6×6×6.
   - `secondaryColor` no Dark Mode vira superfície tinturada escura (18% da secundária sobre `#1c222d`) com texto `#f2f1ec`.
 - **Logo ODR aprovada (Paper):** conceito 03 · Fólio Recíproco (2026-12-07; substitui o 02, aprovado por engano). Fontes em `docs/design/logo/`; no código, `PublicMark` e `public/favicon.svg`; wordmark `ODRCOM` na sidebar
-- **Decisão Motion (CSS-first vs lib):** *(a confirmar na Etapa 9 — preferência CSS-first + `@starting-style`)*
+- **Decisão Motion (CSS-first vs lib):** CSS-first, sem biblioteca (Etapa 9)
 - **Invariantes técnicos:** TS pinado `~6.0.3`; `@base-ui/react` (`render={}`, sem `asChild`); zero edição em `src/components/ui/*` e `src/hooks/use-mobile.ts`; zero ramificação por `roleCode`/`role.name`; preservar `branding.logoUrl`, `expectedVersion`/`409`, `404` não revelador, `basepath: '/e/<slug>'`, `<a href="/">` para troca de empresa e `public.css`.
 
 ## Tokens & Wrappers Compartilhados Criados (Etapa 2)
@@ -45,7 +46,7 @@
 - [x] Etapa 6 — Chat Ampliado (Staff/Admin + Consumidor)
 - [x] Etapa 7 — Páginas Operacionais + 8 Telas Admin
 - [x] Etapa 8 — Skeletons + Estados Vazio/Erro/Sucesso
-- [ ] Etapa 9 — Microinterações `/emil-design-eng`
+- [x] Etapa 9 — Microinterações `/emil-design-eng`
 - [ ] Etapa 10 — Auditoria Light/Dark × Branding
 - [ ] Etapa 11 — Responsividade + WCAG 2.1 AA
 - [ ] Etapa 12 — QA Final & Polimento
