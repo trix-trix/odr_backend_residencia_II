@@ -4,7 +4,6 @@ import { ChevronsUpDownIcon, LogOutIcon, type LucideIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { PublicMark, Wordmark } from '@/components/public/public-ui';
-import { ThemeRadioItems } from '@/components/theme/theme-toggle';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -202,11 +201,6 @@ export function AppSidebar({
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Tema</DropdownMenuLabel>
-                  <ThemeRadioItems />
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   disabled={signingOut}
                   onClick={() => {

@@ -31,25 +31,6 @@
   transition-timing-function: var(--ease-out);
 }
 
-/* Above the sticky header, so the hover preview covers it. */
-.consumer-shell [data-slot='sidebar-container'] {
-  z-index: 20;
-}
-
-/* A hover preview floats over the page: the gap keeps the rail's width, so nothing reflows. */
-.consumer-shell[data-hover-open='true'] [data-slot='sidebar-gap'] {
-  width: calc(var(--sidebar-width-icon) + var(--spacing) * 4);
-}
-
-.consumer-shell[data-hover-open='true'] [data-slot='sidebar-inset'] {
-  margin-inline-start: calc(var(--spacing) * 2);
-}
-
-.consumer-shell[data-hover-open='true'] [data-slot='sidebar-container'] {
-  background: var(--sidebar);
-  box-shadow: var(--shadow-overlay);
-}
-
 .consumer-header {
   position: sticky;
   top: 0;

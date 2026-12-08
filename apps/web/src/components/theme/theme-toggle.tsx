@@ -17,22 +17,8 @@ const THEME_OPTIONS = [
   { value: 'system', label: 'Sistema', Icon: MonitorIcon },
 ] as const;
 
-export function ThemeRadioItems() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <DropdownMenuRadioGroup value={theme} onValueChange={(value: Theme) => setTheme(value)}>
-      {THEME_OPTIONS.map(({ value, label, Icon }) => (
-        <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-          <Icon aria-hidden="true" />
-          {label}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
-  );
-}
-
 export function ThemeToggle() {
-  const { theme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const CurrentIcon = (THEME_OPTIONS.find((option) => option.value === theme) ?? THEME_OPTIONS[2])
     .Icon;
 
@@ -44,7 +30,14 @@ export function ThemeToggle() {
         <CurrentIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-36">
-        <ThemeRadioItems />
+        <DropdownMenuRadioGroup value={theme} onValueChange={(value: Theme) => setTheme(value)}>
+          {THEME_OPTIONS.map(({ value, label, Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+              <Icon aria-hidden="true" />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

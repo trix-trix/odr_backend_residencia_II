@@ -196,16 +196,13 @@ describe('RootLayout', () => {
     expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
   });
 
-  it('shows the current section in the header and the theme choice in the account menu', async () => {
+  it('shows the theme control and the current section in the header', async () => {
     stubServer(autenticada);
     renderApp('/reclamacoes/nova');
 
     const header = within(await screen.findByRole('banner', { name: 'Cabeçalho da conta' }));
+    expect(header.getByRole('button', { name: 'Alternar tema' })).toBeTruthy();
     expect(await header.findByText('Nova reclamação')).toBeTruthy();
-    await openAccountMenu();
-    for (const name of ['Claro', 'Escuro', 'Sistema']) {
-      expect(await screen.findByRole('menuitemradio', { name })).toBeTruthy();
-    }
   });
 
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {

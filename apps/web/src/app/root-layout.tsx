@@ -231,7 +231,6 @@ export function RootLayout() {
       onOpenChange={() => {
         if (authenticated) sidebar.toggle();
       }}
-      data-hover-open={sidebar.overlay}
       className={cn(
         'flex min-h-svh',
         visitor
@@ -360,7 +359,7 @@ export function RootLayout() {
 
               <div className="flex shrink-0 items-center gap-2">
                 {account !== null ? <NotificationsLink variant="icon" /> : null}
-                {authenticated ? null : <ThemeToggle />}
+                <ThemeToggle />
                 {session.isPending ? (
                   <Skeleton aria-hidden="true" className="hidden h-7 w-24 lg:block" />
                 ) : null}

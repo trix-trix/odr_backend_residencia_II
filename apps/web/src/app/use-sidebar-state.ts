@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 const STORAGE_KEY = 'odr-sidebar';
 const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 
-/** The pinned choice is the only thing persisted; hovering a collapsed sidebar is a preview. */
+/** The pinned choice is the only thing persisted; hovering a collapsed sidebar opens it too. */
 export function useSidebarState() {
   const [pinned, setPinned] = useState(() => localStorage.getItem(STORAGE_KEY) !== 'collapsed');
   const [hovering, setHovering] = useState(false);
@@ -26,6 +26,5 @@ export function useSidebarState() {
     timer.current = window.setTimeout(() => setHovering(inside), inside ? 130 : 150);
   }
 
-  const overlay = !pinned && hovering;
-  return { pinned, overlay, expanded: pinned || overlay, toggle, hover };
+  return { pinned, expanded: pinned || hovering, toggle, hover };
 }
