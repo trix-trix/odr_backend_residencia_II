@@ -28,7 +28,8 @@ function declarations(selector: string): Map<string, string> {
 
 const ROOT = declarations(':root');
 const DARK = new Map([...ROOT, ...declarations('.dark')]);
-const MIX = /^color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\((--[\w-]+)\)\)$/;
+const MIX =
+  /^color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, (?:var\((--[\w-]+)\)|(#[0-9a-f]{6}))\)$/;
 
 /** Resolves a token to #rrggbb: inline override first, then `var()` and sRGB `color-mix()`. */
 function resolver(mode: Mode, inline: CSSStyleDeclaration) {
@@ -40,8 +41,8 @@ function resolver(mode: Mode, inline: CSSStyleDeclaration) {
     const alias = /^var\((--[\w-]+)\)$/.exec(value);
     if (alias?.[1]) return token(alias[1]);
     const mix = MIX.exec(value);
-    if (mix?.[1] && mix[2] && mix[3])
-      return mixHex(token(mix[3]), token(mix[1]), Number(mix[2]) / 100);
+    if (mix?.[1] && mix[2])
+      return mixHex(mix[4] ?? token(mix[3] ?? ''), token(mix[1]), Number(mix[2]) / 100);
     throw new Error(`token ${name} has an unsupported value: ${value}`);
   };
   return token;
@@ -90,8 +91,9 @@ function textPairs(token: (name: string) => string, mode: Mode): [string, string
     ['hover/accent', token('--accent-foreground'), token('--accent')],
     ['marca no cartão', ink, token('--surface-elevated')],
     ['marca no canvas', ink, token('--surface-canvas')],
-    ['marca na sidebar', ink, token('--surface-subtle')],
-    ['marca em bg-primary/10 (sidebar)', ink, tint('--surface-subtle', 0.1)],
+    ['texto na sidebar', token('--sidebar-foreground'), token('--sidebar')],
+    ['texto secundário na sidebar', token('--muted-foreground'), token('--sidebar')],
+    ['item ativo da sidebar', token('--sidebar-primary-foreground'), token('--sidebar-primary')],
     ['marca em bg-primary/10 (cartão)', ink, tint('--surface-elevated', 0.1)],
     ['marca em --consumer-tint', ink, tint('--surface-elevated', 0.07)],
     ['marca em --portal-tint', ink, tint('--surface-elevated', 0.08)],

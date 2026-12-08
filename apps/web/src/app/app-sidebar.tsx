@@ -59,6 +59,18 @@ export interface SidebarAccount {
   email: string | null;
 }
 
+/** One hue per destination. The active pill overrides it. */
+const iconColor: Record<NavEntry['to'], string> = {
+  '/': 'bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300',
+  '/reclamacoes': 'bg-amber-100 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300',
+  '/reclamacoes/nova':
+    'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300',
+  '/atendimentos': 'bg-cyan-100 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300',
+  '/mediacoes': 'bg-rose-100 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300',
+  '/relatorios': 'bg-violet-100 text-violet-600 dark:bg-violet-400/15 dark:text-violet-300',
+  '/administracao': 'bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300',
+};
+
 const openTrigger =
   'aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center';
 
@@ -100,7 +112,7 @@ export function AppSidebar({
   const close = () => setOpenMobile(false);
 
   const content: ReactNode = (
-    <aside {...aside} aria-label={areaLabel} className="flex h-full min-h-0 flex-col">
+    <aside {...aside} aria-label={areaLabel} className="app-sidebar flex h-full min-h-0 flex-col">
       <SidebarHeader>
         {logoUrl ? (
           // A company logo is often wide, so the label goes under it instead of beside it.
@@ -144,9 +156,13 @@ export function AppSidebar({
                         // The router marks the current link with aria-current; that is the style hook.
                         render={<Link to={to} activeOptions={{ exact: exact ?? false }} />}
                         onClick={close}
-                        className="text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-(--brand-accent-ink) max-md:h-10"
+                        className="aria-[current=page]:bg-sidebar-primary aria-[current=page]:font-medium aria-[current=page]:text-sidebar-primary-foreground aria-[current=page]:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] max-md:h-10"
                       >
-                        <Icon aria-hidden="true" />
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-md group-aria-[current=page]/menu-button:bg-white/20 group-aria-[current=page]/menu-button:text-current group-data-[collapsible=icon]:size-4 group-data-[collapsible=icon]:bg-transparent ${iconColor[to]}`}
+                        >
+                          <Icon aria-hidden="true" />
+                        </span>
                         <span>{label}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -172,7 +188,7 @@ export function AppSidebar({
                 }
               >
                 <Avatar>
-                  <AvatarFallback className="bg-primary/10 text-xs font-semibold text-(--brand-accent-ink)">
+                  <AvatarFallback className="bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
                     {account.initials}
                   </AvatarFallback>
                 </Avatar>
