@@ -29,6 +29,11 @@
 - **Decisão Motion (CSS-first vs lib):** CSS-first, sem biblioteca (Etapa 9)
 - **Invariantes técnicos:** TS pinado `~6.0.3`; `@base-ui/react` (`render={}`, sem `asChild`); zero edição em `src/components/ui/*` e `src/hooks/use-mobile.ts`; zero ramificação por `roleCode`/`role.name`; preservar `branding.logoUrl`, `expectedVersion`/`409`, `404` não revelador, `basepath: '/e/<slug>'`, `<a href="/">` para troca de empresa e `public.css`.
 
+## Ajustes pós-redesign (2026-12-07, branch `feat/web-sidebar-dark-logo`)
+- **Sidebar:** estrutura e visual do bloco `@reui/c-sidebar-1` (variante `inset`) em `app/app-sidebar.tsx`, com dados da sessão. Substitui as decisões da Etapa 4: o botão "Menu lateral" fica no cabeçalho; conta e Sair ficam no rodapé da sidebar e o tema fica no cabeçalho, ao lado das notificações; a prévia no hover empurra o conteúdo em vez de cobri-lo; abaixo de 768px o drawer é a própria sidebar (o menu mobile antigo saiu). O `shadcn add` não foi rodado: só gravaria o arquivo de demonstração e a dependência `cn`.
+- **Logo:** símbolo em duas cores (`--logo-arm`, `--logo-core`), sem o quadrado `--primary`; favicon versionado (`?v=3`).
+- **Dark mode igual ao Paper (pedido, PENDENTE):** substitui a paleta escura aprovada na Etapa 2, mas o arquivo "ODRCOM Residência" só tem pranchas de logo, sem tela escura. `.dark` não mudou, fora os tokens da logo.
+
 ## Tokens & Wrappers Compartilhados Criados (Etapa 2)
 - `apps/web/index.html`: script síncrono anti-FOUC (`odr-theme` → `.dark` + `colorScheme`).
 - `apps/web/src/index.css`: tokens Light/Dark completos, 12 `--chart-*` no `.dark`, `--brand-accent-ink` (consumido por texto, ícone e traço da marca — 23 `text-primary` e 2 `fill-primary` migrados, mais `root-layout.test.tsx` — e pelas variáveis `--portal-accent` em `public.css:7` e `--consumer-accent` em `consumer.css:5`), `--border-input`, `--shadow-subtle`/`--shadow-overlay`, tokens de motion e `[data-slot='toast']` no `prefers-reduced-motion`.

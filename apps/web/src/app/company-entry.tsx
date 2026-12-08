@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { PortalArtwork, PublicAuthPanel, PublicMark } from '@/components/public/public-ui';
+import {
+  PortalArtwork,
+  PublicAuthPanel,
+  PublicMark,
+  Wordmark,
+} from '@/components/public/public-ui';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
@@ -113,7 +118,9 @@ export function CompanyEntry({
         <div className="public-container public-header-inner">
           <a href="/" className="public-brand public-brand-platform">
             <PublicMark />
-            <span>ODRCOM Residência</span>
+            <span>
+              <Wordmark /> Residência
+            </span>
           </a>
           <div className="flex items-center gap-2">
             {!signup && (
@@ -256,7 +263,10 @@ export function CompanyEntry({
       <footer className="public-footer">
         <div className="public-container public-footer-inner">
           <span className="public-footer-brand">
-            <PublicMark /> ODRCOM Residência
+            <PublicMark />
+            <span>
+              <Wordmark /> Residência
+            </span>
           </span>
         </div>
       </footer>

@@ -170,11 +170,15 @@
   --input: var(--border-input);
   --ring: var(--primary);
   --brand-accent-ink: var(--primary);
-  --sidebar: var(--surface-subtle);
+  /* ODRCOM mark (Paper, "ODRCOM Logo / 03"): fixed, never the company's colour. */
+  --logo-arm: #161c26;
+  --logo-core: #4c5666;
+  /* White panel; the colour comes from the active item and the icons. */
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar: #ffffff;
   --sidebar-foreground: var(--ink-primary);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--surface-elevated);
+  --sidebar-accent: color-mix(in srgb, var(--sidebar-primary) 10%, #ffffff);
   --sidebar-accent-foreground: var(--ink-primary);
   --sidebar-border: var(--border-subtle);
   --sidebar-ring: var(--ring);
@@ -270,14 +274,18 @@
   --input: var(--border-input);
   --ring: var(--primary);
   --brand-accent-ink: var(--primary);
-  --sidebar: var(--surface-subtle);
-  --sidebar-foreground: var(--ink-primary);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--surface-elevated);
-  --sidebar-accent-foreground: var(--ink-primary);
-  --sidebar-border: var(--border-subtle);
-  --sidebar-ring: var(--ring);
+  /* ODRCOM mark (Paper, "ODRCOM Logo / 03"): fixed, never the company's colour. */
+  --logo-arm: #f2f1ec;
+  --logo-core: #9aa5b5;
+  /* A deep panel tinted by the company colour, which apply-branding writes in --sidebar-primary. */
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #0b1020;
+  --sidebar: color-mix(in srgb, var(--sidebar-primary) 18%, #0b1020);
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: rgb(255 255 255 / 0.12);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.14);
+  --sidebar-ring: #ffffff;
 }
 
 @layer base {
@@ -364,4 +372,17 @@
  */
 [data-slot]:focus-visible:not([aria-invalid='true']) {
   --tw-ring-color: var(--ring);
+}
+
+/* The page is a card on the white shell: a hairline keeps the two apart. */
+@media (min-width: 768px) {
+  [data-slot='sidebar-inset'] {
+    border: 1px solid var(--border-subtle);
+  }
+}
+
+/* The dark theme keeps the deep blue panel, with lighter secondary text. */
+.dark .app-sidebar {
+  --muted-foreground: #dbe3f5;
+  --ring: #ffffff;
 }

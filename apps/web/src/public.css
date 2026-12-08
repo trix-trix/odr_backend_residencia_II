@@ -93,16 +93,15 @@
   }
 
   .public-footer-brand .public-mark {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: var(--radius-control);
-    background: var(--portal-tint);
-    color: var(--portal-accent);
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
-  .public-footer-brand svg {
-    width: 1rem;
-    height: 1rem;
+  .public-mark {
+    display: inline-block;
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   .public-link.public-staff-link {
@@ -110,7 +109,6 @@
     font-weight: 500;
   }
 
-  .public-mark,
   .public-icon,
   .public-auth-icon {
     display: inline-grid;
@@ -123,14 +121,6 @@
     color: var(--portal-accent);
   }
 
-  .public-mark {
-    width: 2.5rem;
-    height: 2.5rem;
-    color: var(--primary-foreground);
-    background: var(--primary);
-  }
-
-  .public-mark svg,
   .public-icon svg,
   .public-auth-icon svg {
     width: 1.25rem;
