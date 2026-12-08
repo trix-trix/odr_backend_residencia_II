@@ -9,7 +9,6 @@ import {
   UserRoundIcon,
 } from 'lucide-react';
 
-import { PortalArtwork } from '@/components/public/public-ui';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -55,8 +54,8 @@ const steps = [
 export function VisitorHome() {
   return (
     <div className="public-container public-portal">
-      <section className="public-dark public-hero public-company-hero">
-        <div className="relative z-10">
+      <section className="public-surface public-hero public-company-hero">
+        <div>
           <p className="public-eyebrow">Portal de atendimento</p>
           <h1>Como podemos ajudar você hoje?</h1>
           <p className="public-hero-copy">
@@ -64,7 +63,6 @@ export function VisitorHome() {
             lugar.
           </p>
         </div>
-        <PortalArtwork theme="portal" className="public-hero-art" />
       </section>
 
       <div className="public-grid public-actions">

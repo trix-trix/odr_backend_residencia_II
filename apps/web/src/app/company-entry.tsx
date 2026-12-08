@@ -10,12 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import {
-  PortalArtwork,
-  PublicAuthPanel,
-  PublicMark,
-  Wordmark,
-} from '@/components/public/public-ui';
+import { PublicAuthPanel, PublicMark, Wordmark } from '@/components/public/public-ui';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
@@ -144,7 +139,6 @@ export function CompanyEntry({
           <div className="public-container public-auth-wrap">
             <div className="public-auth public-auth-company public-surface">
               <PublicAuthPanel
-                theme="company"
                 icon={Building2Icon}
                 title="O portal da sua empresa."
                 description="Crie seu espaço de atendimento e configure o acesso da sua equipe."
@@ -154,20 +148,18 @@ export function CompanyEntry({
           </div>
         ) : (
           <>
-            <div className="public-dark">
-              <div className="public-container public-hero public-platform-hero">
-                <section className="public-platform-intro">
-                  <p className="public-eyebrow">Resolução de conflitos online</p>
-                  <h1>
-                    Conectando pessoas. <span>Resolvendo conflitos.</span>
-                  </h1>
-                  <p className="public-hero-copy">
-                    Registre, acompanhe e resolva conflitos entre consumidores e empresas em um
-                    ambiente digital.
-                  </p>
-                  <PortalArtwork theme="platform" className="public-platform-art" />
-                </section>
-                <section className="public-surface public-entry-card public-form">
+            <div className="public-container public-hero public-platform-hero">
+              <section className="public-platform-intro">
+                <p className="public-eyebrow">Resolução de conflitos online</p>
+                <h1>
+                  Conectando pessoas. <span>Resolvendo conflitos.</span>
+                </h1>
+                <p className="public-hero-copy">
+                  Registre, acompanhe e resolva conflitos entre consumidores e empresas em um
+                  ambiente digital.
+                </p>
+              </section>
+              <section className="public-surface public-entry-card public-form">
                   <div>
                     <span className="public-icon mb-4">
                       <Building2Icon aria-hidden="true" />
@@ -235,8 +227,7 @@ export function CompanyEntry({
                       </a>
                     )}
                   </div>
-                </section>
-              </div>
+              </section>
             </div>
             <section
               className="public-container public-benefits"

@@ -6,7 +6,6 @@
     --portal-tint: color-mix(in srgb, var(--primary) 8%, var(--surface-elevated));
     --portal-accent: var(--brand-accent-ink);
     --ring: var(--portal-accent);
-    --portal-dark: color-mix(in srgb, var(--primary) 12%, var(--surface-panel));
     flex-direction: column;
     background: var(--portal-background, var(--surface-canvas));
     color: var(--portal-ink);
@@ -219,82 +218,6 @@
     color: var(--portal-ink);
   }
 
-  .public-dark {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    background: var(--portal-dark);
-    color: var(--ink-on-panel);
-  }
-
-  /* Clean architectural panel diagram — flat tokens, 1px rules, no glassmorphism */
-  .public-art {
-    position: relative;
-    isolation: isolate;
-    width: min(100%, 24rem);
-    aspect-ratio: 1.4;
-    pointer-events: none;
-    color: var(--ink-on-panel);
-  }
-
-  .public-art-orbit {
-    position: absolute;
-    inset: 10% 10%;
-    border: 1px solid var(--border-on-panel);
-    border-radius: var(--radius-surface);
-  }
-
-  .public-art-orbit-inner {
-    inset: 22% 18%;
-    border-style: solid;
-    opacity: 0.55;
-  }
-
-  .public-art-main,
-  .public-art-accent,
-  .public-art-detail {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    border: 1px solid var(--border-on-panel);
-    border-radius: var(--radius-surface);
-    background: color-mix(in srgb, var(--surface-elevated) 8%, var(--portal-dark));
-  }
-
-  .public-art-main {
-    top: 24%;
-    left: 28%;
-    width: 34%;
-  }
-
-  .public-art-accent {
-    top: 16%;
-    left: 66%;
-    width: 16%;
-    border-radius: var(--radius-md);
-    background: var(--portal-art-accent, var(--status-success-bg));
-    border-color: var(--portal-art-accent, var(--status-success-border));
-    color: var(--portal-art-accent-foreground, var(--status-success-ink));
-  }
-
-  .public-art-detail {
-    top: 60%;
-    left: 58%;
-    width: 18%;
-    border-radius: var(--radius-md);
-  }
-
-  .public-art:is([data-theme='login'], [data-theme='anonymous']) .public-art-accent {
-    top: 18%;
-    left: 16%;
-  }
-
-  .public-art svg {
-    width: 48%;
-    height: 48%;
-  }
-
   .public-auth-wrap {
     margin-block: auto;
     padding-block: clamp(1.5rem, 4vw, 3rem);
@@ -312,14 +235,18 @@
     min-width: 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-6);
+    justify-content: center;
+    gap: var(--space-5);
     padding: clamp(2rem, 3.5vw, 3rem);
+    background: var(--surface-subtle);
+    border-inline-end: 1px solid var(--portal-border);
+    color: var(--portal-ink);
   }
 
   .public-auth-icon {
-    background: color-mix(in srgb, var(--surface-elevated) 10%, var(--portal-dark));
-    border: 1px solid var(--border-on-panel);
-    color: var(--ink-on-panel);
+    background: var(--portal-tint);
+    border: 1px solid var(--portal-border);
+    color: var(--portal-accent);
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -330,20 +257,16 @@
     line-height: 1.15;
     letter-spacing: -0.025em;
     text-wrap: balance;
+    color: var(--portal-ink);
   }
 
   .public-panel-copy {
     max-width: 34ch;
     margin-block-start: var(--space-3);
-    color: var(--ink-on-panel-muted);
+    color: var(--portal-copy);
     font-size: 1rem;
     line-height: 1.6;
     text-wrap: pretty;
-  }
-
-  .public-auth-panel .public-art {
-    align-self: center;
-    margin-block-start: auto;
   }
 
   .public-auth-content {
@@ -396,26 +319,27 @@
   }
 
   .public-hero h1 {
-    max-width: 15ch;
-    font-size: clamp(2.25rem, 4.8vw, 3.75rem);
+    max-width: 16ch;
+    color: var(--portal-ink);
+    font-size: clamp(2rem, 4.4vw, 3.25rem);
     font-weight: 600;
-    line-height: 1.06;
+    line-height: 1.08;
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
 
   .public-eyebrow {
-    margin-block-end: var(--space-3);
-    color: var(--ink-on-panel-muted);
-    font-size: 0.875rem;
+    margin-block-end: var(--space-2);
+    color: var(--ink-muted);
+    font-size: 0.8125rem;
     font-weight: 500;
   }
 
   .public-hero-copy {
     max-width: 36rem;
-    margin-block-start: var(--space-4);
-    color: var(--ink-on-panel-muted);
-    font-size: clamp(1rem, 1.5vw, 1.125rem);
+    margin-block-start: var(--space-3);
+    color: var(--portal-copy);
+    font-size: clamp(0.9375rem, 1.4vw, 1.0625rem);
     line-height: 1.6;
     text-wrap: pretty;
   }
@@ -424,7 +348,7 @@
     display: grid;
     align-items: center;
     gap: var(--space-8);
-    padding-block: clamp(2rem, 5vw, 4rem);
+    padding-block: clamp(2rem, 5vw, 3.5rem);
   }
 
   .public-platform-intro {
@@ -434,16 +358,12 @@
 
   .public-platform-intro h1 {
     max-width: 16ch;
-    font-size: clamp(2rem, 6vw, 3.25rem);
+    font-size: clamp(2rem, 5vw, 3.25rem);
   }
 
   .public-platform-intro h1 span {
     display: block;
-    color: var(--ink-on-panel-muted);
-  }
-
-  .public-platform-art {
-    display: none;
+    color: var(--portal-copy);
   }
 
   .public-entry-card {
@@ -458,7 +378,8 @@
   }
 
   .public-benefits {
-    padding-block: clamp(2rem, 5vw, 4rem);
+    border-top: 1px solid var(--portal-border);
+    padding-block: clamp(2rem, 4.5vw, 3.5rem);
   }
 
   .public-grid {
@@ -506,19 +427,12 @@
   .public-company-hero {
     display: grid;
     align-items: center;
-    min-height: 15rem;
-    padding: clamp(1.5rem, 4vw, 3rem);
-    border-radius: var(--radius-surface);
+    padding: clamp(1.5rem, 3.5vw, 2.5rem);
   }
 
   .public-company-hero h1 {
-    max-width: 18ch;
-    font-size: clamp(1.875rem, 4.2vw, 3.25rem);
-  }
-
-  .public-hero-art {
-    display: none;
-    justify-self: end;
+    max-width: 22ch;
+    font-size: clamp(1.75rem, 3.6vw, 2.5rem);
   }
 
   .public-action {
@@ -628,26 +542,12 @@
       line-height: 1.06;
     }
 
-    .public-platform-art {
-      display: block;
-      width: clamp(10rem, 16vw, 14rem);
-      margin-block-start: var(--space-4);
-    }
-
     .public-auth-company {
       grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     }
 
     .public-action-controls {
       grid-template-rows: auto 2.75rem;
-    }
-
-    .public-company-hero {
-      grid-template-columns: 1.55fr 1fr;
-    }
-
-    .public-hero-art {
-      display: block;
     }
 
     .public-actions,

@@ -19,7 +19,9 @@ export function ModerationAlert({
     <Alert
       variant={blocked ? 'destructive' : 'default'}
       className={
-        blocked ? undefined : 'border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-950/40'
+        blocked
+          ? undefined
+          : 'border-(--status-warn-border) bg-(--status-warn-bg) text-(--status-warn-ink)'
       }
     >
       {blocked ? <ShieldAlertIcon aria-hidden="true" /> : <TriangleAlertIcon aria-hidden="true" />}
