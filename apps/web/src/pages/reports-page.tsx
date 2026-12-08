@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import type { DashboardResponse, TicketStatus } from '@residencia/contracts';
 
 import { SkeletonGroup } from '@/components/loading';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
 import { exportTicketsCsv } from '@/features/reports/api';
@@ -101,31 +101,27 @@ function ReportsSkeleton() {
     <SkeletonGroup label="Carregando relatórios…" className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((index) => (
-          <Card key={index} className="border-border/80 bg-card shadow-sm">
-            <CardHeader className="pb-2">
-              <Skeleton className="h-4 w-32" />
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+          <SurfaceCard key={index} padding="md" className="gap-3">
+            <Skeleton className="h-4 w-32" />
+            <div className="flex flex-col gap-2">
               <Skeleton className="h-8 w-20" />
               <Skeleton className="h-3 w-24" />
-            </CardContent>
-          </Card>
+            </div>
+          </SurfaceCard>
         ))}
       </div>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
         {[0, 1, 2, 3, 4, 5].map((index) => (
-          <Card key={index} className="border-border/80 bg-card shadow-sm">
-            <CardHeader className="pb-2">
-              <Skeleton className="h-5 w-44" />
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
+          <SurfaceCard key={index} padding="md" className="gap-3">
+            <Skeleton className="h-5 w-44" />
+            <div className="flex flex-col gap-3">
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-2 w-full" />
               <Skeleton className="h-4 w-4/5" />
               <Skeleton className="h-2 w-full" />
-            </CardContent>
-          </Card>
+            </div>
+          </SurfaceCard>
         ))}
       </div>
     </SkeletonGroup>
@@ -183,9 +179,8 @@ export function ReportsPage() {
 
   return (
     <div className="consumer-stack staff-page">
-      <PageHeading
+      <PageHeader
         title="Relatórios"
-        className="consumer-page-title"
         description={description}
         actions={
           canExport ? (

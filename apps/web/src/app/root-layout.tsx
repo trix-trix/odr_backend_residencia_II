@@ -36,11 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
-import {
-  isSafeHttpUrl,
-  isValidHexColor,
-  lightModeBackground,
-} from '@/features/branding/apply-branding';
+import { isSafeHttpUrl, lightModeBackground } from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
@@ -168,7 +164,10 @@ export function RootLayout() {
       routeId === '/cadastro' ||
       routeId === '/chave' ||
       routeId === '/anonimo' ||
-      routeId === '/funcionarios');
+      routeId === '/funcionarios' ||
+      routeId === '/esqueci-senha' ||
+      routeId === '/redefinir-senha' ||
+      routeId === '/denunciar');
   const consumer = account?.kind === 'CONSUMER';
   const employee = account?.kind === 'EMPLOYEE';
   const authenticated = consumer || employee;
@@ -197,10 +196,6 @@ export function RootLayout() {
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
   const pageBackground = lightModeBackground(brandingData?.backgroundColor);
   const publicTheme = {
-    ...(isValidHexColor(brandingData?.secondaryColor) && {
-      '--portal-art-accent': 'var(--secondary)',
-      '--portal-art-accent-foreground': 'var(--secondary-foreground)',
-    }),
     ...(pageBackground && { '--portal-background': pageBackground }),
   } as CSSProperties;
   const consumerTheme = {
@@ -275,7 +270,7 @@ export function RootLayout() {
           // Only while the session loads, or when it cannot be loaded.
           <aside
             aria-label="Barra lateral"
-            className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col gap-4 bg-sidebar p-4 md:flex"
+            className="app-sidebar sticky top-0 hidden h-svh w-64 shrink-0 flex-col gap-4 bg-sidebar p-4 md:flex"
           >
             <div className="flex h-8 items-center gap-2">
               {showLogo ? (
@@ -400,7 +395,13 @@ export function RootLayout() {
           <Outlet />
         </main>
 
-        <footer className={visitor ? 'public-footer' : 'border-t bg-background md:rounded-b-xl'}>
+        <footer
+          className={
+            visitor
+              ? 'public-footer'
+              : 'border-t border-(--border-subtle) bg-(--surface-subtle) md:rounded-b-xl'
+          }
+        >
           <div
             className={
               visitor
@@ -409,12 +410,15 @@ export function RootLayout() {
             }
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {companyDisplayName ? (
-                <>
-                  <span className="font-medium text-foreground">{companyDisplayName}</span>
-                  <span aria-hidden="true">·</span>
-                </>
+              {visitor ? (
+                <span className="public-footer-brand">
+                  <PublicMark />
+                  {companyDisplayName ? <span>{companyDisplayName}</span> : null}
+                </span>
+              ) : companyDisplayName ? (
+                <span className="font-medium text-foreground">{companyDisplayName}</span>
               ) : null}
+              {companyDisplayName ? <span aria-hidden="true">·</span> : null}
               <span>Atendimento por ODRCOM Residência</span>
             </div>
             {visitor || termsOfUse || supportChannels ? (

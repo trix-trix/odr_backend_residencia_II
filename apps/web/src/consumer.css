@@ -4,7 +4,6 @@
   --consumer-border: var(--border-subtle);
   --consumer-accent: var(--brand-accent-ink);
   --consumer-tint: color-mix(in srgb, var(--primary) 7%, var(--surface-elevated));
-  --consumer-navy: var(--surface-panel);
   --ring: var(--consumer-accent);
 }
 
