@@ -123,7 +123,13 @@ async function openAccountMenu(name = 'Ana Souza') {
   await userEvent.click(await screen.findByRole('button', { name: `Conta de ${name}` }));
 }
 
+/** Below 768px, where the sidebar is a drawer. */
+function phone() {
+  window.innerWidth = 375;
+}
+
 afterEach(() => {
+  window.innerWidth = 1024;
   cleanup();
   clearBrandingTheme();
   window.history.pushState({}, '', '/');
@@ -142,9 +148,10 @@ describe('RootLayout', () => {
       await screen.findByRole('complementary', { name: 'Área do consumidor' }),
     );
     expect(sidebar.getByText('ODRCOM')).toBeTruthy();
-    expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
+    expect(sidebar.getByRole('button', { name: 'Conta de Ana Souza' })).toBeTruthy();
     expect(sidebar.queryByRole('link', { name: /Notificações/ })).toBeNull();
-    const toggle = sidebar.getByRole('button', { name: 'Menu lateral' });
+    const header = within(screen.getByRole('banner', { name: 'Cabeçalho da conta' }));
+    const toggle = header.getByRole('button', { name: 'Menu lateral' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     await userEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -189,13 +196,16 @@ describe('RootLayout', () => {
     expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
   });
 
-  it('shows the theme control and the current section in the header', async () => {
+  it('shows the current section in the header and the theme choice in the account menu', async () => {
     stubServer(autenticada);
     renderApp('/reclamacoes/nova');
 
     const header = within(await screen.findByRole('banner', { name: 'Cabeçalho da conta' }));
-    expect(header.getByRole('button', { name: 'Alternar tema' })).toBeTruthy();
     expect(await header.findByText('Nova reclamação')).toBeTruthy();
+    await openAccountMenu();
+    for (const name of ['Claro', 'Escuro', 'Sistema']) {
+      expect(await screen.findByRole('menuitemradio', { name })).toBeTruthy();
+    }
   });
 
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
@@ -339,14 +349,15 @@ describe('RootLayout', () => {
     expect(screen.getByText('Mediadora')).toBeTruthy();
   });
 
-  it('keeps employee navigation permission-filtered in the responsive menu with keyboard access', async () => {
+  it('keeps employee navigation permission-filtered in the drawer with keyboard access', async () => {
+    phone();
     stubServer(equipe(['TICKET_VIEW_ASSIGNED']));
     renderApp();
 
-    const trigger = await screen.findByRole('button', { name: 'Abrir menu de navegação' });
+    const trigger = await screen.findByRole('button', { name: 'Menu lateral' });
     trigger.focus();
     await userEvent.keyboard('{Enter}');
-    const nav = within(await screen.findByRole('navigation', { name: 'Menu principal' }));
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
     expect(await nav.findByRole('link', { name: 'Início' })).toBeTruthy();
     expect(nav.getByRole('link', { name: 'Atendimentos' })).toBeTruthy();
     expect(nav.queryByRole('link', { name: 'Minhas reclamações' })).toBeNull();
@@ -489,7 +500,9 @@ describe('RootLayout', () => {
     expect(
       (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
     ).toBe('page');
-    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('bg-primary/10');
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
+      'aria-[current=page]:bg-sidebar-accent',
+    );
     expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
       'text-(--brand-accent-ink)',
     );
@@ -505,25 +518,21 @@ describe('RootLayout', () => {
     await waitFor(() => expect(document.title).toBe('Entrar · Minha Empresa Ltda'));
   });
 
-  it('collapses everything into a sheet of three sections that closes after a link', async () => {
+  it('holds navigation and account in a drawer that closes after a link', async () => {
+    phone();
     stubServer(autenticada);
     renderApp();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Abrir menu de navegação' }));
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('heading', { name: 'Navegação' })).toBeTruthy();
-    expect(dialog.getByRole('heading', { name: 'Conta' })).toBeTruthy();
-    expect(dialog.getByRole('heading', { name: 'Empresa' })).toBeTruthy();
-    expect(dialog.getByText('Olá, Ana')).toBeTruthy();
-    expect(dialog.getByRole('button', { name: 'Sair' })).toBeTruthy();
-    expect(dialog.getByRole('link', { name: 'Trocar empresa' }).getAttribute('href')).toBe('/');
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu lateral' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Menu' }));
+    expect(dialog.getByRole('complementary', { name: 'Área do consumidor' })).toBeTruthy();
+    expect(dialog.getByRole('button', { name: 'Conta de Ana Souza' })).toBeTruthy();
 
-    const menu = within(screen.getByRole('navigation', { name: 'Menu principal' }));
+    const menu = within(dialog.getByRole('navigation', { name: 'Principal' }));
     await userEvent.click(menu.getByRole('link', { name: 'Nova reclamação' }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole('navigation', { name: 'Menu principal' })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('gives visitors direct public links without the sidebar or mobile sheet', async () => {
