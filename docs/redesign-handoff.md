@@ -13,7 +13,8 @@
 - **Etapa 9 (2026-12-07):** CSS-first, sem biblioteca: `--ease-drawer` no sheet, `--ease-out` na sidebar, sidebar coberta pelo `prefers-reduced-motion`, transições suspensas na troca de tema. O botão já tinha resposta ao toque. `typecheck`, `lint`, `build`, testes verdes. Movimento não conferido no navegador
 - **Etapa 10 (2026-12-07):** matriz marca padrão + `#f59e0b`, `#8b5cf6`, `#ff0000`, `#1e3a8a`, `#fef9c3` (sozinhas, com secundária/fundo `#fef9c3` e com secundária `#1e3a8a`) × claro/escuro. Reprovado e corrigido: (1) `--brand-accent-ink`/`--ring` eram calculados só contra `#ffffff`/`#1c222d`, mas a marca aparece sobre canvas, sidebar, `bg-primary/10`, `--consumer-tint`, `--portal-tint` e `--accent` (no código anterior, 22 dos 32 casos tinham algum par abaixo de 4.5:1, inclusive `text-(--brand-accent-ink)` sobre `--accent` tinturado no escuro); agora `applyBrandingTheme` busca o tom contra todas essas superfícies (4.6:1, folga para a mistura oklab do Tailwind) e, no escuro, `--ring` = `--brand-accent-ink` (antes `= --primary`); (2) `--accent-foreground` claro era 75% da marca e falhava com âmbar: virou `var(--brand-accent-ink)` (marca padrão inalterada); (3) "Tentar de novo" do `QueryError` herdava o vermelho do alerta e ficava em 3.86:1 no escuro: agora `text-foreground`. Teste `features/branding/branding-contrast.test.ts` (32 casos) resolve os tokens do `index.css` sob o branding aplicado e exige 4.5:1 em texto (inclui os 8 `--status-*`) e 3:1 em foco e borda de campo; reprova o código anterior em 22/32. (4) badge "Atrasado" (`SlaBadge`, variante `destructive` do shadcn) dava 3.98:1 no escuro: agora usa `--status-danger-*`. Navegador (Vite + API simulada pelo Playwright, 1280px): contraste medido em todo texto visível contra o fundo composto, nas 32 combinações, em `/` público, `/` e `/reclamacoes` do consumidor e `/atendimentos`, `/administracao` e `/relatorios` do staff; zero reprovações depois das correções (3 e 4 vieram daí). Gates: `typecheck`, `lint`, `build`, web 976/976, API 550 (7 pulados). Não vistos: modais, detalhe do chamado, chat, wizard, fundo da marca escuro no claro e foco medido no navegador (só no teste)
 - **Etapa 11 (2026-12-07):** auditoria de 16 itens (Lupa) conferida no código. Corrigidos: (1) tabela de atendimentos no celular sem rótulo de coluna → `data-label` + `::before`; (2/16) erros do cadastro e do wizard sem anúncio → `role="alert"`, e o cadastro leva o foco ao primeiro campo inválido; (3) botão "Detalhes" com nome sem o texto visível → `Detalhes: <assunto>` (2.5.3); (5) entre 640 e 1071px a tabela rolava num contêiner interno que o teclado não alcançava → a rolagem passou para a região focável `.staff-table-wrap` (10 setas = 400px no navegador); (6) anexo chamado "Ações da mensagem" → "Anexar arquivo"; (7) `tablist` sem `tabpanel` nem setas na assinatura → botões com `aria-pressed`; (8) botão da sidebar trocava o nome e tinha `aria-expanded` → nome fixo "Menu lateral"; (11) `aside` de staff sem nome → "Barra lateral". Descartados: 10 (`th` em `thead` já tem escopo; a região tem nome), 12 (`tabIndex` só no contêiner com rolagem), 13 (nome completo acessível), 15 (o nome contém o título visível), 9 e 14 (boa prática, não falha AA). Não verificado: 4 (semântica de tabela com `display:block` depende do leitor de tela). Fundo de marca escuro no claro reprovava (1.00 a 2.41:1 no texto direto sobre a página): agora `lightModeBackground` só aplica fundo claro, também em `--portal-background`/`--consumer-background`; caso acrescentado ao `branding-contrast.test.ts` (42 casos; os 5 novos reprovam o código anterior). Navegador com a API real local (`SIMULATED`) e os dados de demonstração: 282 telas (público, consumidor, staff e 8 telas de admin, detalhe, chat, wizard com erros, 3 modais) em 375/768/1280/1920px × claro/escuro, sem falha de contraste nem rolagem horizontal; telas contadas só com pelo menos 6 elementos de texto. Gates: `typecheck`, `lint`, `build`, web 988/988, API 550 (7 pulados). Não vistos: diálogo de assinatura e demais modais de staff, leitor de tela real, alvo de toque e zoom de 200%/400%, e em uma combinação do chat de staff o clique em "Conversa" expirou (a tela renderizou)
-- **Próxima etapa:** Etapa 12 (QA final e polimento)
+- **Etapa 12 (2026-12-07):** removidos `ui/code-block`, `lib/highlighter`, `use-highlighted-code`, `layout-width`, `text-badge` e `shiki` (grep sem referências). Corrigido: no hover o botão primário caía a 4.46:1 (claro) e 3.76:1 (escuro); `index.css` agora afasta a cor da do texto. Detalhes no relatório final abaixo
+- **Próxima etapa:** nenhuma; redesign concluído com as ressalvas do relatório final
 
 ## Decisões Aprovadas (Imutáveis sem nova aprovação)
 - **Branch de trabalho:** `feat/authenticated-area-redesign` (nunca commitar direto em `main`)
@@ -21,7 +22,7 @@
 - **Direção Visual & Paleta (Etapa 2):** Evolução de *Warm Paper / Civic Ledger* — Light (`#f5f4f0` canvas, `#eeece6` subtle, `#ffffff` elevated, `#576172` `--ink-muted`, `#8c877c` `--border-input`) e Dark (`#12151c` canvas, `#161a23` subtle, `#1c222d` elevated, `#636e84` `--border-input`), 12 tokens `--chart-*` em `:root` e `.dark` (todos `>= 5.0:1`), tokens de motion `/emil-design-eng` (`--ease-out`, `--ease-in-out`, `--ease-drawer`, `--duration-fast/base/overlay`).
 - **Política Light/Dark × Branding (Etapa 2):**
   - Chave `localStorage`: `'odr-theme'` (`light | dark | system`, default `'system'`) + script anti-FOUC em `apps/web/index.html`.
-  - `backgroundColor` do tenant só aplica no Light Mode (`--background`, `--foreground`, `--brand-light-bg`); em Dark Mode é removido inline e barrado por `.dark .consumer-shell` e `.dark .public-shell`.
+  - `backgroundColor` do tenant só aplica no Light Mode e só se for cor clara (AD-015, aprovada em 2026-12-07) (`--background`, `--foreground`, `--brand-light-bg`); em Dark Mode é removido inline e barrado por `.dark .consumer-shell` e `.dark .public-shell`.
   - `primaryColor` no Dark Mode clareia via busca binária sRGB para `>= 4.5:1` contra `#1c222d`; no Light Mode mantém a cor da marca em `--primary` e escurece `--ring` e `--brand-accent-ink` para `>= 4.5:1` contra `#ffffff`; `contrastForegroundFor` usa fallback `#000000` em mid-tones (ex.: `#8b5cf6`, `#ff0000`) garantindo `>= 4.5:1` nos 216 tons da grade 6×6×6.
   - `secondaryColor` no Dark Mode vira superfície tinturada escura (18% da secundária sobre `#1c222d`) com texto `#f2f1ec`.
 - **Logo ODR aprovada (Paper):** conceito 03 · Fólio Recíproco (2026-12-07; substitui o 02, aprovado por engano). Fontes em `docs/design/logo/`; no código, `PublicMark` e `public/favicon.svg`; wordmark `ODRCOM` na sidebar
@@ -51,7 +52,7 @@
 - [x] Etapa 9 — Microinterações `/emil-design-eng`
 - [x] Etapa 10 — Auditoria Light/Dark × Branding
 - [x] Etapa 11 — Responsividade + WCAG 2.1 AA
-- [ ] Etapa 12 — QA Final & Polimento
+- [x] Etapa 12 — QA Final & Polimento
 
 ## Dívidas, Desvios ou Atenções para Próximas Etapas
 - **Etapa 4, como ficou:** `app/use-sidebar-state.ts` (só o fixado persiste, em `localStorage` `odr-sidebar`), `Sidebar collapsible="icon"` em `root-layout.tsx`, overlay no hover por CSS em `consumer.css`, `src/test-setup.ts` (stub de `matchMedia`). O menu mobile antigo foi mantido (`< 768px`).
@@ -62,3 +63,35 @@
 - **Etapa 4:** alinhar `root-layout.tsx` e `root-layout.test.tsx` ao breakpoint padrão shadcn (`768px` / `md`); hover-overlay não pode chamar `setOpen`; fornecer trigger PT-BR e sobrescrever transições `ease-linear`/`transition-all` via `[data-slot='sidebar-*']`.
 - **Etapa 9:** ajustar `ui/sheet.tsx` via `[data-slot='sheet-content']` para usar `--ease-drawer` (já que `--ease-in-out` customizado em `:root` afeta `.ease-in-out` do Tailwind) e avaliar supressão de transição durante a troca de tema.
 - **Etapa 12:** auditar código/dependências potencialmente ociosas (`shiki`, `ui/code-block`, `app/layout-width.ts`) com grep completo antes de remover qualquer item.
+
+## Relatório Final (2026-12-07)
+
+### Entregue
+- Um design system claro/escuro com branding por empresa em toda a área autenticada; logo Fólio Recíproco.
+- Consumidor (identificado e anônimo): painel próprio e menu limitado ao permitido. Staff, gerente e admin: dashboards por escopo, relatórios em Recharts, 8 telas de administração.
+- Chat ampliado para staff e consumidor (Etapa 6).
+- Dependências: nenhuma adicionada em `apps/web/package.json`; `shiki` removida.
+
+### Bateria técnica
+`typecheck`, `lint`, `build` verdes; web 988/988 (111 arquivos); API 550 (7 pulados). Baseline da Etapa 1: web 881/881, JS 1,054.78 kB, CSS 276.80 kB. Agora: JS 1,476.74 kB (+40%), CSS 272.92 kB.
+Uma execução com `turbo --force` (web e API em paralelo) falhou em 1 teste de `root-layout.test.tsx`; isolado e na suíte web sozinha passou. Intermitente.
+
+### Critérios de conclusão
+- [x] Design system único na área autenticada: auditorias das Etapas 7, 10 e 11
+- [x] Perfis por permissão/escopo: navegação dos 6 perfis no navegador (anônimo com resposta da API simulada); `role.name` só aparece como texto na tela de cargos
+- [x] Sidebar expandida/recolhida/hover/mobile: Etapa 4, `root-layout.test.tsx`; movimento e `prefers-reduced-motion` medidos na Etapa 12 (hover não reconferido agora)
+- [x] Gráficos com dados reais: Etapa 5; 6 gráficos em `/relatorios` do gerente
+- [ ] Chat completo: layout auditado; envio, anexos, WebSocket e IA só por testes automatizados, não no navegador
+- [x] Logo aprovada, com `branding.logoUrl` preservada: Etapa 3
+- [x] Skeletons, vazios, erros e toasts: Etapa 8; toast conferido no navegador
+- [x] Microinterações: Etapa 9; sidebar 140ms, sheet 200ms, troca de tema sem transição
+- [x] Claro/escuro com contraste AA: `branding-contrast.test.ts`, Etapas 10 a 12
+- [ ] Responsividade e acessibilidade: 375 a 1920px sem rolagem horizontal; faltam leitor de tela real, alvo de toque, zoom 200%/400% e aparelho físico
+- [x] `components/ui` sem edição (só a remoção de `code-block`), `router/` intacto, sem `@ts-ignore`/`eslint-disable`/`.skip` novos
+- [x] Modais de staff (assinatura com acordo simulado, setor, categoria, funcionário, cargo): 36 telas, 375 e 1280px, sem corte nem falha de contraste
+
+### Pendências e riscos
+- Bundle em um único arquivo acima de 500 kB: dividir por rota.
+- `/reclamacoes/nova` abre por URL para staff (só `requireAuth`, fora do menu); não conferi se a API recusa o envio. `router/` não mudou no redesign.
+- `prettier --check apps/web/src` aponta 74 arquivos fora do padrão (não é um dos gates).
+- CSV, logout em mobile e diálogo de cancelar o wizard não foram exercitados no navegador.

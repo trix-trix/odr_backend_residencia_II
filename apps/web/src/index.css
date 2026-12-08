@@ -344,6 +344,20 @@
 }
 
 /*
+ * The generated primary button hovers at 80% opacity, which drops its label below 4.5:1. Mixing
+ * away from the label's lightness only raises contrast, whatever the brand colour.
+ */
+@media (hover: hover) {
+  [data-slot='button'].bg-primary:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--primary) 85%,
+      oklch(from var(--primary-foreground) calc(1 - l) 0 0)
+    );
+  }
+}
+
+/*
  * shadcn draws focus as a 3px halo at half the ring colour, about 2:1 against white, below the
  * 3:1 WCAG 1.4.11 asks of a focus indicator. Unlayered, so it beats the generated utilities
  * without editing `components/ui`; invalid fields keep their destructive ring.
