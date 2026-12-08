@@ -113,7 +113,10 @@ function Stars({ score }: { score: number }) {
       {SCORES.map((value) => (
         <StarIcon
           key={value}
-          className={cn('size-5', value <= score ? 'fill-primary text-primary' : 'text-border')}
+          className={cn(
+            'size-5',
+            value <= score ? 'fill-(--brand-accent-ink) text-(--brand-accent-ink)' : 'text-border',
+          )}
         />
       ))}
     </span>
@@ -205,7 +208,7 @@ function SurveyForm({ ticketId }: { ticketId: string }) {
                   className={cn(
                     'size-5',
                     score !== null && value <= score
-                      ? 'fill-primary text-primary'
+                      ? 'fill-(--brand-accent-ink) text-(--brand-accent-ink)'
                       : 'text-muted-foreground',
                   )}
                 />

@@ -6,13 +6,13 @@ import {
   type MediationSettingsResponse,
 } from '@residencia/contracts';
 
-import { BackLink } from '@/components/back-link';
 import { SkeletonGroup } from '@/components/loading';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
+import { SectionHeader } from '@/components/section-header';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,14 +29,12 @@ export function MediationSettingsAdminPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          title="Prazos de mediação"
-          description="Os prazos valem para as mediações encaminhadas e os acordos propostos depois de salvos."
-        />
-      </div>
+    <div className="consumer-stack staff-admin">
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Prazos de mediação"
+        description="Os prazos valem para as mediações encaminhadas e os acordos propostos depois de salvos."
+      />
 
       {settings.isPending && (
         <SkeletonGroup className="flex flex-col gap-4">
@@ -169,17 +167,18 @@ function DeadlinesForm({
       {notice && (
         <div
           role="status"
-          className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm"
+          className="rounded-(--radius-control) border border-(--status-success-border) bg-(--status-success-bg) px-4 py-3 text-sm text-(--status-success-ink)"
         >
           {notice}
         </div>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Prazos em dias corridos</CardTitle>
-          <CardDescription>O padrão é de 10 dias para cada um.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
+      <SurfaceCard as="section" padding="lg">
+        <SectionHeader
+          title="Prazos em dias corridos"
+          description="O padrão é de 10 dias para cada um."
+          bordered
+        />
+        <div className="grid gap-6 md:grid-cols-2">
           {field(
             'responseDays',
             'Prazo para assumir uma mediação',
@@ -194,9 +193,9 @@ function DeadlinesForm({
             acceptanceDays,
             setAcceptanceDays,
           )}
-        </CardContent>
-      </Card>
-      <div>
+        </div>
+      </SurfaceCard>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-(--border-subtle) pt-4">
         <Button type="submit" disabled={update.isPending}>
           {update.isPending ? 'Salvando…' : 'Salvar prazos'}
         </Button>

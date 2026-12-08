@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckIcon } from 'lucide-react';
 import { detectOffensiveLanguage } from '@residencia/contracts';
 
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ComplaintAssistant } from '@/features/ai/components/complaint-assistant';
@@ -209,14 +210,13 @@ function WizardRun({
 
   return (
     <section className="consumer-stack consumer-wizard">
-      <PageHeading
+      <PageHeader
         title="Nova reclamação"
         description="Registre uma reclamação ou denúncia e acompanhe pelo portal."
-        className="consumer-page-title"
       />
       <Stepper current={step} />
 
-      <div className="consumer-surface consumer-form-panel consumer-stack">
+      <SurfaceCard padding="none" className="consumer-form-panel consumer-stack">
         <div ref={stepRef} tabIndex={-1} className="min-w-0 outline-none">
           {step === 'problem' && (
             <>
@@ -270,7 +270,7 @@ function WizardRun({
           </Alert>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border-subtle) pt-4">
           <div className="flex gap-3">
             <Button type="button" variant="outline" disabled={stepIndex === 0} onClick={goBack}>
               Voltar
@@ -289,7 +289,7 @@ function WizardRun({
             </Button>
           )}
         </div>
-      </div>
+      </SurfaceCard>
 
       <CancelRegistrationDialog
         open={cancelOpen}

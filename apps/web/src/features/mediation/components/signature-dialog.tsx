@@ -1,10 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import {
-  ExternalLinkIcon,
-  FileDownIcon,
-  FileUpIcon,
-  ShieldCheckIcon,
-} from 'lucide-react';
+import { ExternalLinkIcon, FileDownIcon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
 
 import type { AgreementParty, AgreementResponse } from '@residencia/contracts';
 
@@ -113,21 +108,21 @@ export function SignatureDialog({
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldCheckIcon aria-hidden="true" className="size-5 text-primary" />
+            <ShieldCheckIcon aria-hidden="true" className="size-5 text-(--brand-accent-ink)" />
             Assinar acordo
           </DialogTitle>
           <DialogDescription>
             Você está assinando como <strong>{agreementPartyLabels[party]}</strong>. Escolha entre a
-            assinatura eletrônica interna ou o envio do PDF assinado no Gov.br / certificado
-            digital (PAdES).
+            assinatura eletrônica interna ou o envio do PDF assinado no Gov.br / certificado digital
+            (PAdES).
           </DialogDescription>
         </DialogHeader>
 
-        <div role="tablist" aria-label="Método de assinatura" className="grid grid-cols-2 gap-2">
+        {/* Toggle buttons, not tabs: there is no tabpanel or arrow-key handling to back a tablist. */}
+        <div role="group" aria-label="Método de assinatura" className="grid grid-cols-2 gap-2">
           <Button
             type="button"
-            role="tab"
-            aria-selected={mode === 'INTERNAL'}
+            aria-pressed={mode === 'INTERNAL'}
             variant={mode === 'INTERNAL' ? 'default' : 'outline'}
             size="sm"
             onClick={() => {
@@ -139,8 +134,7 @@ export function SignatureDialog({
           </Button>
           <Button
             type="button"
-            role="tab"
-            aria-selected={mode === 'EXTERNAL_PDF'}
+            aria-pressed={mode === 'EXTERNAL_PDF'}
             variant={mode === 'EXTERNAL_PDF' ? 'default' : 'outline'}
             size="sm"
             onClick={() => {
@@ -166,9 +160,7 @@ export function SignatureDialog({
           {mode === 'EXTERNAL_PDF' ? (
             <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3 text-xs">
               <div className="flex flex-col gap-1">
-                <span className="font-medium text-foreground">
-                  1. Baixe o termo oficial em PDF
-                </span>
+                <span className="font-medium text-foreground">1. Baixe o termo oficial em PDF</span>
                 <a
                   href={agreementPdfUrl(agreement.id)}
                   target="_blank"
@@ -188,7 +180,7 @@ export function SignatureDialog({
                   href="https://assinador.iti.br"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex w-fit items-center gap-1 font-medium text-primary underline"
+                  className="inline-flex w-fit items-center gap-1 font-medium text-(--brand-accent-ink) underline"
                 >
                   Abrir Assinador Gov.br (assinador.iti.br)
                   <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

@@ -11,6 +11,7 @@ import {
 import { useState } from 'react';
 
 import { PortalArtwork, PublicAuthPanel, PublicMark } from '@/components/public/public-ui';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -114,18 +115,21 @@ export function CompanyEntry({
             <PublicMark />
             <span>ODRCOM Residência</span>
           </a>
-          {!signup && (
-            <a
-              href="/cadastro-empresa"
-              className={buttonVariants({
-                variant: 'outline',
-                className: 'public-button public-outline',
-              })}
-            >
-              <Building2Icon aria-hidden="true" />
-              Cadastrar empresa
-            </a>
-          )}
+          <div className="flex items-center gap-2">
+            {!signup && (
+              <a
+                href="/cadastro-empresa"
+                className={buttonVariants({
+                  variant: 'outline',
+                  className: 'public-button public-outline',
+                })}
+              >
+                <Building2Icon aria-hidden="true" />
+                Cadastrar empresa
+              </a>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
       </header>
       <main id="conteudo" tabIndex={-1} className="flex flex-1 flex-col outline-none">

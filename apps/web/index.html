@@ -5,6 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ODR</title>
+    <script>
+      // Applies the saved theme (ThemeProvider, key "odr-theme") before the first paint, so dark
+      // mode does not flash light. Blocked storage falls back to "system", as the provider does.
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('odr-theme');
+        } catch (e) {}
+        try {
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -128,6 +128,7 @@ afterEach(() => {
   clearBrandingTheme();
   window.history.pushState({}, '', '/');
   document.title = '';
+  localStorage.clear();
   vi.unstubAllGlobals();
   resetCsrfToken();
 });
@@ -140,16 +141,61 @@ describe('RootLayout', () => {
     const sidebar = within(
       await screen.findByRole('complementary', { name: 'Área do consumidor' }),
     );
-    expect(sidebar.getByText('ODR')).toBeTruthy();
+    expect(sidebar.getByText('ODRCOM')).toBeTruthy();
     expect(sidebar.getByRole('button', { name: 'Sair' })).toBeTruthy();
     expect(sidebar.queryByRole('link', { name: /Notificações/ })).toBeNull();
-    await userEvent.click(sidebar.getByRole('button', { name: 'Recolher menu lateral' }));
-    expect(
-      sidebar.getByRole('button', { name: 'Expandir menu lateral' }).getAttribute('aria-expanded'),
-    ).toBe('false');
-    expect(sidebar.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('title')).toBe(
-      'Minhas reclamações',
-    );
+    const toggle = sidebar.getByRole('button', { name: 'Menu lateral' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(sidebar.getByRole('link', { name: 'Minhas reclamações' })).toBeTruthy();
+    expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
+  });
+
+  it('starts collapsed when that was the last choice, and Ctrl+B pins it open', async () => {
+    localStorage.setItem('odr-sidebar', 'collapsed');
+    stubServer(autenticada);
+    renderApp();
+
+    const toggle = await screen.findByRole('button', { name: 'Menu lateral' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.keyboard('{Control>}b{/Control}');
+    await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
+    expect(localStorage.getItem('odr-sidebar')).toBe('expanded');
+  });
+
+  it.each([
+    ['a mouse', true, 'false'],
+    ['a touch screen', false, 'true'],
+  ])('previews the collapsed sidebar on hover only with %s', async (_, fine, collapsed) => {
+    localStorage.setItem('odr-sidebar', 'collapsed');
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: fine && media.includes('hover'),
+      media,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    stubServer(autenticada);
+    renderApp();
+
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
+    await userEvent.hover(sidebar);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(sidebar.getAttribute('data-collapsed')).toBe(collapsed);
+
+    await userEvent.unhover(sidebar);
+    await waitFor(() => expect(sidebar.getAttribute('data-collapsed')).toBe('true'));
+    // Hovering is a preview: the pinned choice stays.
+    expect(localStorage.getItem('odr-sidebar')).toBe('collapsed');
+  });
+
+  it('shows the theme control and the current section in the header', async () => {
+    stubServer(autenticada);
+    renderApp('/reclamacoes/nova');
+
+    const header = within(await screen.findByRole('banner', { name: 'Cabeçalho da conta' }));
+    expect(header.getByRole('button', { name: 'Alternar tema' })).toBeTruthy();
+    expect(await header.findByText('Nova reclamação')).toBeTruthy();
   });
 
   it('offers sign-in and sign-up to a visitor, with no navigation and no sign-out', async () => {
@@ -444,7 +490,9 @@ describe('RootLayout', () => {
       (await nav.findByRole('link', { name: 'Nova reclamação' })).getAttribute('aria-current'),
     ).toBe('page');
     expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('bg-primary/10');
-    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain('text-primary');
+    expect(nav.getByRole('link', { name: 'Nova reclamação' }).className).toContain(
+      'text-(--brand-accent-ink)',
+    );
     expect(
       nav.getByRole('link', { name: 'Minhas reclamações' }).getAttribute('aria-current'),
     ).toBeNull();
@@ -578,13 +626,13 @@ describe('RootLayout', () => {
     });
     renderApp();
 
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
     const logo = await within(sidebar).findByAltText('Logo de Minha Empresa Ltda');
     expect(logo.getAttribute('src')).toBe('https://cdn.exemplo.com.br/logo.png');
-    expect(within(sidebar).queryByText('ODR')).toBeNull();
+    expect(within(sidebar).queryByText('ODRCOM')).toBeNull();
 
     fireEvent.error(logo);
-    expect(await within(sidebar).findByText('ODR')).toBeTruthy();
+    expect(await within(sidebar).findByText('ODRCOM')).toBeTruthy();
   });
 
   it('ignores unsafe non-http logo URLs and keeps the default ODR mark', async () => {
@@ -602,8 +650,8 @@ describe('RootLayout', () => {
     });
     renderApp();
 
-    const sidebar = await screen.findByRole('complementary');
-    await waitFor(() => expect(within(sidebar).getByText('ODR')).toBeTruthy());
+    const sidebar = await screen.findByRole('complementary', { name: 'Área do consumidor' });
+    await waitFor(() => expect(within(sidebar).getByText('ODRCOM')).toBeTruthy());
     expect(within(sidebar).queryByRole('img')).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { ClockIcon, HandshakeIcon, InboxIcon, StarIcon, type LucideIcon } from 'lucide-react';
+import { StarIcon } from 'lucide-react';
 
 import type { DashboardResponse } from '@residencia/contracts';
 
@@ -15,23 +15,19 @@ interface KpiCardProps {
   title: string;
   value: string | number;
   caption?: string;
-  icon: LucideIcon;
   rating?: number | null;
 }
 
-function KpiCard({ title, value, caption, icon: Icon, rating }: KpiCardProps) {
+function KpiCard({ title, value, caption, rating }: KpiCardProps) {
   return (
     <Card className="consumer-surface">
-      <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+      <CardHeader className="pb-2">
         <h2 className="font-heading text-sm font-medium text-muted-foreground">{title}</h2>
-        <span className="consumer-icon">
-          <Icon aria-hidden="true" className="size-4" />
-        </span>
       </CardHeader>
       <CardContent className="flex flex-col gap-1">
         <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
         {typeof rating === 'number' && Number.isFinite(rating) && (
-          <div className="flex gap-1 text-amber-700" aria-hidden>
+          <div className="flex gap-1 text-[var(--status-warn-ink)]" aria-hidden>
             {[0, 1, 2, 3, 4].map((index) => {
               const fill = Math.max(0, Math.min(1, rating - index)) * 100;
               return (
@@ -55,23 +51,17 @@ function KpiCard({ title, value, caption, icon: Icon, rating }: KpiCardProps) {
 export function KpiSummaryGrid({ data }: { data: DashboardResponse }) {
   return (
     <section aria-label="Indicadores principais" className="staff-kpi-grid">
-      <KpiCard title="Total de chamados" value={data.total} icon={InboxIcon} />
+      <KpiCard title="Total de chamados" value={data.total} />
       <KpiCard
         title="Tempo médio de 1ª resposta"
         value={formatDuration(data.avgResponseTimeSeconds)}
-        icon={ClockIcon}
       />
-      <KpiCard
-        title="Taxa de acordo"
-        value={formatPercent(data.agreementRate)}
-        icon={HandshakeIcon}
-      />
+      <KpiCard title="Taxa de acordo" value={formatPercent(data.agreementRate)} />
       <KpiCard
         title="Satisfação média"
         value={formatSatisfactionScore(data.satisfaction.average)}
         rating={data.satisfaction.average}
         caption={formatSatisfactionResponses(data.satisfaction.responses)}
-        icon={StarIcon}
       />
     </section>
   );

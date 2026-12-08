@@ -48,10 +48,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
+import { Sidebar, SidebarProvider } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
-import { isSafeHttpUrl, isValidHexColor } from '@/features/branding/apply-branding';
+import {
+  isSafeHttpUrl,
+  isValidHexColor,
+  lightModeBackground,
+} from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
@@ -64,6 +71,7 @@ import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 import { DocumentTitle } from './document-title';
+import { useSidebarState } from './use-sidebar-state';
 
 type NavTarget =
   | '/'
@@ -86,7 +94,7 @@ interface NavEntry {
 }
 
 const linkClass =
-  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary';
+  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-(--brand-accent-ink)';
 
 /** The primary navigation for an account, following its permissions and never its cargo. */
 function navigationFor(account: AccountResponse | null): NavEntry[] {
@@ -204,7 +212,7 @@ function AccountMenu({
       >
         <span
           aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-(--brand-accent-ink)"
         >
           {accountInitials(displayName)}
         </span>
@@ -234,11 +242,7 @@ function AccountMenu({
 }
 
 function SectionHeading({ children }: { children: string }) {
-  return (
-    <h2 className="px-2.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-      {children}
-    </h2>
-  );
+  return <h2 className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">{children}</h2>;
 }
 
 function PrimaryNavigation({
@@ -270,19 +274,28 @@ function PrimaryNavigation({
         .map(({ name, links }) => (
           <div key={name} className="flex flex-col gap-1">
             {name && !collapsed && <p className="staff-nav-heading">{name}</p>}
-            {links.map(({ to, label, icon: Icon, exact }) => (
-              <Link
-                key={to}
-                to={to}
-                activeOptions={{ exact: exact ?? false }}
-                className={cn(linkClass, consumer && 'consumer-nav-link')}
-                title={collapsed ? label : undefined}
-                onClick={onNavigate}
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
-              </Link>
-            ))}
+            {links.map(({ to, label, icon: Icon, exact }) => {
+              const link = (
+                <Link
+                  key={to}
+                  to={to}
+                  activeOptions={{ exact: exact ?? false }}
+                  className={cn(linkClass, consumer && 'consumer-nav-link')}
+                  onClick={onNavigate}
+                >
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
+                </Link>
+              );
+              return collapsed ? (
+                <Tooltip key={to}>
+                  <TooltipTrigger render={link} />
+                  <TooltipContent side="right">{label}</TooltipContent>
+                </Tooltip>
+              ) : (
+                link
+              );
+            })}
           </div>
         ))}
     </nav>
@@ -307,7 +320,7 @@ function MobileMenu({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        render={<Button variant="outline" size="icon" className="lg:hidden" />}
+        render={<Button variant="outline" size="icon" className="md:hidden" />}
         aria-label="Abrir menu de navegação"
       >
         <MenuIcon aria-hidden="true" />
@@ -376,7 +389,8 @@ export function RootLayout() {
   const branding = usePublicBranding();
   const logout = useLogout();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(false);
+  const sidebar = useSidebarState();
+  const collapsed = !sidebar.expanded;
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [footerDialog, setFooterDialog] = useState<'terms' | 'support' | null>(null);
 
@@ -385,6 +399,7 @@ export function RootLayout() {
   useNotificationStream(account);
   const visitor = data !== undefined && !data.authenticated;
   const routeId = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const onPortal = routeId === '/';
   const redesigned =
     visitor &&
@@ -404,29 +419,24 @@ export function RootLayout() {
     (entry) => canStart || entry.to !== '/reclamacoes/nova',
   );
 
+  // The last match wins, so /reclamacoes/nova is not titled as the list above it.
+  const section = pathname.startsWith('/notificacoes')
+    ? 'Notificações'
+    : entries.findLast(({ to }) => (to === '/' ? pathname === '/' : pathname.startsWith(to)))
+        ?.label;
+
   const brandingData = branding.data;
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
+  const pageBackground = lightModeBackground(brandingData?.backgroundColor);
   const publicTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
     ...(isValidHexColor(brandingData?.secondaryColor) && {
       '--portal-art-accent': 'var(--secondary)',
       '--portal-art-accent-foreground': 'var(--secondary-foreground)',
     }),
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--portal-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--portal-background': pageBackground }),
   } as CSSProperties;
   const consumerTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--consumer-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--consumer-background': pageBackground }),
   } as CSSProperties;
   const logoUrl = brandingData?.logoUrl ?? null;
   const showLogo = logoUrl !== null && isSafeHttpUrl(logoUrl) && failedLogoUrl !== logoUrl;
@@ -447,7 +457,13 @@ export function RootLayout() {
   }
 
   return (
-    <div
+    // Ctrl/Cmd+B comes with the provider; its open state follows ours, never the other way round.
+    <SidebarProvider
+      open={sidebar.expanded}
+      onOpenChange={() => {
+        if (authenticated) sidebar.toggle();
+      }}
+      data-hover-open={sidebar.overlay}
       className={cn(
         'flex min-h-svh',
         visitor
@@ -456,7 +472,13 @@ export function RootLayout() {
             ? cn('consumer-shell', employee && 'staff-shell')
             : 'bg-muted',
       )}
-      style={visitor ? publicTheme : authenticated ? consumerTheme : undefined}
+      style={
+        {
+          '--sidebar-width': '15rem',
+          '--sidebar-width-icon': '4.5rem',
+          ...(visitor ? publicTheme : authenticated ? consumerTheme : undefined),
+        } as CSSProperties
+      }
     >
       <a
         href="#conteudo"
@@ -468,69 +490,84 @@ export function RootLayout() {
       <CompanyBrandingEffect />
 
       {authenticated ? (
-        <aside
-          className="consumer-sidebar"
-          data-collapsed={collapsed}
-          aria-label={consumer ? 'Área do consumidor' : 'Área de funcionários'}
-        >
-          <div className="consumer-sidebar-brand">
-            <div className="flex min-w-0 items-center gap-3">
-              {showLogo ? (
-                <img
-                  src={logoUrl}
-                  alt={`Logo de ${companyDisplayName ?? 'empresa'}`}
-                  onError={() => setFailedLogoUrl(logoUrl)}
-                  className="max-h-10 max-w-full rounded-md bg-white p-1 object-contain"
-                />
-              ) : (
-                <span className="flex min-w-0 items-center gap-2">
-                  <PublicMark />
-                  <strong className={collapsed ? 'sr-only' : 'text-lg'}>ODR</strong>
-                </span>
+        <Sidebar collapsible="icon">
+          <aside
+            className="consumer-sidebar"
+            data-collapsed={collapsed}
+            aria-label={consumer ? 'Área do consumidor' : 'Área de funcionários'}
+            onPointerEnter={(event) => sidebar.hover(true, event.pointerType)}
+            onPointerLeave={(event) => sidebar.hover(false, event.pointerType)}
+          >
+            <div className="consumer-sidebar-brand">
+              <div className="flex min-w-0 items-center gap-3">
+                {showLogo ? (
+                  <img
+                    src={logoUrl}
+                    alt={`Logo de ${companyDisplayName ?? 'empresa'}`}
+                    onError={() => setFailedLogoUrl(logoUrl)}
+                    className="max-h-10 max-w-full rounded-md bg-white p-1 object-contain"
+                  />
+                ) : (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <PublicMark />
+                    <strong
+                      className={collapsed ? 'sr-only' : 'text-lg font-semibold tracking-[0.06em]'}
+                    >
+                      ODRCOM
+                    </strong>
+                  </span>
+                )}
+              </div>
+              {!collapsed && (
+                <p className="text-xs font-medium text-muted-foreground">
+                  {consumer ? 'Área do consumidor' : 'Área de funcionários'}
+                </p>
               )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="consumer-sidebar-toggle"
+                aria-label="Menu lateral"
+                aria-expanded={sidebar.pinned}
+                aria-controls="consumer-primary-navigation"
+                title={sidebar.pinned ? 'Recolher menu lateral' : 'Expandir menu lateral'}
+                onClick={sidebar.toggle}
+              >
+                {sidebar.pinned ? (
+                  <PanelLeftCloseIcon aria-hidden />
+                ) : (
+                  <PanelLeftOpenIcon aria-hidden />
+                )}
+              </Button>
             </div>
-            {!collapsed && (
-              <p className="text-sm text-slate-200">
-                {consumer ? 'Área do consumidor' : 'Área de funcionários'}
-              </p>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="consumer-sidebar-toggle"
-              aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-              aria-expanded={!collapsed}
-              aria-controls="consumer-primary-navigation"
-              title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-              onClick={() => setCollapsed((current) => !current)}
-            >
-              {collapsed ? <PanelLeftOpenIcon aria-hidden /> : <PanelLeftCloseIcon aria-hidden />}
-            </Button>
-          </div>
-          <div id="consumer-primary-navigation" className="min-h-0 flex-1 overflow-y-auto p-3">
-            <PrimaryNavigation
-              entries={entries}
-              consumer
-              collapsed={collapsed}
-              grouped={employee}
-            />
-          </div>
-          <div className="border-t border-white/15 p-3">
-            <Button
-              variant="ghost"
-              className="consumer-nav-link w-full"
-              disabled={logout.isPending}
-              onClick={signOut}
-              title="Sair"
-            >
-              <LogOutIcon aria-hidden />
-              <span className={collapsed ? 'sr-only' : undefined}>Sair</span>
-            </Button>
-          </div>
-        </aside>
+            <div id="consumer-primary-navigation" className="min-h-0 flex-1 overflow-y-auto p-3">
+              <PrimaryNavigation
+                entries={entries}
+                consumer
+                collapsed={collapsed}
+                grouped={employee}
+              />
+            </div>
+            <div className="border-t border-border p-3">
+              <Button
+                variant="ghost"
+                className="consumer-nav-link w-full"
+                disabled={logout.isPending}
+                onClick={signOut}
+                title="Sair"
+              >
+                <LogOutIcon aria-hidden />
+                <span className={collapsed ? 'sr-only' : undefined}>Sair</span>
+              </Button>
+            </div>
+          </aside>
+        </Sidebar>
       ) : (
         !visitor && (
-          <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
+          <aside
+            aria-label="Barra lateral"
+            className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+          >
             <div className="flex h-16 items-center gap-3 border-b px-6">
               {showLogo ? (
                 <img
@@ -544,7 +581,9 @@ export function RootLayout() {
                   <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                     O
                   </span>
-                  <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+                  <span className="text-lg font-bold tracking-tight text-(--brand-accent-ink)">
+                    ODR
+                  </span>
                 </>
               )}
             </div>
@@ -592,16 +631,19 @@ export function RootLayout() {
                 )}
                 <span>{companyDisplayName ?? data.company.name}</span>
               </Link>
-              {onPortal && (
-                <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <Link to="/entrar" className="public-link">
-                    Entrar
-                  </Link>
-                  <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
-                    Criar conta
-                  </Link>
-                </nav>
-              )}
+              <div className="flex items-center gap-2">
+                {onPortal && (
+                  <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <Link to="/entrar" className="public-link">
+                      Entrar
+                    </Link>
+                    <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
+                      Criar conta
+                    </Link>
+                  </nav>
+                )}
+                <ThemeToggle />
+              </div>
             </div>
           </header>
         ) : (
@@ -618,31 +660,30 @@ export function RootLayout() {
                   onSignOut={signOut}
                 />
               ) : null}
-              <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <CompanyGroup
                   displayName={authenticated ? companyDisplayName : undefined}
                   logoUrl={authenticated && showLogo ? logoUrl : null}
                   onLogoError={() => setFailedLogoUrl(logoUrl)}
                 />
+                {authenticated && section ? (
+                  <span className="hidden truncate border-l pl-3 text-sm text-muted-foreground lg:block">
+                    {section}
+                  </span>
+                ) : null}
               </div>
 
-              <div
-                className={cn(
-                  'shrink-0 items-center gap-2',
-                  authenticated ? 'flex' : 'hidden lg:flex',
-                )}
-              >
+              <div className="flex shrink-0 items-center gap-2">
+                {account !== null ? <NotificationsLink variant="icon" /> : null}
+                <ThemeToggle />
                 {account !== null ? (
-                  <>
-                    <NotificationsLink variant="icon" />
-                    <AccountMenu
-                      account={account}
-                      signingOut={logout.isPending}
-                      onSignOut={signOut}
-                    />
-                  </>
+                  <AccountMenu
+                    account={account}
+                    signingOut={logout.isPending}
+                    onSignOut={signOut}
+                  />
                 ) : session.isPending ? (
-                  <Skeleton aria-hidden="true" className="h-7 w-24" />
+                  <Skeleton aria-hidden="true" className="hidden h-7 w-24 lg:block" />
                 ) : null}
               </div>
 
@@ -767,6 +808,6 @@ export function RootLayout() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </SidebarProvider>
   );
 }

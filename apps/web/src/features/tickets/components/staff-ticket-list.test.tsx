@@ -92,7 +92,8 @@ describe('StaffTicketList', () => {
     expect(screen.getByText('Cobrança duplicada')).toBeTruthy();
     const status = screen.getByText(ticketStatusLabels.IN_SERVICE);
     expect(status).toBeTruthy();
-    expect(status.className).toContain('bg-blue-50');
+    expect(status.getAttribute('data-tone')).toBe('active');
+    expect(status.className).toContain('var(--status-active-bg)');
     expect(screen.getByText('Prioridade Alta')).toBeTruthy();
     expect(screen.getByText('Reclamação')).toBeTruthy();
     expect(screen.getByText('Denúncia')).toBeTruthy();
@@ -121,7 +122,7 @@ describe('StaffTicketList', () => {
     renderList();
 
     const header = screen.getByRole('columnheader', { name: 'Ação' });
-    const action = screen.getByRole('button', { name: 'Ver atendimento: Cobrança duplicada' });
+    const action = screen.getByRole('button', { name: 'Detalhes: Cobrança duplicada' });
     const cell = action.closest('td');
 
     expect(header.className).toContain('staff-table-action');
@@ -170,7 +171,7 @@ describe('StaffTicketList', () => {
   it('calls onOpen with the ticket that was clicked', () => {
     const { onOpen } = renderList();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver atendimento: Produto com defeito' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Detalhes: Produto com defeito' }));
 
     expect(onOpen).toHaveBeenCalledWith(second);
   });

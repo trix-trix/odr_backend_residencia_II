@@ -1,10 +1,11 @@
-import type { AccountResponse, TicketStatus, TicketSummary } from '@residencia/contracts';
+import type { AccountResponse, TicketSummary } from '@residencia/contracts';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRightIcon, InboxIcon } from 'lucide-react';
 
 import { SkeletonGroup } from '@/components/loading';
-import { Button } from '@/components/ui/button';
 import { QueryError } from '@/components/query-error';
+import { SurfaceCard } from '@/components/surface-card';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -21,16 +22,6 @@ import { ticketTypeLabels } from '@/lib/labels';
 
 import { SlaBadge } from './sla-badge';
 import { PriorityBadge, StatusBadge } from './status-badge';
-
-const statusBadgeClasses: Record<TicketStatus, string> = {
-  SUBMITTED: 'border-sky-200 bg-sky-50 text-sky-800',
-  ROUTED: 'border-cyan-200 bg-cyan-50 text-cyan-800',
-  IN_SERVICE: 'border-blue-200 bg-blue-50 text-blue-800',
-  IN_NEGOTIATION: 'border-indigo-200 bg-indigo-50 text-indigo-800',
-  IN_MEDIATION: 'border-violet-200 bg-violet-50 text-violet-800',
-  RESOLVED: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  CLOSED: 'border-slate-200 bg-slate-100 text-slate-700',
-};
 
 type StaffTicketListProps = {
   tickets: readonly TicketSummary[];
@@ -57,56 +48,56 @@ export function StaffTicketList({
 }: StaffTicketListProps) {
   if (loading) {
     return (
-      <SkeletonGroup
-        label="Carregando atendimentos…"
-        className="overflow-hidden rounded-xl border bg-card shadow-sm"
-      >
-        <div className="flex h-12 items-center gap-4 border-b bg-muted/30 px-4">
-          {[24, 32, 20, 24, 28].map((width, index) => (
-            <Skeleton key={index} className="h-3" style={{ width: `${width * 0.25}rem` }} />
-          ))}
-        </div>
-        <div className="flex flex-col divide-y">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex h-16 items-center gap-4 border-b px-4 last:border-0">
-              {[32, 48, 24, 28, 20].map((width, index) => (
-                <Skeleton key={index} className="h-4" style={{ width: `${width * 0.25}rem` }} />
-              ))}
-            </div>
-          ))}
-        </div>
-      </SkeletonGroup>
+      <SurfaceCard padding="none" className="overflow-hidden">
+        <SkeletonGroup label="Carregando atendimentos…">
+          <div className="flex h-12 items-center gap-4 border-b border-(--border-subtle) bg-(--surface-subtle) px-4">
+            {[24, 32, 20, 24, 28].map((width, index) => (
+              <Skeleton key={index} className="h-3" style={{ width: `${width * 0.25}rem` }} />
+            ))}
+          </div>
+          <div className="flex flex-col divide-y divide-(--border-subtle)">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex h-16 items-center gap-4 px-4">
+                {[32, 48, 24, 28, 20].map((width, index) => (
+                  <Skeleton key={index} className="h-4" style={{ width: `${width * 0.25}rem` }} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </SkeletonGroup>
+      </SurfaceCard>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
       {error ? (
-        <div className="rounded-xl border bg-card p-5 shadow-sm">
+        <SurfaceCard padding="md">
           <QueryError message={error} onRetry={onRetry} />
-        </div>
+        </SurfaceCard>
       ) : null}
 
       {tickets.length === 0 && !error ? (
-        <div className="rounded-xl border bg-card p-5 shadow-sm">
+        <SurfaceCard padding="md">
           <Empty>
             <span className="consumer-icon">
               <InboxIcon aria-hidden />
             </span>
             <EmptyDescription>{emptyMessage}</EmptyDescription>
           </Empty>
-        </div>
+        </SurfaceCard>
       ) : null}
 
       {tickets.length > 0 ? (
-        <div
+        <SurfaceCard
           role="region"
           aria-label="Tabela de atendimentos"
           tabIndex={0}
-          className="consumer-surface staff-table-wrap"
+          padding="none"
+          className="staff-table-wrap"
         >
           <Table className="staff-ticket-table">
-            <TableHeader className="bg-muted/30">
+            <TableHeader className="bg-(--surface-subtle)">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="h-12 px-4 text-xs font-semibold tracking-wide text-muted-foreground">
                   Protocolo
@@ -146,35 +137,36 @@ export function StaffTicketList({
             <TableBody>
               {tickets.map((ticket) => (
                 <TableRow key={ticket.id} className="group">
-                  <TableCell className="px-4 py-3 font-mono text-xs font-medium text-primary">
+                  <TableCell className="px-4 py-3 font-mono text-xs font-medium text-(--brand-accent-ink)">
                     {ticket.trackingCode}
                   </TableCell>
-                  <TableCell className="py-3 text-muted-foreground">
+                  <TableCell data-label="Tipo" className="py-3 text-muted-foreground">
                     {ticketTypeLabels[ticket.type]}
                   </TableCell>
                   <TableCell className="max-w-80 whitespace-normal wrap-anywhere py-3 font-medium leading-snug">
                     {ticket.problem}
                   </TableCell>
-                  <TableCell className="max-w-56 whitespace-normal py-3 text-muted-foreground">
+                  <TableCell
+                    data-label="Categoria"
+                    className="max-w-56 whitespace-normal py-3 text-muted-foreground"
+                  >
                     {ticket.categoryName}
                   </TableCell>
-                  <TableCell className="min-w-36 py-3">
+                  <TableCell data-label="Prioridade" className="min-w-36 py-3">
                     {ticket.priority !== null ? (
                       <PriorityBadge priority={ticket.priority} />
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="min-w-40 py-3">
-                    <StatusBadge
-                      status={ticket.status}
-                      className={statusBadgeClasses[ticket.status]}
-                    />
+                  <TableCell data-label="Situação" className="min-w-40 py-3">
+                    <StatusBadge status={ticket.status} />
                   </TableCell>
-                  <TableCell className="min-w-36 py-3">
+                  <TableCell data-label="Prazo (SLA)" className="min-w-36 py-3">
                     <SlaBadge status={ticket.slaStatus} />
                   </TableCell>
                   <TableCell
+                    data-label="Atribuição"
                     className={`py-3 ${ticket.assigneeId === null ? 'text-muted-foreground' : ''}`}
                   >
                     {ticket.assigneeId === null
@@ -183,54 +175,58 @@ export function StaffTicketList({
                         ? (account?.name ?? 'Você')
                         : (names?.get(ticket.assigneeId) ?? 'Responsável definido')}
                   </TableCell>
-                  <TableCell className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground">
-                    {ticket.sectorId !== null && <span className="sm:hidden">Setor: </span>}
+                  <TableCell
+                    data-label="Setor"
+                    className="max-w-44 whitespace-normal wrap-anywhere py-3 text-muted-foreground"
+                  >
                     {ticket.sectorId === null
                       ? 'Sem setor'
                       : (sectorNames?.get(ticket.sectorId) ?? 'Setor definido')}
                   </TableCell>
-                  <TableCell className="py-3 text-muted-foreground">
+                  <TableCell data-label="Atualizado" className="py-3 text-muted-foreground">
                     {formatDateTime(ticket.updatedAt)}
                   </TableCell>
                   <TableCell className="staff-table-action min-w-32 px-4 py-3 text-right group-hover:bg-muted">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Ver atendimento: ${ticket.problem}`}
-                      onClick={() => onOpen(ticket)}
-                      className="text-primary"
-                    >
-                      <span>Detalhes</span>
-                      <ArrowUpRightIcon aria-hidden="true" />
-                    </Button>
-                    {account &&
-                      conversationReadOnlyReason(
-                        {
-                          status: ticket.status,
-                          assignee: ticket.assigneeId
-                            ? { id: ticket.assigneeId, kind: 'EMPLOYEE', name: null }
-                            : null,
-                        },
-                        account,
-                      ) === null && (
-                        <Link
-                          to="/atendimentos/$ticketId/responder"
-                          params={{ ticketId: ticket.id }}
-                          className="consumer-text-link inline-flex px-2 py-1"
-                        >
-                          Responder
-                        </Link>
-                      )}
+                    <div className="flex flex-wrap items-center justify-start gap-1 sm:justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Detalhes: ${ticket.problem}`}
+                        onClick={() => onOpen(ticket)}
+                        className="text-(--brand-accent-ink)"
+                      >
+                        <span>Detalhes</span>
+                        <ArrowUpRightIcon aria-hidden="true" />
+                      </Button>
+                      {account &&
+                        conversationReadOnlyReason(
+                          {
+                            status: ticket.status,
+                            assignee: ticket.assigneeId
+                              ? { id: ticket.assigneeId, kind: 'EMPLOYEE', name: null }
+                              : null,
+                          },
+                          account,
+                        ) === null && (
+                          <Link
+                            to="/atendimentos/$ticketId/responder"
+                            params={{ ticketId: ticket.id }}
+                            className="consumer-text-link inline-flex px-2 py-1"
+                          >
+                            Responder
+                          </Link>
+                        )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="hidden border-t px-4 py-2 text-xs text-muted-foreground sm:block 2xl:hidden">
+          <p className="hidden border-t border-(--border-subtle) px-4 py-2 text-xs text-muted-foreground sm:block 2xl:hidden">
             Deslize a tabela horizontalmente para consultar as demais colunas.
           </p>
-        </div>
+        </SurfaceCard>
       ) : null}
     </div>
   );

@@ -55,7 +55,7 @@ export function DetailsStep({ values, errors, onChange }: StepProps) {
           onChange={(event) => onChange({ incidentDate: event.target.value })}
         />
         {incidentDateError && (
-          <p id={`${id}-incident-date-error`} className="text-sm text-destructive">
+          <p id={`${id}-incident-date-error`} role="alert" className="text-sm text-destructive">
             {incidentDateError}
           </p>
         )}

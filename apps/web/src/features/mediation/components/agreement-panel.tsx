@@ -258,7 +258,7 @@ function AgreementItem({
               {acceptance.signature !== null ? (
                 <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1 text-foreground">
-                    <ShieldCheckIcon aria-hidden="true" className="size-3.5 text-primary" />
+                    <ShieldCheckIcon aria-hidden="true" className="size-3.5 text-(--brand-accent-ink)" />
                     {`Signatário: ${acceptance.signature.signerName}`}
                     {acceptance.signature.signerIdentifier
                       ? ` (${acceptance.signature.signerIdentifier})`
@@ -299,7 +299,7 @@ function AgreementItem({
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-primary underline"
+                          className="inline-flex items-center gap-1 font-medium text-(--brand-accent-ink) underline"
                         >
                           <FileDownIcon aria-hidden="true" className="size-3" />
                           Baixar PDF assinado
@@ -336,7 +336,7 @@ function AgreementItem({
               href={agreement.externalSigningUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-primary underline"
+              className="inline-flex items-center gap-1 font-medium text-(--brand-accent-ink) underline"
             >
               Abrir assinatura externa
               <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .arm { fill: #161C26; }
+    .core { fill: #4C5666; }
+    @media (prefers-color-scheme: dark) {
+      .arm { fill: #F2F1EC; }
+      .core { fill: #9AA5B5; }
+    }
+  </style>
+  <path class="arm" d="M 3 21 L 3 9 A 6 6 0 0 1 9 3 L 21 3 L 21 8 L 9 8 A 1 1 0 0 0 8 9 L 8 21 Z" />
+  <path class="arm" d="M 29 11 L 29 23 A 6 6 0 0 1 23 29 L 11 29 L 11 24 L 23 24 A 1 1 0 0 0 24 23 L 24 11 Z" />
+  <rect class="core" x="12" y="12" width="8" height="8" rx="1.5" />
+</svg>

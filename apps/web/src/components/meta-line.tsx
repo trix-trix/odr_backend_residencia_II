@@ -8,8 +8,8 @@ export function MetaLine({ items }: { items: ReactNode[] }) {
     <ul className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
       {shown.map((item, index) => (
         <li key={index} className="flex items-center gap-2">
-          {index > 0 ? <span aria-hidden>·</span> : null}
           <span>{item}</span>
+          {index < shown.length - 1 ? <span aria-hidden>·</span> : null}
         </li>
       ))}
     </ul>

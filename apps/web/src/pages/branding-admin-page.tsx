@@ -8,13 +8,13 @@ import {
   type AdminCompanyBrandingResponse,
 } from '@residencia/contracts';
 
-import { BackLink } from '@/components/back-link';
 import { SkeletonGroup } from '@/components/loading';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
+import { SectionHeader } from '@/components/section-header';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,7 +49,7 @@ const COLOR_FIELDS: readonly {
     id: 'branding-primary-color',
     label: 'Cor principal',
     description: 'Usada em botões principais, destaques e foco de campos.',
-    defaultSwatch: '#1d4ed8',
+    defaultSwatch: '#161c26',
   },
   {
     field: 'secondaryColor',
@@ -130,15 +130,12 @@ export function BrandingAdminPage() {
   const branding = useAdminBranding();
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          className="consumer-page-title"
-          title="Identidade visual"
-          description="Personalize o logotipo, as cores, os termos de uso e os canais de atendimento exibidos aos consumidores."
-        />
-      </div>
+    <div className="consumer-stack staff-admin">
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Identidade visual"
+        description="Personalize o logotipo, as cores, os termos de uso e os canais de atendimento exibidos aos consumidores."
+      />
 
       {branding.isPending && (
         <SkeletonGroup className="flex flex-col gap-4">
@@ -275,40 +272,37 @@ function BrandingAdminForm({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="consumer-surface">
-        <CardHeader>
-          <CardTitle>Dados da empresa</CardTitle>
-          <CardDescription>
-            Informações cadastrais exibidas apenas para referência nesta página.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Nome fantasia</dt>
-              <dd className="mt-0.5 text-sm font-medium">{data.tradeName}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Razão social</dt>
-              <dd className="mt-0.5 text-sm">{data.legalName}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Endereço (slug)</dt>
-              <dd className="mt-0.5 font-mono text-sm">{data.slug}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">CPF/CNPJ</dt>
-              <dd className="mt-0.5 text-sm">{formatCpfCnpj(data.cpfCnpj)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Última atualização</dt>
-              <dd className="mt-0.5 text-sm">
-                {data.updatedAt ? formatDateTime(data.updatedAt) : 'Ainda não personalizada'}
-              </dd>
-            </div>
-          </dl>
-        </CardContent>
-      </Card>
+      <SurfaceCard as="section" padding="lg">
+        <SectionHeader
+          title="Dados da empresa"
+          description="Informações cadastrais exibidas apenas para referência nesta página."
+          bordered
+        />
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">Nome fantasia</dt>
+            <dd className="mt-0.5 text-sm font-medium wrap-anywhere">{data.tradeName}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">Razão social</dt>
+            <dd className="mt-0.5 text-sm wrap-anywhere">{data.legalName}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">Endereço (slug)</dt>
+            <dd className="mt-0.5 font-mono text-sm wrap-anywhere">{data.slug}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">CPF/CNPJ</dt>
+            <dd className="mt-0.5 text-sm tabular-nums">{formatCpfCnpj(data.cpfCnpj)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-muted-foreground">Última atualização</dt>
+            <dd className="mt-0.5 text-sm tabular-nums">
+              {data.updatedAt ? formatDateTime(data.updatedAt) : 'Ainda não personalizada'}
+            </dd>
+          </div>
+        </dl>
+      </SurfaceCard>
 
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
         {formError && (
@@ -327,23 +321,21 @@ function BrandingAdminForm({
         {savedNotice && (
           <div
             role="status"
-            className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground"
+            className="rounded-(--radius-control) border border-(--status-success-border) bg-(--status-success-bg) px-4 py-3 text-sm text-(--status-success-ink)"
           >
             {savedNotice}
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <div className="flex flex-col gap-6">
-            <Card className="consumer-surface">
-              <CardHeader>
-                <CardTitle>Logotipo</CardTitle>
-                <CardDescription>
-                  Informe um endereço público http:// ou https:// com a imagem do logotipo da
-                  empresa.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <SurfaceCard as="section" padding="lg">
+              <SectionHeader
+                title="Logotipo"
+                description="Informe um endereço público http:// ou https:// com a imagem do logotipo da empresa."
+                bordered
+              />
+              <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="branding-logo-url">URL do logotipo</Label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -381,7 +373,7 @@ function BrandingAdminForm({
                 </div>
 
                 {validLogoPreviewUrl && (
-                  <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+                  <div className="flex items-center gap-3 rounded-(--radius-control) border border-(--border-subtle) bg-(--surface-subtle) p-3">
                     {logoPreviewFailed ? (
                       <p className="text-xs text-muted-foreground">
                         Não foi possível carregar a imagem desse endereço. Confira se o link está
@@ -400,18 +392,16 @@ function BrandingAdminForm({
                     )}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </SurfaceCard>
 
-            <Card className="consumer-surface">
-              <CardHeader>
-                <CardTitle>Cores do tema</CardTitle>
-                <CardDescription>
-                  Use códigos hexadecimais no formato #rrggbb. A cor do texto é ajustada
-                  automaticamente para manter o contraste acessível (WCAG).
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-5">
+            <SurfaceCard as="section" padding="lg">
+              <SectionHeader
+                title="Cores do tema"
+                description="Use códigos hexadecimais no formato #rrggbb. A cor do texto é ajustada automaticamente para manter o contraste acessível (WCAG)."
+                bordered
+              />
+              <div className="flex flex-col gap-5">
                 {COLOR_FIELDS.map(({ field, id, label, description, defaultSwatch }) => {
                   const raw = values[field];
                   const trimmed = raw.trim();
@@ -467,17 +457,16 @@ function BrandingAdminForm({
                     </div>
                   );
                 })}
-              </CardContent>
-            </Card>
+              </div>
+            </SurfaceCard>
 
-            <Card className="consumer-surface">
-              <CardHeader>
-                <CardTitle>Textos institucionais</CardTitle>
-                <CardDescription>
-                  Exibidos no rodapé para todos os consumidores e visitantes da empresa.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-5">
+            <SurfaceCard as="section" padding="lg">
+              <SectionHeader
+                title="Textos institucionais"
+                description="Exibidos no rodapé para todos os consumidores e visitantes da empresa."
+                bordered
+              />
+              <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="branding-terms-of-use">Termos de uso</Label>
                   <Textarea
@@ -490,7 +479,7 @@ function BrandingAdminForm({
                     value={values.termsOfUse}
                     onChange={(event) => setField('termsOfUse', event.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {`${values.termsOfUse.length} de ${BRANDING_TERMS_MAX_LENGTH} caracteres`}
                   </p>
                   {errors.termsOfUse && (
@@ -518,7 +507,7 @@ function BrandingAdminForm({
                     value={values.supportChannels}
                     onChange={(event) => setField('supportChannels', event.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {`${values.supportChannels.length} de ${BRANDING_SUPPORT_CHANNELS_MAX_LENGTH} caracteres`}
                   </p>
                   {errors.supportChannels && (
@@ -531,8 +520,8 @@ function BrandingAdminForm({
                     </p>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SurfaceCard>
           </div>
 
           <BrandingLivePreview
@@ -544,7 +533,7 @@ function BrandingAdminForm({
           />
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t pt-4">
+        <div className="flex items-center justify-end gap-3 border-t border-(--border-subtle) pt-4">
           <Button type="submit" disabled={!hasChanges || update.isPending}>
             {update.isPending ? 'Salvando…' : 'Salvar alterações'}
           </Button>
@@ -583,67 +572,64 @@ function BrandingLivePreview({
   const surfaceFg = validBackground ? contrastForegroundFor(validBackground) : 'var(--foreground)';
 
   return (
-    <Card className="consumer-surface xl:sticky xl:top-24">
-      <CardHeader>
-        <CardTitle>Prévia visual</CardTitle>
-        <CardDescription>
-          Veja como o logotipo e as cores aparecem antes de salvar as alterações.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div
-          aria-label="Prévia da identidade visual"
-          className="overflow-hidden rounded-lg border"
-          style={{ backgroundColor: surfaceBg, color: surfaceFg }}
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-current/15 px-4 py-3">
-            {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt={`Prévia do cabeçalho de ${tradeName}`}
-                className="h-6 max-w-32 object-contain"
-              />
-            ) : (
-              <div className="flex items-center gap-2">
-                <span
-                  className="flex size-6 items-center justify-center rounded-full text-xs font-bold"
-                  style={{ backgroundColor: primaryBg, color: primaryFg }}
-                >
-                  O
-                </span>
-                <span className="text-sm font-semibold">{tradeName}</span>
-              </div>
-            )}
-            <span
-              className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-              style={{ backgroundColor: secondaryBg, color: secondaryFg }}
-            >
-              Em atendimento
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 p-4">
-            <p className="text-sm font-medium">{tradeName}</p>
-            <p className="text-xs opacity-80">
-              Canal de atendimento ao consumidor para acompanhar reclamações e respostas.
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+    <SurfaceCard as="section" padding="lg" className="min-w-0 lg:sticky lg:top-20">
+      <SectionHeader
+        title="Prévia visual"
+        description="Veja como o logotipo e as cores aparecem antes de salvar as alterações."
+        bordered
+      />
+      <div
+        aria-label="Prévia da identidade visual"
+        className="overflow-hidden rounded-(--radius-control) border border-(--border-subtle)"
+        style={{ backgroundColor: surfaceBg, color: surfaceFg }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-current/15 px-4 py-3">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={`Prévia do cabeçalho de ${tradeName}`}
+              className="h-6 max-w-32 object-contain"
+            />
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
               <span
-                className="inline-flex items-center rounded-md px-3 py-1.5 text-xs font-medium"
+                className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
                 style={{ backgroundColor: primaryBg, color: primaryFg }}
               >
-                Nova reclamação
+                O
               </span>
-              <span
-                className="inline-flex items-center rounded-md px-3 py-1.5 text-xs font-medium"
-                style={{ backgroundColor: secondaryBg, color: secondaryFg }}
-              >
-                Acompanhar
-              </span>
+              <span className="truncate text-sm font-semibold">{tradeName}</span>
             </div>
+          )}
+          <span
+            className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
+            style={{ backgroundColor: secondaryBg, color: secondaryFg }}
+          >
+            Em atendimento
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3 p-4">
+          <p className="text-sm font-medium wrap-anywhere">{tradeName}</p>
+          <p className="text-xs opacity-80">
+            Canal de atendimento ao consumidor para acompanhar reclamações e respostas.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span
+              className="inline-flex items-center rounded-md px-3 py-1.5 text-xs font-medium"
+              style={{ backgroundColor: primaryBg, color: primaryFg }}
+            >
+              Nova reclamação
+            </span>
+            <span
+              className="inline-flex items-center rounded-md px-3 py-1.5 text-xs font-medium"
+              style={{ backgroundColor: secondaryBg, color: secondaryFg }}
+            >
+              Acompanhar
+            </span>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </SurfaceCard>
   );
 }

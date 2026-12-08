@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 
-import { BackLink } from '@/components/back-link';
 import { MetaLine } from '@/components/meta-line';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { StatusPill } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +29,7 @@ import {
 } from '@/features/catalog/queries';
 import { messageForError } from '@/lib/error-messages';
 import { toFormFailure, type FormFailure } from '@/lib/form-errors';
+import { notify } from '@/lib/notify';
 import { ticketPriorityLabels } from '@/lib/labels';
 import { validate, type FieldErrors } from '@/lib/validate';
 import {
@@ -50,14 +52,11 @@ export function CategoriesAdminPage() {
 
   return (
     <div className="consumer-stack staff-admin">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading
-          className="consumer-page-title"
-          title="Categorias"
-          actions={<Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>}
-        />
-      </div>
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Categorias"
+        actions={<Button onClick={() => setDialog({ category: null })}>Nova categoria</Button>}
+      />
 
       {toggle.isError ? (
         <Alert variant="destructive">
@@ -82,31 +81,43 @@ export function CategoriesAdminPage() {
           onRetry={() => void categories.refetch()}
         />
       ) : list.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Nenhuma categoria cadastrada.</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <SurfaceCard variant="subtle" padding="none">
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Nenhuma categoria cadastrada.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        </SurfaceCard>
       ) : (
-        <ul className="consumer-surface staff-admin-list">
-          {list.map((category) => (
-            <CategoryItem
-              key={category.id}
-              category={category}
-              sectorName={
-                category.defaultSectorId ? sectorNames.get(category.defaultSectorId) : undefined
-              }
-              toggling={toggle.isPending && toggle.variables?.id === category.id}
-              onEdit={() => setDialog({ category })}
-              onToggle={() =>
-                toggle.mutate({
-                  id: category.id,
-                  body: { enabled: !category.enabled, version: category.version },
-                })
-              }
-            />
-          ))}
-        </ul>
+        <SurfaceCard padding="none">
+          <ul className="staff-admin-list">
+            {list.map((category) => (
+              <CategoryItem
+                key={category.id}
+                category={category}
+                sectorName={
+                  category.defaultSectorId ? sectorNames.get(category.defaultSectorId) : undefined
+                }
+                toggling={toggle.isPending && toggle.variables?.id === category.id}
+                onEdit={() => setDialog({ category })}
+                onToggle={() =>
+                  toggle.mutate(
+                    {
+                      id: category.id,
+                      body: { enabled: !category.enabled, version: category.version },
+                    },
+                    {
+                      onSuccess: () =>
+                        notify.success(
+                          category.enabled ? 'Categoria desativada.' : 'Categoria ativada.',
+                        ),
+                    },
+                  )
+                }
+              />
+            ))}
+          </ul>
+        </SurfaceCard>
       )}
 
       {dialog ? (
@@ -138,9 +149,12 @@ function CategoryItem({
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-medium">{category.name}</p>
-          <span className="staff-record-status" data-enabled={category.enabled}>
+          <StatusPill
+            tone={category.enabled ? 'success' : 'neutral'}
+            data-enabled={category.enabled}
+          >
             {category.enabled ? 'Ativa' : 'Desativada'}
-          </span>
+          </StatusPill>
         </div>
         {category.description ? (
           <p className="text-sm text-muted-foreground">{category.description}</p>
@@ -154,7 +168,7 @@ function CategoryItem({
           ]}
         />
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={onEdit}>
           Editar
         </Button>
@@ -227,7 +241,10 @@ function CategoryFormDialog({
     setClientErrors({});
     setFailure(null);
     const options = {
-      onSuccess: () => onClose(),
+      onSuccess: () => {
+        notify.success(category ? 'Categoria salva.' : 'Categoria criada.');
+        onClose();
+      },
       onError: (error: unknown) =>
         setFailure(
           toFormFailure(

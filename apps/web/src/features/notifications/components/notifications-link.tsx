@@ -37,7 +37,7 @@ export function NotificationsLink({
         {count > 0 ? (
           <span
             aria-hidden
-            className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] leading-none font-semibold text-white ring-2 ring-background"
+            className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] leading-none font-semibold text-white dark:text-(--background) ring-2 ring-background"
           >
             {badge}
           </span>

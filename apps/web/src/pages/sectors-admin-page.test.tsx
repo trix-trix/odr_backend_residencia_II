@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountResponse, AuthSessionResponse, SectorResponse } from '@residencia/contracts';
 
 import { resetCsrfToken } from '@/lib/api/client';
+import { notify } from '@/lib/notify';
 import { createAppRouter } from '@/router';
 
 const SETOR_ID = '7c6d2e55-0f4b-4a3c-9eb5-6b9d4c2f1a54';
@@ -157,9 +158,11 @@ describe('SectorsAdminPage', () => {
   });
 
   it('deactivates a sector with a PATCH of enabled false', async () => {
+    const success = vi.spyOn(notify, 'success');
     const { chamadas } = renderApp(conta);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Desativar' }));
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Setor desativado.'));
 
     await waitFor(() => {
       const patch = chamadas.find((chamada) => chamada.method === 'PATCH');

@@ -2,7 +2,8 @@ import { useNavigate } from '@tanstack/react-router';
 import { FilterIcon, SearchIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,9 +33,8 @@ export function StaffTicketsPage() {
 
   return (
     <div className="consumer-stack staff-page">
-      <PageHeading
+      <PageHeader
         title="Atendimentos"
-        className="consumer-page-title"
         description="Acompanhe os chamados disponíveis para o seu perfil."
       />
       <TrackingCodeLookupForm />
@@ -154,9 +154,10 @@ function StaffQueue({
         </div>
       ) : null}
 
-      <section
+      <SurfaceCard
+        as="section"
         aria-label="Filtros de atendimentos"
-        className="rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+        className="rounded-xl bg-card sm:p-5"
       >
         <form role="search" onSubmit={submitSearch} className="staff-filters">
           <div className="flex min-w-0 flex-col gap-2">
@@ -334,7 +335,7 @@ function StaffQueue({
             )}
           </details>
         </form>
-      </section>
+      </SurfaceCard>
 
       <div className="flex flex-wrap items-center justify-between gap-2 consumer-caption">
         <span>
@@ -376,7 +377,7 @@ function StaffQueue({
       {!invalidRange && pagination && pagination.totalPages > 1 ? (
         <nav
           aria-label="Paginação"
-          className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-surface) border border-(--border-subtle) bg-(--surface-elevated) px-4 py-3 text-sm"
         >
           <Button
             variant="outline"
