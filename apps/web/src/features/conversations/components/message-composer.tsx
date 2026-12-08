@@ -368,7 +368,7 @@ function ComposerForm({
         )}
 
         {!busy && feedback !== null ? (
-          <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+          <p role="status" className="text-sm font-medium text-(--status-success-ink)">
             {feedback}
           </p>
         ) : null}
@@ -390,7 +390,7 @@ function ComposerForm({
         >
           <PopoverTrigger
             render={<Button type="button" variant="outline" size="icon" />}
-            aria-label="Ações da mensagem"
+            aria-label="Anexar arquivo"
             disabled={attachmentsDisabled}
           >
             <PaperclipIcon aria-hidden />

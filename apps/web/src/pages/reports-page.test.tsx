@@ -262,6 +262,27 @@ describe('ReportsPage', () => {
 
     const details = within(screen.getByRole('region', { name: 'Detalhamento dos indicadores' }));
     expect(details.getAllByText('Sem dados no período.')).toHaveLength(6);
+    expect(document.querySelectorAll('[data-slot=chart]')).toHaveLength(0);
+  });
+
+  it('keeps the ticket charts and empties only satisfaction when there are no survey answers', async () => {
+    renderReports(makeSession(['REPORT_VIEW'], 'INSTALLATION'), () =>
+      json({
+        ...sampleDashboard,
+        satisfaction: { average: null, responses: 0, distribution: [] },
+      }),
+    );
+
+    const details = within(
+      await screen.findByRole('region', { name: 'Detalhamento dos indicadores' }),
+    );
+    const empty = details.getAllByText('Sem dados no período.');
+    expect(empty).toHaveLength(1);
+    expect(empty[0]?.closest('[data-slot=card]')?.querySelector('h2')?.textContent).toBe(
+      'Distribuição da satisfação',
+    );
+    expect(details.getAllByRole('list')).toHaveLength(5);
+    expect(document.querySelectorAll('[data-slot=chart]')).toHaveLength(5);
   });
 
   it('identifies a long sector in the chart without abbreviating the legend', async () => {
@@ -271,7 +292,7 @@ describe('ReportsPage', () => {
       json({ ...sampleDashboard, bySector: [{ ...sector, sectorName }] }),
     );
 
-    const legend = await screen.findByText(sectorName);
+    const legend = await screen.findByText(sectorName, { selector: 'li span' });
     const card = legend.closest('[data-slot=card]')!;
     expect(legend.classList.contains('wrap-anywhere')).toBe(true);
     expect(within(card as HTMLElement).getByTitle(sectorName)).toBeTruthy();

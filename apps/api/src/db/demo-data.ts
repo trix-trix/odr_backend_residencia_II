@@ -132,9 +132,9 @@ export const DEMO_TRACKING_CODES = [
 
 const DEMO_BRANDING = {
   logoUrl: null,
-  primaryColor: '#1d4ed8',
-  secondaryColor: '#0f766e',
-  backgroundColor: '#f8fafc',
+  primaryColor: null,
+  secondaryColor: null,
+  backgroundColor: null,
   supportChannels: [
     'E-mail: atendimento@demo.residencia.test',
     'Telefone: 0800 555 0199 (segunda a sexta, 8h às 18h)',

@@ -8,11 +8,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AccountResponse,
   AuthSessionResponse,
+  DashboardResponse,
   TicketSummary,
   TicketStatus,
 } from '@residencia/contracts';
 
 import { resetCsrfToken } from '@/lib/api/client';
+import { formatDuration, formatPercent } from '@/features/reports/format';
 import { formatDateTime } from '@/lib/format';
 import { ticketStatusLabels } from '@/lib/labels';
 import { createAppRouter } from '@/router';
@@ -107,7 +109,36 @@ interface HomeApiOptions {
   statusCounts?: Partial<Record<TicketStatus, number>>;
   failStatusOnce?: TicketStatus;
   failRecentOnce?: boolean;
+  dashboard?: DashboardResponse;
 }
+
+const emptyDashboard: DashboardResponse = {
+  total: 0,
+  byStatus: [],
+  byType: [],
+  byCategory: [],
+  bySector: [],
+  byResolutionPath: [],
+  avgResponseTimeSeconds: null,
+  agreementRate: null,
+  satisfaction: { responses: 0, average: null, distribution: [] },
+};
+
+function reportCalls(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/reports'));
+}
+
+const consumidor: AuthSessionResponse = {
+  authenticated: true,
+  account: conta,
+  company: { slug: 'acme', name: 'Acme' },
+  staffSignIn: 'NONE',
+};
+
+const anonimo: AuthSessionResponse = {
+  ...consumidor,
+  account: { ...conta, name: null, email: null, anonymous: true },
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -125,6 +156,8 @@ function renderHome(sessao: AuthSessionResponse, options: HomeApiOptions = {}) {
     if (url.pathname === '/api/notifications/unread-count') return json({ count: 0 });
     if (url.pathname === '/api/notifications')
       return json({ data: [], pagination: { page: 1, pageSize: 5, total: 0, totalPages: 0 } });
+    if (url.pathname === '/api/reports/dashboard' && options.dashboard)
+      return json(options.dashboard);
     if (url.pathname === '/api/tickets') {
       const status = url.searchParams.get('status') as TicketStatus | null;
       if (status === options.failStatusOnce && !failedStatus) {
@@ -493,6 +526,102 @@ describe('HomePage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
     const main = within(screen.getByRole('main'));
     expect(main.getByRole('link', { name: 'Abrir relatórios' }).getAttribute('href')).toBe(
+      '/relatorios',
+    );
+  });
+});
+
+describe('HomePage dashboards', () => {
+  it('shows the real status distribution of a consumer with tickets', async () => {
+    renderHome(consumidor, {
+      total: 5,
+      recent: recentTickets,
+      statusCounts: { IN_SERVICE: 2, IN_MEDIATION: 1, RESOLVED: 2 },
+    });
+
+    const figure = within((await screen.findByText('Distribuição por situação')).closest('figure')!);
+    const items = figure.getAllByRole('listitem').map((item) => item.textContent);
+    expect(items).toEqual([
+      `${ticketStatusLabels.IN_SERVICE}2`,
+      `${ticketStatusLabels.IN_MEDIATION}1`,
+      `${ticketStatusLabels.RESOLVED}2`,
+    ]);
+  });
+
+  it('shows zero metrics, no distribution and the empty state to a consumer without tickets', async () => {
+    renderHome(consumidor, { recent: [] });
+
+    const metrics = within(await screen.findByRole('region', { name: 'Indicadores de atendimentos' }));
+    expect(await metrics.findByRole('link', { name: '0 Total de atendimentos' })).toBeTruthy();
+    expect(await metrics.findByRole('link', { name: '0 Encerrados' })).toBeTruthy();
+    expect(await screen.findByText('Seu primeiro atendimento começa aqui')).toBeTruthy();
+    expect(screen.queryByText('Distribuição por situação')).toBeNull();
+  });
+
+  it('gives an anonymous access a focused page without the status counts', async () => {
+    const fetchMock = renderHome(anonimo, { recent: [] });
+
+    await screen.findByRole('heading', { level: 1, name: 'Acesso anônimo' });
+    expect(await screen.findByText('Nenhuma reclamação registrada ainda')).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Como acompanhar' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Indicadores de atendimentos' })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('status='))).toBe(false);
+  });
+
+  it('never calls the reports endpoint for staff without REPORT_VIEW', async () => {
+    for (const permissions of [
+      ['TICKET_VIEW_ASSIGNED'],
+      ['TICKET_VIEW_ALL', 'TICKET_ASSIGN', 'MEDIATION_CONDUCT', 'INSTALLATION_CONFIGURE'],
+      [],
+    ] as AccountResponse['permissions'][]) {
+      const fetchMock = renderHome(equipe(permissions), { dashboard: emptyDashboard });
+      await screen.findByRole('heading', { level: 1, name: 'Olá, Marina!' });
+      await screen.findByRole('heading', { name: 'Notificações recentes' });
+      expect(screen.queryByRole('heading', { name: 'Visão analítica' })).toBeNull();
+      expect(reportCalls(fetchMock)).toHaveLength(0);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('adds the report analytics to the dashboard of staff with REPORT_VIEW', async () => {
+    const fetchMock = renderHome(equipe(['TICKET_VIEW_ALL', 'REPORT_VIEW']), {
+      recent: recentTickets,
+      dashboard: {
+        ...emptyDashboard,
+        total: 7,
+        byStatus: [
+          { status: 'RESOLVED', count: 3 },
+          { status: 'SUBMITTED', count: 4 },
+        ],
+        avgResponseTimeSeconds: 5400,
+        agreementRate: 0.5,
+        satisfaction: { responses: 2, average: 4.5, distribution: [] },
+      },
+    });
+
+    const insights = within(
+      (await screen.findByRole('heading', { name: 'Visão analítica' })).closest('section')!,
+    );
+    expect(await insights.findByText(formatPercent(0.5))).toBeTruthy();
+    expect(insights.getByText(formatDuration(5400))).toBeTruthy();
+    expect(insights.getByRole('heading', { name: 'Chamados por situação' })).toBeTruthy();
+    expect(insights.getByText(ticketStatusLabels.SUBMITTED)).toBeTruthy();
+    expect(insights.getByText(ticketStatusLabels.RESOLVED)).toBeTruthy();
+    expect(insights.getByRole('link', { name: 'Ver relatórios' }).getAttribute('href')).toBe(
+      '/relatorios',
+    );
+    expect(reportCalls(fetchMock)).toHaveLength(1);
+    expect(String(reportCalls(fetchMock)[0]![0])).toBe('/api/reports/dashboard');
+  });
+
+  it('shows the empty analytics state and keeps the shortcuts for staff with REPORT_VIEW only', async () => {
+    renderHome(equipe(['REPORT_VIEW']), { dashboard: emptyDashboard });
+
+    await screen.findByRole('heading', { name: 'Visão analítica' });
+    expect(await screen.findByText('Sem dados no período.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Notificações recentes' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Abrir relatórios' }).getAttribute('href')).toBe(
       '/relatorios',
     );
   });

@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
 import { SkeletonGroup } from '@/components/loading';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/features/auth/queries';
 import { listTickets } from '@/features/tickets/api';
@@ -36,7 +36,7 @@ function AnonymousNewTicket({
 
   if (initialCheck.isPending) {
     return (
-      <SkeletonGroup label="Verificando seu acesso…" className="flex flex-col gap-4">
+      <SkeletonGroup label="Verificando seu acesso…" className="consumer-stack consumer-wizard">
         <Skeleton className="h-8 w-1/2" />
         <Skeleton className="h-32 w-full" />
       </SkeletonGroup>
@@ -58,25 +58,23 @@ function AnonymousNewTicket({
   const existing = initialCheck.data?.data[0];
   if (existing) {
     return (
-      <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-        <PageHeading
+      <div className="consumer-stack consumer-wizard max-w-xl">
+        <PageHeader
           title="Reclamação já registrada"
           description="O acesso anônimo permite registrar apenas uma reclamação por código."
         />
-        <Card>
-          <CardContent className="flex flex-col gap-4 pt-6">
-            <div className="flex flex-col gap-1">
-              <span className="text-sm text-muted-foreground">Código da sua reclamação</span>
-              <p className="font-mono text-lg font-semibold text-primary">
-                {existing.trackingCode}
-              </p>
-              <p className="text-sm text-muted-foreground">{existing.problem}</p>
-            </div>
-            <Button type="button" onClick={() => onViewTicket(existing.id)}>
-              Ver minha reclamação
-            </Button>
-          </CardContent>
-        </Card>
+        <SurfaceCard padding="lg" className="gap-4">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted-foreground">Código da sua reclamação</span>
+            <p className="font-mono text-lg font-semibold tracking-wider text-(--brand-accent-ink) tabular-nums">
+              {existing.trackingCode}
+            </p>
+            <p className="text-sm text-muted-foreground wrap-anywhere">{existing.problem}</p>
+          </div>
+          <Button type="button" className="w-fit" onClick={() => onViewTicket(existing.id)}>
+            Ver minha reclamação
+          </Button>
+        </SurfaceCard>
       </div>
     );
   }

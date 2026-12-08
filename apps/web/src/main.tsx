@@ -11,6 +11,9 @@ import { createAppRouter } from '@/router';
 
 import { CompanyEntry } from '@/app/company-entry';
 import { CompanyGate } from '@/app/company-gate';
+import { AppToaster } from '@/components/app-toaster';
+import { ThemeProvider } from '@/components/theme/theme-provider';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { companyBasepath, selectedCompany } from '@/lib/company';
 
 import './index.css';
@@ -33,12 +36,18 @@ setSessionExpiredHandler(() => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      {company ? (
-        <CompanyGate router={router} slug={company} />
-      ) : (
-        <CompanyEntry signup={/^\/cadastro-empresa\/?$/.test(window.location.pathname)} />
-      )}
-    </QueryClientProvider>
+    <ThemeProvider>
+      <TooltipProvider delay={300}>
+        <AppToaster>
+          <QueryClientProvider client={queryClient}>
+            {company ? (
+              <CompanyGate router={router} slug={company} />
+            ) : (
+              <CompanyEntry signup={/^\/cadastro-empresa\/?$/.test(window.location.pathname)} />
+            )}
+          </QueryClientProvider>
+        </AppToaster>
+      </TooltipProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

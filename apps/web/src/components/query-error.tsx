@@ -18,7 +18,14 @@ export function QueryError({ message, onRetry, className }: QueryErrorProps) {
     >
       <AlertDescription>{message}</AlertDescription>
       {onRetry ? (
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        // Not the alert's red: on the outline fill of dark mode it fell to 3.86:1.
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="text-foreground"
+          onClick={onRetry}
+        >
           Tentar de novo
         </Button>
       ) : null}

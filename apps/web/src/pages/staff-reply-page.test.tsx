@@ -199,7 +199,7 @@ describe('StaffReplyPage', () => {
     expect(screen.getByText('Cobrança duplicada')).toBeTruthy();
     expect(screen.getByLabelText('Escreva sua resposta')).toBeTruthy();
     expect(screen.getByText('0 de 5000 caracteres')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Ações da mensagem' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Anexar arquivo' }));
     expect(await screen.findByText(/até 20 arquivos de 10,0 MB cada/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enviar resposta' })).toBeTruthy();
@@ -291,7 +291,7 @@ describe('StaffReplyPage', () => {
       .mockResolvedValueOnce({} as never);
     renderReplyPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Ações da mensagem' }));
+    await user.click(await screen.findByRole('button', { name: 'Anexar arquivo' }));
     await user.upload(
       await screen.findByLabelText('Anexar arquivos'),
       new File(['comprovante'], 'comprovante.pdf', { type: 'application/pdf' }),

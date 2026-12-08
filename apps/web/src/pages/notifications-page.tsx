@@ -6,9 +6,11 @@ import type { NotificationResponse } from '@residencia/contracts';
 
 import { useSession } from '@/features/auth/queries';
 import { notificationTypes } from '@/features/notifications/notification-types';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { StatusPill } from '@/components/status-pill';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -47,9 +49,8 @@ export function NotificationsPage() {
 
   return (
     <div className="consumer-stack consumer-inbox">
-      <PageHeading
+      <PageHeader
         title="Notificações"
-        className="consumer-page-title"
         description={
           employee
             ? 'Acompanhe atualizações, mensagens e alertas da sua operação.'
@@ -57,9 +58,9 @@ export function NotificationsPage() {
         }
       />
 
-      <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <SurfaceCard as="section" className="sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <span className="consumer-icon rounded-full">
             <BellIcon aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
@@ -125,7 +126,7 @@ export function NotificationsPage() {
             {markAllRead.isPending ? 'Marcando…' : 'Marcar todas como lidas'}
           </Button>
         </div>
-      </section>
+      </SurfaceCard>
 
       {markRead.isError ? (
         <Alert variant="destructive">
@@ -166,99 +167,108 @@ export function NotificationsPage() {
             onRetry={() => void notifications.refetch()}
           />
         ) : items.length === 0 ? (
-          <Empty className="consumer-surface border-solid">
-            <EmptyHeader>
-              <span className="consumer-icon">
-                <BellIcon aria-hidden />
-              </span>
-              <EmptyTitle>
-                {onlyUnread ? 'Você não tem notificações não lidas.' : 'Você não tem notificações.'}
-              </EmptyTitle>
-              <EmptyDescription>
-                {onlyUnread
-                  ? 'Selecione Todas para consultar as notificações já lidas.'
-                  : 'As atualizações dos seus atendimentos aparecerão aqui.'}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <SurfaceCard padding="md">
+            <Empty>
+              <EmptyHeader>
+                <span className="consumer-icon">
+                  <BellIcon aria-hidden />
+                </span>
+                <EmptyTitle>
+                  {onlyUnread
+                    ? 'Você não tem notificações não lidas.'
+                    : 'Você não tem notificações.'}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {onlyUnread
+                    ? 'Selecione Todas para consultar as notificações já lidas.'
+                    : 'As atualizações dos seus atendimentos aparecerão aqui.'}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </SurfaceCard>
         ) : (
-          <ul className="consumer-surface consumer-notification-list">
-            {items.map((item) => {
-              const isUnread = item.readAt === null;
-              const { icon: Icon, label } = notificationTypes[item.type];
-              return (
-                <li key={item.id}>
-                  <article data-unread={isUnread} className="consumer-notification-row">
-                    <div className="flex min-w-0 gap-3">
-                      <span
-                        className="consumer-icon"
-                        data-tone={
-                          item.type === 'AGREEMENT_PENDING'
-                            ? 'amber'
-                            : item.type === 'NEW_MESSAGE'
-                              ? 'blue'
-                              : 'slate'
-                        }
-                      >
-                        <Icon aria-hidden />
-                      </span>
-                      <div className="flex min-w-0 flex-col gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-semibold">{label}</h2>
-                          <span className="text-xs text-muted-foreground">
-                            {isUnread ? 'Não lida' : 'Lida'}
-                          </span>
+          <SurfaceCard padding="none" className="overflow-hidden">
+            <ul className="consumer-notification-list">
+              {items.map((item) => {
+                const isUnread = item.readAt === null;
+                const { icon: Icon, label } = notificationTypes[item.type];
+                return (
+                  <li key={item.id}>
+                    <article data-unread={isUnread} className="consumer-notification-row">
+                      <div className="flex min-w-0 gap-3">
+                        <span
+                          className="consumer-icon"
+                          data-tone={
+                            item.type === 'AGREEMENT_PENDING'
+                              ? 'amber'
+                              : item.type === 'NEW_MESSAGE'
+                                ? 'blue'
+                                : 'slate'
+                          }
+                        >
+                          <Icon aria-hidden />
+                        </span>
+                        <div className="flex min-w-0 flex-col gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-semibold">{label}</h2>
+                            <StatusPill tone={isUnread ? 'active' : 'neutral'} compact>
+                              {isUnread ? 'Não lida' : 'Lida'}
+                            </StatusPill>
+                          </div>
+                          <p
+                            className={cn(
+                              'break-words text-sm leading-relaxed',
+                              isUnread && 'font-medium',
+                            )}
+                          >
+                            {item.content}
+                          </p>
+                          <time dateTime={item.createdAt} className="text-xs text-muted-foreground">
+                            {formatDateTime(item.createdAt)}
+                          </time>
                         </div>
-                        <p
-                          className={cn(
-                            'break-words text-sm leading-relaxed',
-                            isUnread && 'font-medium',
-                          )}
-                        >
-                          {item.content}
-                        </p>
-                        <time dateTime={item.createdAt} className="text-xs text-muted-foreground">
-                          {formatDateTime(item.createdAt)}
-                        </time>
                       </div>
-                    </div>
 
-                    <div className="flex flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:justify-end">
-                      {item.ticketId !== null ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full sm:w-auto"
-                          onClick={() => open(item)}
-                        >
-                          Abrir atendimento
-                          <ArrowUpRightIcon aria-hidden="true" />
-                        </Button>
-                      ) : null}
-                      {isUnread ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="w-full sm:w-auto"
-                          disabled={markRead.isPending}
-                          onClick={() => markRead.mutate(item.id)}
-                        >
-                          Marcar como lida
-                        </Button>
-                      ) : null}
-                    </div>
-                  </article>
-                </li>
-              );
-            })}
-          </ul>
+                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:items-center sm:justify-end">
+                        {item.ticketId !== null ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="w-full sm:w-auto"
+                            onClick={() => open(item)}
+                          >
+                            Abrir atendimento
+                            <ArrowUpRightIcon aria-hidden="true" />
+                          </Button>
+                        ) : null}
+                        {isUnread ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="w-full sm:w-auto"
+                            disabled={markRead.isPending}
+                            onClick={() => markRead.mutate(item.id)}
+                          >
+                            Marcar como lida
+                          </Button>
+                        ) : null}
+                      </div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ul>
+          </SurfaceCard>
         )}
       </section>
 
       {pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-surface) border border-(--border-subtle) bg-(--surface-elevated) px-4 py-3 text-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}

@@ -1,10 +1,11 @@
 import { useNavigate } from '@tanstack/react-router';
 import { ShieldAlert } from 'lucide-react';
 
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
+import { PublicAuth } from '@/components/public/public-ui';
+import { SurfaceCard } from '@/components/surface-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { useAnonymousRegistration, useSession } from '@/features/auth/queries';
 import { DenunciationForm } from '@/features/tickets/components/denunciation-form';
 import { messageForError } from '@/lib/error-messages';
@@ -18,12 +19,13 @@ export function DenunciationPage() {
 
   if (!account) {
     return (
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        <PageHeading
-          title="Canal de denúncias"
-          description="Envie um relato sigiloso para a equipe de Compliance e Ouvidoria."
-        />
-
+      <PublicAuth
+        title="Canal de denúncias"
+        description="Envie um relato sigiloso para a equipe de Compliance e Ouvidoria."
+        panelTitle="Relato seguro e confidencial."
+        panelDescription="Você pode denunciar sem se identificar e acompanhar o caso com um código único gerado ao final."
+        icon={ShieldAlert}
+      >
         <Alert>
           <ShieldAlert className="h-4 w-4" aria-hidden="true" />
           <AlertTitle>Você pode denunciar sem se identificar</AlertTitle>
@@ -44,40 +46,46 @@ export function DenunciationPage() {
           </Alert>
         ) : null}
 
-        <Card>
-          <CardContent className="flex flex-col gap-3 pt-6">
-            <Button
-              type="button"
-              disabled={startAnonymous.isPending}
-              onClick={() => void startAnonymous.mutateAsync()}
-            >
-              {startAnonymous.isPending
-                ? 'Iniciando acesso anônimo…'
-                : 'Registrar denúncia anonimamente'}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void navigate({ to: '/entrar' })}
-            >
-              Entrar na minha conta
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+        <div className="flex flex-col gap-3">
+          <Button
+            type="button"
+            className="public-button w-full"
+            disabled={startAnonymous.isPending}
+            onClick={() => void startAnonymous.mutateAsync()}
+          >
+            {startAnonymous.isPending
+              ? 'Iniciando acesso anônimo…'
+              : 'Registrar denúncia anonimamente'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="public-button public-outline w-full"
+            onClick={() => void navigate({ to: '/entrar' })}
+          >
+            Entrar na minha conta
+          </Button>
+        </div>
+      </PublicAuth>
     );
   }
 
   if (account.kind !== 'CONSUMER') {
     return (
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        <PageHeading
+      <div className="consumer-stack mx-auto w-full max-w-xl">
+        <PageHeader
           title="Canal de denúncias"
           description="O registro de denúncias é exclusivo para contas de cidadão ou acesso anônimo."
         />
-        <Button type="button" variant="outline" onClick={() => void navigate({ to: '/atendimentos' })}>
-          Voltar para atendimentos
-        </Button>
+        <SurfaceCard padding="lg" className="items-start">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void navigate({ to: '/atendimentos' })}
+          >
+            Voltar para atendimentos
+          </Button>
+        </SurfaceCard>
       </div>
     );
   }

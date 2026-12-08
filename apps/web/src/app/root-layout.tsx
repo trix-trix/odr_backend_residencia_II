@@ -1,26 +1,20 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3Icon,
-  ChevronDownIcon,
   EllipsisIcon,
   FilePlus2Icon,
   HandshakeIcon,
   HeadsetIcon,
   HomeIcon,
   InboxIcon,
-  LogOutIcon,
-  MenuIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
   SettingsIcon,
   XIcon,
-  type LucideIcon,
 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 
 import type { AccountResponse } from '@residencia/contracts';
 
-import { PublicMark } from '@/components/public/public-ui';
+import { PublicMark, Wordmark } from '@/components/public/public-ui';
 import { QueryError } from '@/components/query-error';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -34,24 +28,15 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet';
+import { SidebarProvider } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { adminPermissions } from '@/features/admin/sections';
 import { useLogout, useSession } from '@/features/auth/queries';
-import { isSafeHttpUrl, isValidHexColor } from '@/features/branding/apply-branding';
+import { isSafeHttpUrl, lightModeBackground } from '@/features/branding/apply-branding';
 import { CompanyBrandingEffect } from '@/features/branding/company-branding-effect';
 import { usePublicBranding } from '@/features/branding/queries';
 import { NotificationsLink } from '@/features/notifications/components/notifications-link';
@@ -63,30 +48,9 @@ import { mediationEnabled } from '@/lib/features';
 import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
+import { AppSidebar, SidebarToggle, type NavEntry } from './app-sidebar';
 import { DocumentTitle } from './document-title';
-
-type NavTarget =
-  | '/'
-  | '/entrar'
-  | '/cadastro'
-  | '/anonimo'
-  | '/reclamacoes'
-  | '/reclamacoes/nova'
-  | '/atendimentos'
-  | '/mediacoes'
-  | '/relatorios'
-  | '/administracao';
-
-interface NavEntry {
-  to: NavTarget;
-  label: string;
-  icon: LucideIcon;
-  /** Without this, a link stays current on every page beneath it. */
-  exact?: boolean;
-}
-
-const linkClass =
-  'flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary';
+import { useSidebarState } from './use-sidebar-state';
 
 /** The primary navigation for an account, following its permissions and never its cargo. */
 function navigationFor(account: AccountResponse | null): NavEntry[] {
@@ -177,206 +141,12 @@ function CompanyGroup({
   );
 }
 
-function AccountMenu({
-  account,
-  signingOut,
-  onSignOut,
-}: {
-  account: AccountResponse;
-  signingOut: boolean;
-  onSignOut: () => void;
-}) {
-  const greeting = greetingFor(account);
-  const displayName = accountDisplayName(account);
-  const roleLabel = accountRoleLabel(account);
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Conta de ${displayName}`}
-            className="account-menu-trigger h-auto max-w-64 justify-start gap-2.5 px-2 py-1.5"
-          />
-        }
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-        >
-          {accountInitials(displayName)}
-        </span>
-        <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-          <span className="max-w-44 truncate text-sm font-semibold text-foreground">
-            {displayName}
-          </span>
-          <span className="max-w-44 truncate text-xs text-muted-foreground">{roleLabel}</span>
-        </span>
-        <ChevronDownIcon aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {greeting ? (
-          <>
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{greeting}</DropdownMenuLabel>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        <DropdownMenuItem disabled={signingOut} onClick={onSignOut}>
-          Sair
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function SectionHeading({ children }: { children: string }) {
-  return (
-    <h2 className="px-2.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-      {children}
-    </h2>
-  );
-}
-
-function PrimaryNavigation({
-  entries,
-  onNavigate,
-  collapsed = false,
-  consumer = false,
-  grouped = false,
-}: {
-  entries: NavEntry[];
-  collapsed?: boolean;
-  consumer?: boolean;
-  grouped?: boolean;
-  onNavigate?: () => void;
-}) {
-  if (entries.length === 0) return null;
-  const management = entries.filter(({ to }) => to === '/relatorios' || to === '/administracao');
-  const groups = grouped
-    ? [
-        { name: 'Operações', links: entries.filter((entry) => !management.includes(entry)) },
-        { name: 'Gestão', links: management },
-      ]
-    : [{ name: '', links: entries }];
-
-  return (
-    <nav aria-label={onNavigate ? 'Menu principal' : 'Principal'} className="flex flex-col gap-3">
-      {groups
-        .filter(({ links }) => links.length)
-        .map(({ name, links }) => (
-          <div key={name} className="flex flex-col gap-1">
-            {name && !collapsed && <p className="staff-nav-heading">{name}</p>}
-            {links.map(({ to, label, icon: Icon, exact }) => (
-              <Link
-                key={to}
-                to={to}
-                activeOptions={{ exact: exact ?? false }}
-                className={cn(linkClass, consumer && 'consumer-nav-link')}
-                title={collapsed ? label : undefined}
-                onClick={onNavigate}
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                <span className={collapsed ? 'sr-only' : 'truncate'}>{label}</span>
-              </Link>
-            ))}
-          </div>
-        ))}
-    </nav>
-  );
-}
-
-function MobileMenu({
-  entries,
-  account,
-  signingOut,
-  onSignOut,
-}: {
-  entries: NavEntry[];
-  account: AccountResponse | null;
-  signingOut: boolean;
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  const greeting = account ? greetingFor(account) : null;
-
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        render={<Button variant="outline" size="icon" className="lg:hidden" />}
-        aria-label="Abrir menu de navegação"
-      >
-        <MenuIcon aria-hidden="true" />
-      </SheetTrigger>
-      <SheetContent side="left" showCloseButton={false}>
-        <SheetHeader className="flex-row items-center justify-between">
-          <SheetTitle>Menu</SheetTitle>
-          <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Fechar menu" />}>
-            <XIcon aria-hidden="true" />
-          </SheetClose>
-        </SheetHeader>
-        <div className="flex flex-col gap-4 divide-y px-4 *:pt-4 first:*:pt-0">
-          {entries.length > 0 ? (
-            <section aria-label="Navegação" className="flex flex-col gap-1">
-              <SectionHeading>Navegação</SectionHeading>
-              <PrimaryNavigation
-                entries={entries}
-                onNavigate={close}
-                consumer={account?.kind === 'CONSUMER'}
-                grouped={account?.kind === 'EMPLOYEE'}
-              />
-            </section>
-          ) : null}
-          <section aria-label="Conta" className="flex flex-col gap-1">
-            <SectionHeading>Conta</SectionHeading>
-            {account !== null ? (
-              <>
-                {greeting ? <p className="px-2.5 py-1 text-sm">{greeting}</p> : null}
-                <Button
-                  variant="ghost"
-                  className="justify-start"
-                  disabled={signingOut}
-                  onClick={() => {
-                    close();
-                    onSignOut();
-                  }}
-                >
-                  Sair
-                </Button>
-              </>
-            ) : (
-              <>
-                <Link to="/entrar" className={cn(linkClass, 'py-2')} onClick={close}>
-                  Entrar
-                </Link>
-                <Link to="/cadastro" className={cn(linkClass, 'py-2')} onClick={close}>
-                  Criar conta
-                </Link>
-              </>
-            )}
-          </section>
-          <section aria-label="Empresa" className="flex flex-col gap-1">
-            <SectionHeading>Empresa</SectionHeading>
-            <a href="/" className={cn(linkClass, 'py-2')}>
-              Trocar empresa
-            </a>
-          </section>
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
 export function RootLayout() {
   const session = useSession();
   const branding = usePublicBranding();
   const logout = useLogout();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(false);
+  const sidebar = useSidebarState();
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [footerDialog, setFooterDialog] = useState<'terms' | 'support' | null>(null);
 
@@ -385,6 +155,7 @@ export function RootLayout() {
   useNotificationStream(account);
   const visitor = data !== undefined && !data.authenticated;
   const routeId = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const onPortal = routeId === '/';
   const redesigned =
     visitor &&
@@ -393,7 +164,10 @@ export function RootLayout() {
       routeId === '/cadastro' ||
       routeId === '/chave' ||
       routeId === '/anonimo' ||
-      routeId === '/funcionarios');
+      routeId === '/funcionarios' ||
+      routeId === '/esqueci-senha' ||
+      routeId === '/redefinir-senha' ||
+      routeId === '/denunciar');
   const consumer = account?.kind === 'CONSUMER';
   const employee = account?.kind === 'EMPLOYEE';
   const authenticated = consumer || employee;
@@ -404,29 +178,28 @@ export function RootLayout() {
     (entry) => canStart || entry.to !== '/reclamacoes/nova',
   );
 
+  // The last match wins, so /reclamacoes/nova is not titled as the list above it.
+  const section = pathname.startsWith('/notificacoes')
+    ? 'Notificações'
+    : entries.findLast(({ to }) => (to === '/' ? pathname === '/' : pathname.startsWith(to)))
+        ?.label;
+
+  const management = entries.filter(({ to }) => to === '/relatorios' || to === '/administracao');
+  const navGroups = employee
+    ? [
+        { name: 'Operações', links: entries.filter((entry) => !management.includes(entry)) },
+        { name: 'Gestão', links: management },
+      ]
+    : [{ name: 'Navegação', links: entries }];
+
   const brandingData = branding.data;
   const companyDisplayName = brandingData?.tradeName ?? data?.company.name ?? null;
+  const pageBackground = lightModeBackground(brandingData?.backgroundColor);
   const publicTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
-    ...(isValidHexColor(brandingData?.secondaryColor) && {
-      '--portal-art-accent': 'var(--secondary)',
-      '--portal-art-accent-foreground': 'var(--secondary-foreground)',
-    }),
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--portal-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--portal-background': pageBackground }),
   } as CSSProperties;
   const consumerTheme = {
-    ...(!isValidHexColor(brandingData?.primaryColor) && {
-      '--primary': '#2454d6',
-      '--primary-foreground': '#ffffff',
-    }),
-    ...(isValidHexColor(brandingData?.backgroundColor) && {
-      '--consumer-background': brandingData.backgroundColor,
-    }),
+    ...(pageBackground && { '--consumer-background': pageBackground }),
   } as CSSProperties;
   const logoUrl = brandingData?.logoUrl ?? null;
   const showLogo = logoUrl !== null && isSafeHttpUrl(logoUrl) && failedLogoUrl !== logoUrl;
@@ -447,7 +220,12 @@ export function RootLayout() {
   }
 
   return (
-    <div
+    // Ctrl/Cmd+B comes with the provider; its open state follows ours, never the other way round.
+    <SidebarProvider
+      open={sidebar.expanded}
+      onOpenChange={() => {
+        if (authenticated) sidebar.toggle();
+      }}
       className={cn(
         'flex min-h-svh',
         visitor
@@ -468,70 +246,33 @@ export function RootLayout() {
       <CompanyBrandingEffect />
 
       {authenticated ? (
-        <aside
-          className="consumer-sidebar"
-          data-collapsed={collapsed}
-          aria-label={consumer ? 'Área do consumidor' : 'Área de funcionários'}
-        >
-          <div className="consumer-sidebar-brand">
-            <div className="flex min-w-0 items-center gap-3">
-              {showLogo ? (
-                <img
-                  src={logoUrl}
-                  alt={`Logo de ${companyDisplayName ?? 'empresa'}`}
-                  onError={() => setFailedLogoUrl(logoUrl)}
-                  className="max-h-10 max-w-full rounded-md bg-white p-1 object-contain"
-                />
-              ) : (
-                <span className="flex min-w-0 items-center gap-2">
-                  <PublicMark />
-                  <strong className={collapsed ? 'sr-only' : 'text-lg'}>ODR</strong>
-                </span>
-              )}
-            </div>
-            {!collapsed && (
-              <p className="text-sm text-slate-200">
-                {consumer ? 'Área do consumidor' : 'Área de funcionários'}
-              </p>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="consumer-sidebar-toggle"
-              aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-              aria-expanded={!collapsed}
-              aria-controls="consumer-primary-navigation"
-              title={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-              onClick={() => setCollapsed((current) => !current)}
-            >
-              {collapsed ? <PanelLeftOpenIcon aria-hidden /> : <PanelLeftCloseIcon aria-hidden />}
-            </Button>
-          </div>
-          <div id="consumer-primary-navigation" className="min-h-0 flex-1 overflow-y-auto p-3">
-            <PrimaryNavigation
-              entries={entries}
-              consumer
-              collapsed={collapsed}
-              grouped={employee}
-            />
-          </div>
-          <div className="border-t border-white/15 p-3">
-            <Button
-              variant="ghost"
-              className="consumer-nav-link w-full"
-              disabled={logout.isPending}
-              onClick={signOut}
-              title="Sair"
-            >
-              <LogOutIcon aria-hidden />
-              <span className={collapsed ? 'sr-only' : undefined}>Sair</span>
-            </Button>
-          </div>
-        </aside>
+        <AppSidebar
+          areaLabel={consumer ? 'Área do consumidor' : 'Área de funcionários'}
+          companyName={companyDisplayName}
+          logoUrl={showLogo ? logoUrl : null}
+          onLogoError={() => setFailedLogoUrl(logoUrl)}
+          groups={navGroups}
+          account={{
+            displayName: accountDisplayName(account),
+            roleLabel: accountRoleLabel(account),
+            initials: accountInitials(accountDisplayName(account)),
+            greeting: greetingFor(account),
+            email: account.email,
+          }}
+          signingOut={logout.isPending}
+          onSignOut={signOut}
+          data-collapsed={!sidebar.expanded}
+          onPointerEnter={(event) => sidebar.hover(true, event.pointerType)}
+          onPointerLeave={(event) => sidebar.hover(false, event.pointerType)}
+        />
       ) : (
         !visitor && (
-          <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r bg-white lg:flex">
-            <div className="flex h-16 items-center gap-3 border-b px-6">
+          // Only while the session loads, or when it cannot be loaded.
+          <aside
+            aria-label="Barra lateral"
+            className="app-sidebar sticky top-0 hidden h-svh w-64 shrink-0 flex-col gap-4 bg-sidebar p-4 md:flex"
+          >
+            <div className="flex h-8 items-center gap-2">
               {showLogo ? (
                 <img
                   src={logoUrl}
@@ -541,41 +282,25 @@ export function RootLayout() {
                 />
               ) : (
                 <>
-                  <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                    O
-                  </span>
-                  <span className="text-lg font-bold tracking-tight text-primary">ODR</span>
+                  <PublicMark />
+                  <Wordmark className="text-sm" />
                 </>
               )}
             </div>
-            <div className="flex-1 overflow-y-auto px-3 py-5">
-              {data !== undefined && entries.length > 0 ? (
-                <>
-                  <SectionHeading>Navegação</SectionHeading>
-                  <PrimaryNavigation entries={entries} />
-                </>
-              ) : data === undefined && !session.isError ? (
-                <Skeleton aria-hidden="true" className="mx-2 h-8 w-48" />
-              ) : null}
-            </div>
-            {account !== null ? (
-              <div className="border-t p-3">
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
-                  disabled={logout.isPending}
-                  onClick={signOut}
-                >
-                  <LogOutIcon aria-hidden="true" className="size-4" />
-                  Sair
-                </Button>
-              </div>
-            ) : null}
+            {session.isError ? null : <Skeleton aria-hidden="true" className="h-8 w-full" />}
           </aside>
         )
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The classes of <SidebarInset>, on a div: it renders <main>, and the page has its own. */}
+      <div
+        data-slot={authenticated ? 'sidebar-inset' : undefined}
+        className={cn(
+          'flex min-w-0 flex-1 flex-col',
+          authenticated &&
+            'md:m-2 md:ml-0 md:rounded-xl md:shadow-sm md:peer-data-[state=collapsed]:ml-2',
+        )}
+      >
         {visitor ? (
           <header className="public-header">
             <div className="public-container public-header-inner">
@@ -592,16 +317,19 @@ export function RootLayout() {
                 )}
                 <span>{companyDisplayName ?? data.company.name}</span>
               </Link>
-              {onPortal && (
-                <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <Link to="/entrar" className="public-link">
-                    Entrar
-                  </Link>
-                  <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
-                    Criar conta
-                  </Link>
-                </nav>
-              )}
+              <div className="flex items-center gap-2">
+                {onPortal && (
+                  <nav aria-label="Conta" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <Link to="/entrar" className="public-link">
+                      Entrar
+                    </Link>
+                    <Link to="/cadastro" className={buttonVariants({ className: 'public-button' })}>
+                      Criar conta
+                    </Link>
+                  </nav>
+                )}
+                <ThemeToggle />
+              </div>
             </div>
           </header>
         ) : (
@@ -610,39 +338,25 @@ export function RootLayout() {
             aria-label={authenticated ? 'Cabeçalho da conta' : undefined}
           >
             <div className="flex min-h-16 items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
-              {data !== undefined ? (
-                <MobileMenu
-                  entries={entries}
-                  account={account}
-                  signingOut={logout.isPending}
-                  onSignOut={signOut}
-                />
-              ) : null}
-              <div className="min-w-0 flex-1">
+              {authenticated ? <SidebarToggle pinned={sidebar.pinned} /> : null}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <CompanyGroup
                   displayName={authenticated ? companyDisplayName : undefined}
                   logoUrl={authenticated && showLogo ? logoUrl : null}
                   onLogoError={() => setFailedLogoUrl(logoUrl)}
                 />
+                {authenticated && section ? (
+                  <span className="hidden truncate border-l pl-3 text-sm text-muted-foreground lg:block">
+                    {section}
+                  </span>
+                ) : null}
               </div>
 
-              <div
-                className={cn(
-                  'shrink-0 items-center gap-2',
-                  authenticated ? 'flex' : 'hidden lg:flex',
-                )}
-              >
-                {account !== null ? (
-                  <>
-                    <NotificationsLink variant="icon" />
-                    <AccountMenu
-                      account={account}
-                      signingOut={logout.isPending}
-                      onSignOut={signOut}
-                    />
-                  </>
-                ) : session.isPending ? (
-                  <Skeleton aria-hidden="true" className="h-7 w-24" />
+              <div className="flex shrink-0 items-center gap-2">
+                {account !== null ? <NotificationsLink variant="icon" /> : null}
+                <ThemeToggle />
+                {session.isPending ? (
+                  <Skeleton aria-hidden="true" className="hidden h-7 w-24 lg:block" />
                 ) : null}
               </div>
 
@@ -681,7 +395,13 @@ export function RootLayout() {
           <Outlet />
         </main>
 
-        <footer className={visitor ? 'public-footer' : 'border-t bg-background'}>
+        <footer
+          className={
+            visitor
+              ? 'public-footer'
+              : 'border-t border-(--border-subtle) bg-(--surface-subtle) md:rounded-b-xl'
+          }
+        >
           <div
             className={
               visitor
@@ -690,12 +410,15 @@ export function RootLayout() {
             }
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {companyDisplayName ? (
-                <>
-                  <span className="font-medium text-foreground">{companyDisplayName}</span>
-                  <span aria-hidden="true">·</span>
-                </>
+              {visitor ? (
+                <span className="public-footer-brand">
+                  <PublicMark />
+                  {companyDisplayName ? <span>{companyDisplayName}</span> : null}
+                </span>
+              ) : companyDisplayName ? (
+                <span className="font-medium text-foreground">{companyDisplayName}</span>
               ) : null}
+              {companyDisplayName ? <span aria-hidden="true">·</span> : null}
               <span>Atendimento por ODRCOM Residência</span>
             </div>
             {visitor || termsOfUse || supportChannels ? (
@@ -767,6 +490,6 @@ export function RootLayout() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </SidebarProvider>
   );
 }

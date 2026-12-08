@@ -20,10 +20,18 @@ export function PageHeading({
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className={cn('font-heading text-2xl font-medium break-words', className)} {...props}>
+        <h1
+          className={cn(
+            'font-heading text-2xl font-semibold tracking-tight text-balance break-words',
+            className,
+          )}
+          {...props}
+        >
           {title}
         </h1>
-        {description ? <p className="text-muted-foreground">{description}</p> : null}
+        {description ? (
+          <p className="text-sm text-pretty text-muted-foreground">{description}</p>
+        ) : null}
       </div>
       {actions}
     </div>

@@ -1,38 +1,41 @@
 @layer components {
   .public-shell {
-    --portal-ink: #10254a;
-    --portal-copy: #475569;
-    --portal-border: #dce5f0;
-    --portal-tint: color-mix(in srgb, var(--primary) 8%, white);
-    --portal-accent: color-mix(in srgb, var(--primary) 35%, #10254a);
+    --portal-ink: var(--ink-primary);
+    --portal-copy: var(--ink-secondary);
+    --portal-border: var(--border-subtle);
+    --portal-tint: color-mix(in srgb, var(--primary) 8%, var(--surface-elevated));
+    --portal-accent: var(--brand-accent-ink);
     --ring: var(--portal-accent);
-    --portal-dark: color-mix(in srgb, var(--primary) 24%, #0b1b38);
     flex-direction: column;
-    background: var(--portal-background, #f8fafc);
+    background: var(--portal-background, var(--surface-canvas));
     color: var(--portal-ink);
   }
 
+  .dark .public-shell {
+    background: var(--surface-canvas);
+  }
+
   .public-platform {
-    --primary: #2454d6;
-    --primary-foreground: white;
+    --primary: var(--brand-primary);
+    --primary-foreground: var(--brand-primary-foreground);
+    --brand-accent-ink: var(--brand-primary);
   }
 
   .public-container {
     width: 100%;
-    max-width: 86rem;
+    max-width: 80rem;
     margin-inline: auto;
     padding-inline: clamp(1rem, 4vw, 3rem);
   }
 
   .public-header,
   .public-footer {
-    background: white;
+    background: var(--surface-elevated);
     border-color: var(--portal-border);
   }
 
   .public-header {
     border-bottom-width: 1px;
-    box-shadow: 0 3px 16px #10254a09;
   }
 
   .public-header-inner,
@@ -41,41 +44,41 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    column-gap: 1.25rem;
-    row-gap: 0.35rem;
-    min-height: 5rem;
-    padding-block: 0.75rem;
+    column-gap: var(--space-5);
+    row-gap: var(--space-2);
+    min-height: 4.5rem;
+    padding-block: var(--space-3);
   }
 
   .public-footer {
     border-top-width: 1px;
-    background: color-mix(in srgb, var(--portal-tint) 38%, white);
+    background: var(--surface-subtle);
     font-size: 0.875rem;
     color: var(--portal-copy);
   }
 
   .public-footer-inner {
-    min-height: 4.4rem;
+    min-height: 4rem;
   }
 
   .public-brand {
     display: inline-flex;
     min-width: 0;
     align-items: center;
-    gap: 0.85rem;
-    font-size: clamp(1.1rem, 2vw, 1.3rem);
+    gap: var(--space-3);
+    font-size: clamp(1.0625rem, 2vw, 1.25rem);
     font-weight: 700;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     overflow-wrap: anywhere;
   }
 
   .public-brand-platform {
-    color: var(--portal-accent);
+    color: var(--portal-ink);
   }
 
   .public-company-logo {
     max-width: clamp(4.25rem, 15vw, 9rem);
-    max-height: 3.25rem;
+    max-height: 3rem;
     flex-shrink: 0;
     object-fit: contain;
   }
@@ -83,23 +86,21 @@
   .public-footer-brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: var(--space-2);
     color: var(--portal-ink);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .public-footer-brand .public-mark {
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 0.55rem;
-    background: var(--portal-tint);
-    color: var(--portal-accent);
-    box-shadow: none;
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
-  .public-footer-brand svg {
-    width: 1rem;
-    height: 1rem;
+  .public-mark {
+    display: inline-block;
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   .public-link.public-staff-link {
@@ -107,28 +108,18 @@
     font-weight: 500;
   }
 
-  .public-mark,
   .public-icon,
   .public-auth-icon {
     display: inline-grid;
     flex: none;
     place-items: center;
-    width: 2.55rem;
-    height: 2.55rem;
-    border-radius: 0.8rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--radius-md);
     background: var(--portal-tint);
     color: var(--portal-accent);
   }
 
-  .public-mark {
-    width: 2.9rem;
-    height: 2.9rem;
-    color: var(--primary-foreground);
-    background: var(--primary);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 24%, transparent);
-  }
-
-  .public-mark svg,
   .public-icon svg,
   .public-auth-icon svg {
     width: 1.25rem;
@@ -140,10 +131,10 @@
     display: inline-flex;
     min-height: 2.75rem;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-2);
     color: var(--portal-accent);
     font-size: 0.875rem;
-    font-weight: 650;
+    font-weight: 600;
     text-underline-offset: 0.24em;
   }
 
@@ -155,24 +146,28 @@
   .public-button,
   .public-form form button[type='submit'],
   .public-form [data-slot='button']:not(.public-icon-button) {
-    min-height: 3rem;
-    padding-inline: 1rem;
-    border-radius: 0.65rem;
-    font-weight: 650;
+    min-height: 2.75rem;
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-control);
+    font-weight: 600;
     white-space: normal;
     text-align: center;
   }
 
   .public-outline {
-    background: white;
-    color: var(--portal-accent);
-    border-color: var(--portal-border);
+    background: var(--surface-elevated);
+    color: var(--portal-ink);
+    border-color: var(--border-strong);
+  }
+
+  .public-outline:hover {
+    background: var(--surface-subtle);
   }
 
   .public-form input:not([type='checkbox']) {
-    min-height: 3.25rem;
-    padding-inline: 0.95rem;
-    border-radius: 0.65rem;
+    min-height: 3rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
     font-size: 1rem;
   }
 
@@ -187,151 +182,50 @@
   .public-password .public-icon-button {
     position: absolute;
     inset-block-start: 50%;
-    inset-inline-end: 0.25rem;
+    inset-inline-end: var(--space-1);
     width: 2.75rem;
     height: 2.75rem;
     transform: translateY(-50%);
   }
 
   .public-form label {
-    font-size: 0.9rem;
-    font-weight: 650;
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 
   .public-form-title {
     color: var(--portal-ink);
-    font-weight: 650;
-    font-size: clamp(1.8rem, 3.2vw, 2.65rem);
-    line-height: 1.1;
-    letter-spacing: -0.045em;
+    font-weight: 600;
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
 
   .public-copy {
     color: var(--portal-copy);
-    font-size: 1rem;
-    line-height: 1.65;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    text-wrap: pretty;
     overflow-wrap: anywhere;
   }
 
   .public-surface {
     border: 1px solid var(--portal-border);
-    border-radius: clamp(1rem, 2vw, 1.6rem);
-    background: white;
+    border-radius: var(--radius-surface);
+    background: var(--surface-elevated);
     color: var(--portal-ink);
-    box-shadow: 0 16px 48px -32px #132f615c;
-  }
-
-  .public-dark {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    background:
-      radial-gradient(
-        ellipse at 86% 84%,
-        color-mix(in srgb, var(--primary) 43%, transparent),
-        transparent 60%
-      ),
-      linear-gradient(125deg, #10254a, var(--portal-dark));
-    color: white;
-  }
-
-  .public-art {
-    position: relative;
-    isolation: isolate;
-    width: min(100%, 27rem);
-    aspect-ratio: 1.36;
-    pointer-events: none;
-    color: #f1f7ff;
-  }
-
-  .public-art-orbit {
-    position: absolute;
-    inset: 6% 13%;
-    transform: rotate(-21deg);
-    border: 1px solid #d6e8ff40;
-    border-radius: 50%;
-  }
-
-  .public-art-orbit-inner {
-    inset: 16% 21%;
-    transform: rotate(23deg);
-    border-style: dashed;
-  }
-
-  .public-art-main,
-  .public-art-accent,
-  .public-art-detail {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    border: 1px solid #edf5ff63;
-    border-radius: 25%;
-    background: linear-gradient(145deg, #ffffff3f, #e2efff13);
-    box-shadow: 0 18px 38px #08163155;
-    backdrop-filter: blur(6px);
-  }
-
-  .public-art-main {
-    top: 25%;
-    left: 26%;
-    width: 38%;
-    transform: rotate(-11deg);
-  }
-
-  .public-art-accent {
-    top: 15%;
-    left: 65%;
-    width: 15%;
-    transform: rotate(10deg);
-    background: var(--portal-art-accent, #d9f7ed);
-    border-color: var(--portal-art-accent, #d9f7ed);
-    color: var(--portal-art-accent-foreground, #0f766e);
-  }
-
-  .public-art-detail {
-    top: 61%;
-    left: 56%;
-    width: 20%;
-    transform: rotate(9deg);
-  }
-
-  .public-art:is([data-theme='login'], [data-theme='register']) .public-art-main {
-    border-radius: 40%;
-  }
-
-  .public-art:is([data-theme='login'], [data-theme='anonymous']) .public-art-accent {
-    top: 19%;
-    left: 16%;
-    transform: rotate(-12deg);
-  }
-
-  .public-art:is([data-theme='code'], [data-theme='company']) .public-art-main {
-    aspect-ratio: 0.88;
-    border-radius: 20%;
-  }
-
-  .public-art:is([data-theme='portal'], [data-theme='staff']) .public-art-main {
-    top: 29%;
-    left: 23%;
-    width: 43%;
-    aspect-ratio: 1.18;
-  }
-
-  .public-art svg {
-    width: 53%;
-    height: 53%;
   }
 
   .public-auth-wrap {
     margin-block: auto;
-    padding-block: clamp(1.25rem, 4vw, 3.5rem);
+    padding-block: clamp(1.5rem, 4vw, 3rem);
   }
 
   .public-auth {
     display: grid;
-    max-width: 71rem;
+    max-width: 68rem;
     margin-inline: auto;
     overflow: hidden;
   }
@@ -341,37 +235,38 @@
     min-width: 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 1.75rem;
-    padding: clamp(2rem, 3.7vw, 3.75rem);
+    justify-content: center;
+    gap: var(--space-5);
+    padding: clamp(2rem, 3.5vw, 3rem);
+    background: var(--surface-subtle);
+    border-inline-end: 1px solid var(--portal-border);
+    color: var(--portal-ink);
   }
 
   .public-auth-icon {
-    background: #ffffff1c;
-    border: 1px solid #ffffff35;
-    color: white;
-    width: 3rem;
-    height: 3rem;
+    background: var(--portal-tint);
+    border: 1px solid var(--portal-border);
+    color: var(--portal-accent);
+    width: 2.75rem;
+    height: 2.75rem;
   }
 
   .public-panel-title {
-    font-size: clamp(1.8rem, 3vw, 2.65rem);
-    font-weight: 650;
-    line-height: 1.1;
-    letter-spacing: -0.04em;
+    font-size: clamp(1.625rem, 2.8vw, 2.25rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
     text-wrap: balance;
+    color: var(--portal-ink);
   }
 
   .public-panel-copy {
     max-width: 34ch;
-    margin-block-start: 0.85rem;
-    color: #e0edff;
-    font-size: 1.05rem;
+    margin-block-start: var(--space-3);
+    color: var(--portal-copy);
+    font-size: 1rem;
     line-height: 1.6;
-  }
-
-  .public-auth-panel .public-art {
-    align-self: center;
-    margin-block-start: auto;
+    text-wrap: pretty;
   }
 
   .public-auth-content {
@@ -379,8 +274,8 @@
     min-width: 0;
     flex-direction: column;
     justify-content: center;
-    gap: 1.45rem;
-    padding: clamp(1.25rem, 4vw, 4rem);
+    gap: var(--space-6);
+    padding: clamp(1.5rem, 4vw, 3rem);
   }
 
   .public-auth-content .public-back {
@@ -413,47 +308,47 @@
     inset: 0 auto auto 1rem;
     z-index: 10;
     transform: translateY(-130%);
-    border-radius: 0.5rem;
-    padding: 0.65rem 1rem;
-    background: white;
+    border-radius: var(--radius-control);
+    padding: var(--space-2) var(--space-4);
+    background: var(--surface-elevated);
     color: var(--portal-ink);
   }
 
   .public-skip:focus {
-    transform: translateY(0.5rem);
+    transform: translateY(var(--space-2));
   }
 
   .public-hero h1 {
-    max-width: 13ch;
-    font-size: clamp(2.5rem, 5.7vw, 5.2rem);
-    font-weight: 650;
-    line-height: 0.99;
-    letter-spacing: -0.062em;
+    max-width: 16ch;
+    color: var(--portal-ink);
+    font-size: clamp(2rem, 4.4vw, 3.25rem);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
     text-wrap: balance;
   }
 
   .public-eyebrow {
-    margin-block-end: 1.2rem;
-    color: #cce2ff;
-    font-size: 0.78rem;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    margin-block-end: var(--space-2);
+    color: var(--ink-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
   }
 
   .public-hero-copy {
-    max-width: 35rem;
-    margin-block-start: 1.2rem;
-    color: #e0edff;
-    font-size: clamp(1rem, 1.6vw, 1.2rem);
-    line-height: 1.65;
+    max-width: 36rem;
+    margin-block-start: var(--space-3);
+    color: var(--portal-copy);
+    font-size: clamp(0.9375rem, 1.4vw, 1.0625rem);
+    line-height: 1.6;
+    text-wrap: pretty;
   }
 
   .public-platform-hero {
     display: grid;
     align-items: center;
-    gap: 2rem;
-    padding-block: clamp(2.25rem, 6vw, 5rem);
+    gap: var(--space-8);
+    padding-block: clamp(2rem, 5vw, 3.5rem);
   }
 
   .public-platform-intro {
@@ -462,63 +357,60 @@
   }
 
   .public-platform-intro h1 {
-    max-width: none;
-    font-size: clamp(2.05rem, 8vw, 3.6rem);
+    max-width: 16ch;
+    font-size: clamp(2rem, 5vw, 3.25rem);
   }
 
   .public-platform-intro h1 span {
     display: block;
-    color: #b9d8ff;
-  }
-
-  .public-platform-art {
-    display: none;
+    color: var(--portal-copy);
   }
 
   .public-entry-card {
     display: grid;
     min-width: 0;
-    gap: 1.5rem;
-    padding: clamp(1.35rem, 4vw, 3rem);
+    gap: var(--space-6);
+    padding: clamp(1.5rem, 3.5vw, 2.5rem);
   }
 
   .public-entry-card .public-form-title {
-    font-size: clamp(1.4rem, 2.6vw, 2rem);
+    font-size: clamp(1.375rem, 2.4vw, 1.875rem);
   }
 
   .public-benefits {
-    padding-block: clamp(2.25rem, 5vw, 4rem);
+    border-top: 1px solid var(--portal-border);
+    padding-block: clamp(2rem, 4.5vw, 3.5rem);
   }
 
   .public-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: clamp(1rem, 2vw, 1.5rem);
+    gap: var(--space-4);
   }
 
   .public-benefits .public-grid {
-    margin-block-start: 1.5rem;
+    margin-block-start: var(--space-6);
   }
 
   .public-benefits li {
-    padding: clamp(1.15rem, 2.1vw, 1.65rem);
+    padding: var(--space-5);
     border: 1px solid var(--portal-border);
-    border-radius: 0.9rem;
-    background: white;
+    border-radius: var(--radius-surface);
+    background: var(--surface-elevated);
   }
 
   .public-benefits .public-icon {
-    width: 3rem;
-    height: 3rem;
+    width: 2.5rem;
+    height: 2.5rem;
   }
 
   .public-benefits .public-icon svg {
-    width: 1.45rem;
-    height: 1.45rem;
+    width: 1.25rem;
+    height: 1.25rem;
   }
 
   .public-benefits h3 {
-    font-size: 1.1rem;
+    font-size: 1.0625rem;
   }
 
   .public-company-signup {
@@ -528,26 +420,19 @@
 
   .public-portal {
     display: grid;
-    gap: clamp(1.2rem, 3vw, 2.5rem);
-    padding-block: clamp(1rem, 3vw, 2.5rem);
+    gap: var(--space-6);
+    padding-block: clamp(1.5rem, 3vw, 2.5rem);
   }
 
   .public-company-hero {
     display: grid;
     align-items: center;
-    min-height: 17rem;
-    padding: clamp(1.55rem, 5vw, 4rem);
-    border-radius: clamp(1.1rem, 3vw, 1.9rem);
+    padding: clamp(1.5rem, 3.5vw, 2.5rem);
   }
 
   .public-company-hero h1 {
-    max-width: 16ch;
-    font-size: clamp(2.1rem, 5vw, 4.65rem);
-  }
-
-  .public-hero-art {
-    display: none;
-    justify-self: end;
+    max-width: 22ch;
+    font-size: clamp(1.75rem, 3.6vw, 2.5rem);
   }
 
   .public-action {
@@ -555,21 +440,21 @@
     min-width: 0;
     flex-direction: column;
     align-items: flex-start;
-    gap: 1.2rem;
-    padding: clamp(1rem, 2.3vw, 1.8rem);
-    transition: box-shadow 180ms ease;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    transition: border-color 150ms ease-out;
   }
 
   .public-action:hover,
   .public-action:focus-within {
-    box-shadow: 0 14px 26px -17px #132f6160;
+    border-color: var(--border-strong);
   }
 
   .public-action h2 {
-    font-size: clamp(1.15rem, 2vw, 1.35rem);
-    font-weight: 650;
-    line-height: 1.22;
-    letter-spacing: -0.028em;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
   }
 
   .public-action-controls {
@@ -577,7 +462,7 @@
     width: 100%;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.3rem;
+    gap: var(--space-2);
   }
 
   .public-action-controls .public-link {
@@ -585,7 +470,7 @@
   }
 
   .public-action-primary {
-    border-color: color-mix(in srgb, var(--primary) 30%, white);
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border-subtle));
     background: var(--portal-tint);
   }
 
@@ -595,41 +480,42 @@
   }
 
   .public-steps {
-    padding: clamp(1rem, 2.6vw, 1.75rem);
+    padding: var(--space-6);
     border: 1px solid var(--portal-border);
-    border-radius: 1rem;
-    background: white;
+    border-radius: var(--radius-surface);
+    background: var(--surface-elevated);
   }
 
   .public-steps ol {
-    margin-block-start: 1.3rem;
+    margin-block-start: var(--space-5);
   }
 
   .public-steps .public-icon {
     width: 2rem;
     height: 2rem;
-    border-radius: 50%;
-    font-size: 0.85rem;
-    font-weight: 700;
+    border-radius: var(--radius-control);
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .public-assurances {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem 1.5rem;
+    gap: var(--space-3) var(--space-6);
     justify-content: center;
     color: var(--portal-copy);
-    background: white;
+    background: var(--surface-elevated);
     border: 1px solid var(--portal-border);
-    border-radius: 0.85rem;
-    padding: 0.8rem 1rem;
+    border-radius: var(--radius-surface);
+    padding: var(--space-3) var(--space-4);
     font-size: 0.875rem;
   }
 
   .public-assurances li {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--space-2);
   }
 
   .public-assurances svg {
@@ -648,19 +534,12 @@
   @media (min-width: 48rem) {
     .public-platform-hero {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      gap: clamp(1.5rem, 5vw, 5rem);
+      gap: clamp(2rem, 5vw, 4rem);
     }
 
     .public-platform-intro h1 {
-      font-size: clamp(2.25rem, 4.6vw, 4rem);
-      line-height: 1.03;
-      text-wrap: initial;
-    }
-
-    .public-platform-art {
-      display: block;
-      width: clamp(10rem, 17vw, 15rem);
-      margin-block-start: 0.6rem;
+      font-size: clamp(2.25rem, 4.2vw, 3.5rem);
+      line-height: 1.06;
     }
 
     .public-auth-company {
@@ -669,14 +548,6 @@
 
     .public-action-controls {
       grid-template-rows: auto 2.75rem;
-    }
-
-    .public-company-hero {
-      grid-template-columns: 1.55fr 1fr;
-    }
-
-    .public-hero-art {
-      display: block;
     }
 
     .public-actions,
@@ -704,12 +575,12 @@
 }
 
 .public-company-signup {
-  --card-spacing: clamp(1.25rem, 3vw, 2.65rem);
+  --card-spacing: clamp(1.5rem, 3vw, 2.5rem);
   border-radius: 0;
 }
 
 .public-shell .public-outline {
-  border-color: color-mix(in srgb, var(--portal-accent) 35%, white);
+  border-color: var(--border-strong);
 }
 
 @media (48rem <= width < 64rem) {

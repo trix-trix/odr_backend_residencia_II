@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 
 import { AuditAction, PAGE_SIZE_MAX, type AuditLogEntry } from '@residencia/contracts';
 
-import { BackLink } from '@/components/back-link';
 import { MetaLine } from '@/components/meta-line';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { SkeletonGroup } from '@/components/loading';
 import { QueryError } from '@/components/query-error';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
@@ -52,15 +52,12 @@ export function AuditAdminPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <BackLink to="/administracao">Administração</BackLink>
-        <PageHeading title="Auditoria" />
-        <p className="text-sm text-muted-foreground">
-          Registro permanente de quem cadastrou ou alterou funcionários e cargos e de quem exportou
-          relatórios. Não pode ser editado nem apagado.
-        </p>
-      </div>
+    <div className="consumer-stack staff-admin">
+      <PageHeader
+        backLink={{ to: '/administracao', label: 'Administração' }}
+        title="Auditoria"
+        description="Registro permanente de quem cadastrou ou alterou funcionários e cargos e de quem exportou relatórios. Não pode ser editado nem apagado."
+      />
 
       <ReportDateFilter
         fromDate={fromDate}
@@ -82,41 +79,45 @@ export function AuditAdminPage() {
         }
       />
 
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="audit-action">Ação</Label>
-          <NativeSelect
-            id="audit-action"
-            value={action}
-            onChange={(event) =>
-              changeFilter(() => setAction(event.target.value as AuditAction | ''))
-            }
-          >
-            <option value="">Todas</option>
-            {AuditAction.options.map((option) => (
-              <option key={option} value={option}>
-                {auditActionLabels[option]}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+      <SurfaceCard>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="audit-action">Ação</Label>
+            <NativeSelect
+              id="audit-action"
+              className="w-full"
+              value={action}
+              onChange={(event) =>
+                changeFilter(() => setAction(event.target.value as AuditAction | ''))
+              }
+            >
+              <option value="">Todas</option>
+              {AuditAction.options.map((option) => (
+                <option key={option} value={option}>
+                  {auditActionLabels[option]}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="audit-employee">Responsável</Label>
-          <NativeSelect
-            id="audit-employee"
-            value={employeeId}
-            onChange={(event) => changeFilter(() => setEmployeeId(event.target.value))}
-          >
-            <option value="">Todos</option>
-            {(employees.data?.data ?? []).map((employee) => (
-              <option key={employee.id} value={employee.id}>
-                {employee.name}
-              </option>
-            ))}
-          </NativeSelect>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="audit-employee">Responsável</Label>
+            <NativeSelect
+              id="audit-employee"
+              className="w-full"
+              value={employeeId}
+              onChange={(event) => changeFilter(() => setEmployeeId(event.target.value))}
+            >
+              <option value="">Todos</option>
+              {(employees.data?.data ?? []).map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
         </div>
-      </div>
+      </SurfaceCard>
 
       {invalidRange ? null : (
         <AuditList
@@ -136,7 +137,10 @@ export function AuditAdminPage() {
       )}
 
       {!invalidRange && pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex flex-wrap items-center justify-between gap-2 text-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}
@@ -144,7 +148,7 @@ export function AuditAdminPage() {
           >
             Anterior
           </Button>
-          <span>{`Página ${page} de ${pagination.totalPages}`}</span>
+          <span className="text-muted-foreground tabular-nums">{`Página ${page} de ${pagination.totalPages}`}</span>
           <Button
             variant="outline"
             disabled={page >= pagination.totalPages}
@@ -187,28 +191,35 @@ function AuditList({
 
   if (entries.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Nenhum registro encontrado.</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <SurfaceCard variant="subtle" padding="none">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Nenhum registro encontrado.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      </SurfaceCard>
     );
   }
 
   return (
-    <ul className="flex flex-col divide-y rounded-xl border">
-      {entries.map((entry) => (
-        <li key={entry.id} className="flex flex-col gap-1 p-4 text-sm">
-          <p className="font-medium">{auditActionLabels[entry.action]}</p>
-          <MetaLine
-            items={[
-              formatDateTime(entry.createdAt),
-              `Por ${entry.employeeName ?? 'funcionário removido'}`,
-              describeAuditTarget(entry, roleNames),
-            ]}
-          />
-        </li>
-      ))}
-    </ul>
+    <SurfaceCard padding="none">
+      <ul className="staff-admin-list">
+        {entries.map((entry) => (
+          <li
+            key={entry.id}
+            className="flex min-w-0 flex-col gap-1 px-5 py-4 text-sm wrap-anywhere"
+          >
+            <p className="font-medium">{auditActionLabels[entry.action]}</p>
+            <MetaLine
+              items={[
+                formatDateTime(entry.createdAt),
+                `Por ${entry.employeeName ?? 'funcionário removido'}`,
+                describeAuditTarget(entry, roleNames),
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+    </SurfaceCard>
   );
 }

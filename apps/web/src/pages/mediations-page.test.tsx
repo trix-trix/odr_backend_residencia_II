@@ -127,7 +127,7 @@ describe('MediationsPage', () => {
     renderApp(sessaoAutenticada, () => json(pagina([mediacao])));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Mediações' })).toBeTruthy();
-    const lista = await screen.findByRole('list');
+    const lista = await within(await screen.findByRole('main')).findByRole('list');
     expect(within(lista).getByText('Aguardando mediador')).toBeTruthy();
     expect(within(lista).getByText('Sem mediador')).toBeTruthy();
     expect(within(lista).getByText(/^Prazo de resposta: 12\/10\/2026 18:00/)).toBeTruthy();
@@ -150,7 +150,7 @@ describe('MediationsPage', () => {
   it('asks the server for the chosen situation and returns to page 1', async () => {
     const { chamadas } = renderApp(sessaoAutenticada, () => json(pagina([mediacao])));
 
-    await screen.findByRole('list');
+    await within(await screen.findByRole('main')).findByRole('list');
     await userEvent.selectOptions(screen.getByLabelText('Situação'), 'IN_PROGRESS');
 
     await waitFor(() =>

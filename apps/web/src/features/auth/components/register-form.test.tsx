@@ -120,6 +120,17 @@ describe('RegisterForm', () => {
     expect(register).not.toHaveBeenCalled();
   });
 
+  it('moves focus to the first invalid field and announces the errors', async () => {
+    renderForm();
+    const { name, email } = fields();
+    await userEvent.type(name, 'Maria');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+
+    expect(document.activeElement).toBe(email);
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+  });
+
   it('registers valid data and reports the created account', async () => {
     register.mockResolvedValue(account);
     const { onRegistered } = renderForm();

@@ -1,5 +1,6 @@
 import { NavCard } from '@/components/nav-card';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
+import { SectionHeader } from '@/components/section-header';
 import { SkeletonGroup } from '@/components/loading';
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminSections } from '@/features/admin/sections';
@@ -18,9 +19,8 @@ export function AdminPage() {
 
   return (
     <div className="consumer-stack staff-admin">
-      <PageHeading
+      <PageHeader
         title="Administração"
-        className="consumer-page-title"
         description="Configure como a empresa recebe e distribui os chamados."
       />
 
@@ -36,8 +36,8 @@ export function AdminPage() {
       ]
         .filter(({ items }) => items.length)
         .map(({ name, items }) => (
-          <section key={name} className="consumer-stack" aria-label={name}>
-            <h2 className="text-lg font-semibold">{name}</h2>
+          <section key={name} className="flex flex-col gap-4" aria-label={name}>
+            <SectionHeader title={name} />
             <div className="staff-admin-grid">
               {items.map((section) => (
                 <NavCard
@@ -57,7 +57,7 @@ export function AdminPage() {
 
 function AdminSkeleton() {
   return (
-    <SkeletonGroup className="flex flex-col gap-4">
+    <SkeletonGroup className="consumer-stack staff-admin">
       <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-32 w-full" />
       <Skeleton className="h-32 w-full" />

@@ -5,9 +5,10 @@ import { useState } from 'react';
 import type { TicketEventResponse } from '@residencia/contracts';
 
 import { BackLink } from '@/components/back-link';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { QueryError } from '@/components/query-error';
 import { SkeletonGroup } from '@/components/loading';
+import { SurfaceCard } from '@/components/surface-card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -66,12 +67,16 @@ export function StaffReplyPage() {
 
   if (sent) {
     return (
-      <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-xl border bg-card px-5 py-10 text-center shadow-sm sm:px-8 sm:py-14">
-        <span className="flex size-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+      <SurfaceCard
+        as="section"
+        padding="none"
+        className="mx-auto w-full max-w-3xl items-center gap-5 px-5 py-10 text-center sm:px-8 sm:py-14"
+      >
+        <span className="flex size-16 items-center justify-center rounded-full border border-(--status-success-border) bg-(--status-success-bg) text-(--status-success-ink)">
           <CircleCheckIcon aria-hidden="true" className="size-9" />
         </span>
         <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-2xl font-semibold">Resposta enviada</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Resposta enviada</h1>
           <p className="font-medium">Resposta enviada com sucesso</p>
           <p className="max-w-xl text-sm text-muted-foreground">
             O consumidor foi notificado no sistema sobre a nova resposta.
@@ -84,7 +89,7 @@ export function StaffReplyPage() {
         >
           Voltar ao atendimento
         </Link>
-      </section>
+      </SurfaceCard>
     );
   }
 
@@ -106,7 +111,7 @@ export function StaffReplyPage() {
         </SkeletonGroup>
       ) : ticket.isError ? (
         ticket.error instanceof ApiRequestError && ticket.error.status === 404 ? (
-          <PageHeading title="Atendimento não encontrado." />
+          <PageHeader title="Atendimento não encontrado." />
         ) : (
           <QueryError
             message={messageForError(
@@ -118,21 +123,24 @@ export function StaffReplyPage() {
         )
       ) : ticket.data ? (
         <>
-          <PageHeading
-            className="consumer-page-title"
+          <PageHeader
             title={
               <>
                 Responder atendimento{' '}
-                <span className="font-mono text-primary">#{ticket.data.trackingCode}</span>
+                <span className="font-mono text-(--brand-accent-ink)">
+                  #{ticket.data.trackingCode}
+                </span>
               </>
             }
           />
 
           {conversations.isPending ? (
-            <SkeletonGroup className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm">
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-32 w-full" />
-            </SkeletonGroup>
+            <SurfaceCard padding="md">
+              <SkeletonGroup className="flex flex-col gap-4">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-32 w-full" />
+              </SkeletonGroup>
+            </SurfaceCard>
           ) : conversations.isError ? (
             <QueryError
               message={messageForError(
@@ -142,13 +150,13 @@ export function StaffReplyPage() {
               onRetry={() => void conversations.refetch()}
             />
           ) : !attendance ? (
-            <div className="rounded-xl border bg-card p-5 shadow-sm">
+            <SurfaceCard padding="md">
               <Empty>
                 <EmptyDescription>
                   Não há uma conversa de atendimento disponível para este chamado.
                 </EmptyDescription>
               </Empty>
-            </div>
+            </SurfaceCard>
           ) : (
             <div className="staff-reply-grid">
               {account?.kind !== 'EMPLOYEE' ? (
@@ -203,8 +211,8 @@ export function StaffReplyPage() {
                 aria-label="Contexto do atendimento"
                 tabIndex={0}
               >
-                <div className="flex flex-wrap items-center gap-4 border-b pb-5">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                <div className="flex flex-wrap items-center gap-4 border-b border-(--border-subtle) pb-4">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-(--border-subtle) bg-(--consumer-tint) font-semibold text-(--brand-accent-ink)">
                     {name ? (
                       initials(name)
                     ) : (

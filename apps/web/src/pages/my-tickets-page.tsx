@@ -2,7 +2,7 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { FilePlus2Icon } from 'lucide-react';
 import { useState } from 'react';
 
-import { PageHeading } from '@/components/page-heading';
+import { PageHeader } from '@/components/page-header';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { UpgradeAccountForm } from '@/features/auth/components/upgrade-account-form';
@@ -29,10 +29,9 @@ export function MyTicketsPage() {
 
   return (
     <div className="consumer-stack">
-      <PageHeading
+      <PageHeader
         title={anonymous ? 'Minha reclamação' : 'Minhas reclamações'}
         description="Consulte, acompanhe e responda aos seus atendimentos."
-        className="consumer-page-title"
         actions={
           canCreate ? (
             <Link
@@ -122,7 +121,10 @@ export function MyTicketsPage() {
       {anonymous && !upgraded ? <UpgradeAccountForm onUpgraded={() => setUpgraded(true)} /> : null}
 
       {pagination && pagination.totalPages > 1 ? (
-        <nav aria-label="Paginação" className="flex items-center justify-between gap-2 text-sm">
+        <nav
+          aria-label="Paginação"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-surface) border border-(--border-subtle) bg-(--surface-elevated) px-4 py-3 text-sm"
+        >
           <Button
             variant="outline"
             disabled={page <= 1}

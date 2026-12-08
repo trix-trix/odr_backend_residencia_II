@@ -511,7 +511,7 @@ describe('AgreementPanel', () => {
     renderPanel(consumidor);
 
     await user.click(await screen.findByRole('button', { name: 'Assinar acordo' }));
-    await user.click(screen.getByRole('tab', { name: /Gov\.br \/ Certificado/ }));
+    await user.click(screen.getByRole('button', { name: /Gov\.br \/ Certificado/ }));
 
     expect(screen.getByRole('link', { name: /Abrir Assinador Gov\.br/ }).getAttribute('href')).toBe(
       'https://assinador.iti.br',

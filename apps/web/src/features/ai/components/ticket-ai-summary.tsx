@@ -30,7 +30,7 @@ function SummaryCard({ ticketId }: { ticketId: string }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={titleId} className="flex items-center gap-2 font-semibold">
-          <SparklesIcon aria-hidden="true" className="size-4 text-primary" />
+          <SparklesIcon aria-hidden="true" className="size-4 text-(--brand-accent-ink)" />
           Resumo assistido por IA
         </h2>
         <Button

@@ -63,7 +63,7 @@ export function ProblemStep({ values, errors, onChange }: StepProps) {
           ))}
         </div>
         {typeError && (
-          <p id={typeErrorId} className="text-sm text-destructive">
+          <p id={typeErrorId} role="alert" className="text-sm text-destructive">
             {typeError}
           </p>
         )}
@@ -86,7 +86,7 @@ export function ProblemStep({ values, errors, onChange }: StepProps) {
           {values.problem.length} de {TICKET_PROBLEM_MAX_LENGTH} caracteres
         </p>
         {problemError && (
-          <p id={errorId} className="text-sm text-destructive">
+          <p id={errorId} role="alert" className="text-sm text-destructive">
             {problemError}
           </p>
         )}
