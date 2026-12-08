@@ -170,6 +170,9 @@
   --input: var(--border-input);
   --ring: var(--primary);
   --brand-accent-ink: var(--primary);
+  /* ODRCOM mark (Paper, "ODRCOM Logo / 03"): fixed, never the company's colour. */
+  --logo-arm: #161c26;
+  --logo-core: #4c5666;
   --sidebar: var(--surface-subtle);
   --sidebar-foreground: var(--ink-primary);
   --sidebar-primary: var(--primary);
@@ -270,6 +273,9 @@
   --input: var(--border-input);
   --ring: var(--primary);
   --brand-accent-ink: var(--primary);
+  /* ODRCOM mark (Paper, "ODRCOM Logo / 03"): fixed, never the company's colour. */
+  --logo-arm: #f2f1ec;
+  --logo-core: #9aa5b5;
   --sidebar: var(--surface-subtle);
   --sidebar-foreground: var(--ink-primary);
   --sidebar-primary: var(--primary);

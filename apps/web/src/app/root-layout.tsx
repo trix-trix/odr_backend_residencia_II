@@ -20,7 +20,7 @@ import { useState, type CSSProperties } from 'react';
 
 import type { AccountResponse } from '@residencia/contracts';
 
-import { PublicMark } from '@/components/public/public-ui';
+import { PublicMark, Wordmark } from '@/components/public/public-ui';
 import { QueryError } from '@/components/query-error';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -510,11 +510,7 @@ export function RootLayout() {
                 ) : (
                   <span className="flex min-w-0 items-center gap-2">
                     <PublicMark />
-                    <strong
-                      className={collapsed ? 'sr-only' : 'text-lg font-semibold tracking-[0.06em]'}
-                    >
-                      ODRCOM
-                    </strong>
+                    <Wordmark className={collapsed ? 'sr-only' : 'text-lg'} />
                   </span>
                 )}
               </div>
@@ -578,12 +574,8 @@ export function RootLayout() {
                 />
               ) : (
                 <>
-                  <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                    O
-                  </span>
-                  <span className="text-lg font-bold tracking-tight text-(--brand-accent-ink)">
-                    ODR
-                  </span>
+                  <PublicMark />
+                  <Wordmark className="text-lg" />
                 </>
               )}
             </div>
