@@ -13,6 +13,7 @@
 | ASSIGN-02 | Sector-scoped caller receives only employees of their sector | `apps/api/test/assignees.integration.test.ts:84` | `expect(list.every((e) => e.sectorId === managerA.sectorId)).toBe(true)` | PASS |
 | ASSIGN-03 | Assignee picker UI rendered for holders of TICKET_ASSIGN | `apps/web/src/features/tickets/components/ticket-triage-actions.test.tsx:173` | `expect(await screen.findByLabelText('Mediador / Atendente')).toBeTruthy()` | PASS |
 | ASSIGN-04 | Assign ticket mutation called with selected assigneeId | `apps/web/src/features/tickets/components/ticket-triage-actions.test.tsx:178` | `expect(vi.mocked(assignTicket).mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, { assigneeId: OTHER_EMPLOYEE_ID }])` | PASS |
+| ASSIGN-05 | Administrator (no sector, INSTALLATION scope) lists enabled employees across all sectors | `apps/api/test/assignees.integration.test.ts:63` | `expect(list.some((e) => e.name === 'Mediador Setor B')).toBe(true)` (with `Mediador Setor A`, line 72) | PASS |
 
 ## Discrimination Sensor Results
 
