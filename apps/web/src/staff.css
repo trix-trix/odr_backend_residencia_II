@@ -321,7 +321,8 @@
 
     .chat-workspace {
       block-size: 100%;
-      min-block-size: 0;
+      /* The page grows past the window rather than squeezing the conversation. */
+      min-block-size: clamp(24rem, 66dvh, 44rem);
       grid-template-rows: auto minmax(0, 1fr) auto;
       container-type: size;
     }
@@ -417,7 +418,7 @@
     }
 
     .chat-workspace {
-      min-block-size: 13rem;
+      min-block-size: clamp(24rem, 66dvh, 44rem);
     }
 
     [data-slot='tabs-list'] {

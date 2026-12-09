@@ -427,6 +427,7 @@ function StaffTicketDetail({
             <section id="responder" className="consumer-chat staff-case-chat scroll-mt-20">
               {chatOpened && (
                 <ConversationPanel
+                  expandable
                   visible={tab === 'conversa'}
                   ticketId={ticketId}
                   readOnly={conversationReadOnlyReason(ticket, account)}

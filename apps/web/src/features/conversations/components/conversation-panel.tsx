@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Maximize2Icon, Minimize2Icon } from 'lucide-react';
 
 import type { ConversationResponse } from '@residencia/contracts';
 
@@ -23,6 +24,7 @@ export function ConversationPanel({
   viewerId = null,
   attendantName,
   visible = true,
+  expandable = false,
 }: {
   ticketId: string;
   /** Why the viewer may not write; null when they may. */
@@ -30,6 +32,8 @@ export function ConversationPanel({
   viewerId?: string | null;
   attendantName?: string | null;
   visible?: boolean;
+  /** Offers a button that opens the conversation over the whole window. */
+  expandable?: boolean;
 }) {
   const conversations = useConversations(ticketId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -72,6 +76,7 @@ export function ConversationPanel({
             viewerId={viewerId}
             attendantName={attendantName}
             visible={visible}
+            expandable={expandable}
             selectedId={selectedId}
             visited={visited}
             onSelect={(id) => {
@@ -94,6 +99,7 @@ function Conversations({
   viewerId,
   attendantName,
   visible,
+  expandable,
 }: {
   conversations: readonly ConversationResponse[];
   readOnly: string | null;
@@ -103,6 +109,7 @@ function Conversations({
   viewerId: string | null;
   attendantName?: string | null;
   visible: boolean;
+  expandable: boolean;
 }) {
   // Falls back to the first one while nothing is chosen, or if the chosen one is gone.
   const current = conversations.find((c) => c.id === selectedId) ?? conversations[0];
@@ -145,6 +152,7 @@ function Conversations({
               viewerId={viewerId}
               active={conversation === current}
               visible={visible}
+              expandable={expandable}
               participant={attendantName}
               composer={
                 <MessageComposer
@@ -168,6 +176,7 @@ export function ChatWorkspace({
   title = conversationTypeLabels[conversation.type],
   active = true,
   visible = true,
+  expandable = false,
   actions,
   composer,
 }: {
@@ -177,15 +186,20 @@ export function ChatWorkspace({
   title?: string;
   active?: boolean;
   visible?: boolean;
+  /** Offers a button that opens the conversation over the whole window. */
+  expandable?: boolean;
   actions?: ReactNode;
   composer: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const isExpanded = expandable && expanded && active && visible;
+  useExpandedView(isExpanded, setExpanded);
   const { live } = useConversationStream(active ? conversation.id : '', conversation.ticketId);
   const messages = useMessages(conversation.id, { live, active });
   const history = useMemo(() => flattenMessages(messages.data?.pages), [messages.data?.pages]);
 
   return (
-    <section className="chat-workspace" aria-label={title}>
+    <section className="chat-workspace" aria-label={title} data-expanded={isExpanded}>
       <header className="chat-header">
         <div className="chat-title">
           <h3 className="font-semibold wrap-anywhere">{title}</h3>
@@ -202,6 +216,19 @@ export function ChatWorkspace({
             {live ? 'Tempo real' : 'Atualização periódica'}
           </span>
           {actions}
+          {expandable ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-pressed={isExpanded}
+              aria-label={isExpanded ? 'Sair da tela cheia' : 'Abrir conversa em tela cheia'}
+              title={isExpanded ? 'Sair da tela cheia (Esc)' : 'Tela cheia'}
+              onClick={() => setExpanded(!isExpanded)}
+            >
+              {isExpanded ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
+            </Button>
+          ) : null}
         </div>
       </header>
       <MessageList
@@ -225,4 +252,26 @@ export function ChatWorkspace({
       <footer className="chat-footer">{composer}</footer>
     </section>
   );
+}
+
+/** While the conversation covers the window: no page scroll behind it, and Escape leaves. */
+function useExpandedView(expanded: boolean, setExpanded: (expanded: boolean) => void) {
+  useEffect(() => {
+    if (!expanded) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // Escape inside a popover or menu closes that popup, not the full view.
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+      setExpanded(false);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      root.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [expanded, setExpanded]);
 }
