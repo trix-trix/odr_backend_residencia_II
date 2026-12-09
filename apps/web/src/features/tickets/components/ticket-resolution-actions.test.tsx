@@ -5,21 +5,15 @@ import userEvent from '@testing-library/user-event';
 import type { AccountResponse, Permission, TicketResponse } from '@residencia/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forwardToMediation } from '@/features/mediation/api';
 import { chooseResolutionPath, closeTicket, resolveTicket } from '@/features/tickets/api';
 
-import { TicketResolutionActions } from './ticket-resolution-actions';
+import { ResolutionSteps } from './ticket-resolution-actions';
 
 vi.mock('@/features/tickets/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/tickets/api')>()),
   chooseResolutionPath: vi.fn(),
   resolveTicket: vi.fn(),
   closeTicket: vi.fn(),
-}));
-
-vi.mock('@/features/mediation/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/mediation/api')>()),
-  forwardToMediation: vi.fn(),
 }));
 
 const TICKET_ID = '4a3b9d22-7c1e-4d0f-8b82-3e6a1f9c8d21';
@@ -75,11 +69,19 @@ function buildAccount(...permissions: Permission[]): AccountResponse {
   };
 }
 
-function renderActions(account: AccountResponse, ticket: TicketResponse = buildTicket()) {
+function renderActions(
+  account: AccountResponse,
+  ticket: TicketResponse = buildTicket(),
+  ...rest: [openMediation?: boolean]
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <TicketResolutionActions ticket={ticket} account={account} />
+      <ResolutionSteps
+        ticket={ticket}
+        account={account}
+        openMediation={rest.length > 0 ? rest[0] : false}
+      />
     </QueryClientProvider>,
   );
 }
@@ -93,18 +95,11 @@ beforeEach(() => {
   vi.mocked(chooseResolutionPath).mockReset();
   vi.mocked(resolveTicket).mockReset();
   vi.mocked(closeTicket).mockReset();
-  vi.mocked(forwardToMediation).mockReset();
 });
 
 afterEach(cleanup);
 
-describe('TicketResolutionActions', () => {
-  it('renders nothing for an account without resolution permissions', () => {
-    const { container } = renderActions(buildAccount('TICKET_VIEW_ASSIGNED'));
-
-    expect(container.firstChild).toBeNull();
-  });
-
+describe('ResolutionSteps', () => {
   it('registers a resolution path, leaving out an empty note', async () => {
     const user = userEvent.setup();
     vi.mocked(chooseResolutionPath).mockResolvedValue(buildTicket());
@@ -166,31 +161,6 @@ describe('TicketResolutionActions', () => {
 
     expect(path.getByRole('alert').textContent).toBe('Escolha uma opção válida.');
     expect(chooseResolutionPath).not.toHaveBeenCalled();
-  });
-
-  it('forwards to mediation without a note', async () => {
-    const user = userEvent.setup();
-    renderActions(buildAccount('TICKET_RESPOND'));
-
-    await user.click(block('Mediação').getByRole('button', { name: 'Encaminhar à mediação' }));
-
-    await waitFor(() => expect(forwardToMediation).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, {}]);
-  });
-
-  it('forwards to mediation with a note', async () => {
-    const user = userEvent.setup();
-    renderActions(buildAccount('TICKET_RESPOND'));
-
-    const mediation = block('Mediação');
-    await user.type(mediation.getByLabelText('Observação (opcional)'), 'Pedido das partes');
-    await user.click(mediation.getByRole('button', { name: 'Encaminhar à mediação' }));
-
-    await waitFor(() => expect(forwardToMediation).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([
-      TICKET_ID,
-      { note: 'Pedido das partes', notePublic: false },
-    ]);
   });
 
   it('does not resolve without a resolution text', async () => {
@@ -280,10 +250,9 @@ describe('TicketResolutionActions', () => {
       'Não foi possível registrar a resolução. Tente de novo.',
     );
     expect(block('Caminho de resolução').queryByRole('alert')).toBeNull();
-    expect(block('Mediação').queryByRole('alert')).toBeNull();
   });
 
-  it('offers resolving only while the case is in service', () => {
+  it('offers neither path nor resolution before anyone takes the case', () => {
     renderActions(
       buildAccount('TICKET_RESPOND', 'TICKET_CLOSE'),
       buildTicket({ status: 'SUBMITTED' }),
@@ -291,6 +260,7 @@ describe('TicketResolutionActions', () => {
 
     expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Encerrar o caso' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
     expect(
       screen.getByText('O caso pode ser resolvido depois que alguém assumir o atendimento.'),
     ).toBeTruthy();
@@ -312,7 +282,6 @@ describe('TicketResolutionActions', () => {
       renderActions(buildAccount('TICKET_RESPOND'));
 
       expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
-      expect(screen.queryByRole('region', { name: 'Mediação' })).toBeNull();
       const options = within(block('Resolver o caso').getByLabelText('Caminho usado'))
         .getAllByRole('option')
         .map((option) => option.getAttribute('value'));
@@ -333,5 +302,72 @@ describe('TicketResolutionActions', () => {
 
     expect(await close.findByRole('status')).toBeTruthy();
     expect(close.getByRole('status').textContent).toBe('Caso encerrado.');
+  });
+
+  it.each(['IN_SERVICE', 'IN_NEGOTIATION'] as const)(
+    'offers the path and resolving while %s',
+    (status) => {
+      renderActions(buildAccount('TICKET_RESPOND'), buildTicket({ status }));
+
+      expect(screen.getByRole('region', { name: 'Caminho de resolução' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Resolver o caso' })).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Encerrar o caso' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Encaminhar à mediação' })).toBeNull();
+    },
+  );
+
+  it('offers neither path nor resolving while a mediation is open', () => {
+    renderActions(buildAccount('TICKET_RESPOND'), buildTicket({ status: 'IN_MEDIATION' }), true);
+
+    expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
+    expect(screen.getByText('Conclua a mediação para resolver o caso.')).toBeTruthy();
+  });
+
+  it('offers resolving, but no path, once the mediation is no longer open', () => {
+    renderActions(buildAccount('TICKET_RESPOND'), buildTicket({ status: 'IN_MEDIATION' }), false);
+
+    expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Resolver o caso' })).toBeTruthy();
+    expect(screen.queryByText('Conclua a mediação para resolver o caso.')).toBeNull();
+  });
+
+  it('holds back the conclusion while the mediations are unknown', () => {
+    renderActions(
+      buildAccount('TICKET_RESPOND'),
+      buildTicket({ status: 'IN_MEDIATION' }),
+      undefined,
+    );
+
+    expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
+  });
+
+  it('needs the respond permission for the path and resolving', () => {
+    renderActions(buildAccount('TICKET_CLOSE'));
+
+    expect(screen.queryByRole('region', { name: 'Caminho de resolução' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Resolver o caso' })).toBeNull();
+  });
+
+  it('says a resolved case awaits closing for whoever cannot close it', () => {
+    renderActions(buildAccount('TICKET_RESPOND'), buildTicket({ status: 'RESOLVED' }));
+
+    expect(screen.getByText('Caso resolvido. Aguardando o encerramento.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Encerrar o caso' })).toBeNull();
+  });
+
+  it('renders the mediation panels between the path and the conclusion', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ResolutionSteps
+          ticket={buildTicket()}
+          account={buildAccount('TICKET_RESPOND')}
+          openMediation={false}
+          mediation={<p>painel de mediação</p>}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('painel de mediação')).toBeTruthy();
   });
 });

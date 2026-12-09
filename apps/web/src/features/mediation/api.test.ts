@@ -16,7 +16,6 @@ import {
   answerAgreement,
   closeMediation,
   createAgreement,
-  forwardToMediation,
   listMediations,
   listTicketAgreements,
   listTicketMediations,
@@ -81,21 +80,6 @@ describe('mediation api', () => {
       expect.objectContaining({ path: '/api/tickets/t1/mediations', schema: MediationList }),
     );
     expect(sentOptions().method).toBeUndefined();
-  });
-
-  it('forwardToMediation posts the note to the ticket mediations route', async () => {
-    const body = { note: 'x' };
-
-    await forwardToMediation(TICKET_ID, body);
-
-    expect(apiRequestMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: '/api/tickets/t1/mediations',
-        method: 'POST',
-        body,
-        schema: MediationResponse,
-      }),
-    );
   });
 
   it('acceptMediation posts without a body', async () => {

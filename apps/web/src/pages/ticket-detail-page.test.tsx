@@ -333,7 +333,6 @@ describe('TicketDetailPage', () => {
       screen.getByRole('link', { name: 'Ver mensagem na conversa' }).getAttribute('href'),
     ).toBe('#responder');
     expect(screen.getByRole('heading', { level: 3, name: 'Triagem' })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 3, name: 'Resolução' })).toBeTruthy();
 
     const controls = screen.getByRole('complementary', { name: 'Gerenciamento do atendimento' });
     expect(
@@ -344,7 +343,15 @@ describe('TicketDetailPage', () => {
       controls.closest('[data-conversation-open]')?.getAttribute('data-conversation-open'),
     ).toBe('true');
     expect(controls.tabIndex).toBe(0);
-    expect(within(controls).getByRole('heading', { name: 'Resolução' })).toBeTruthy();
+    expect(within(controls).queryByRole('heading', { name: 'Resolução' })).toBeNull();
+    expect(within(controls).queryByRole('heading', { name: 'Resolver o caso' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Resolução' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Caminho de resolução' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Resolver o caso' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Encaminhar à mediação' })).toBeNull();
 
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
     expect(
@@ -362,7 +369,7 @@ describe('TicketDetailPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Cobrança duplicada' });
     expect(screen.queryByRole('heading', { name: 'Triagem' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Resolução' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Resolução' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Resumo' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('link', { name: 'Responder' })).toBeNull();
   });

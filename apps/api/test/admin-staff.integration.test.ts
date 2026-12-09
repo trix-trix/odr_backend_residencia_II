@@ -937,10 +937,14 @@ describe('administration of staff and roles', () => {
           patch(first, `/api/admin/employees/${secondEmployee.id}`, { enabled: false }),
           patch(second, `/api/admin/employees/${first.id}`, { enabled: false }),
         ]);
+        // 401 is valid too: the loser can be disabled before its request is authenticated.
         expect(
-          results.map((response) => response.statusCode).sort(),
+          [
+            [200, 409],
+            [200, 401],
+          ],
           `round ${round}`,
-        ).toStrictEqual([200, 409]);
+        ).toContainEqual(results.map((response) => response.statusCode).sort());
         expect(await enabledAdmins()).toBe(1);
       }
     });

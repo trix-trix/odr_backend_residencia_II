@@ -12,7 +12,6 @@ import {
   answerAgreement,
   closeMediation,
   createAgreement,
-  forwardToMediation,
   listMediations,
   listTicketAgreements,
   listTicketMediations,
@@ -25,7 +24,6 @@ import {
   useAnswerAgreement,
   useCloseMediation,
   useCreateAgreement,
-  useForwardToMediation,
   useMediations,
   useRecordNoAgreement,
   useRefuseMediation,
@@ -38,7 +36,6 @@ vi.mock('./api', () => ({
   answerAgreement: vi.fn(),
   closeMediation: vi.fn(),
   createAgreement: vi.fn(),
-  forwardToMediation: vi.fn(),
   listMediations: vi.fn(),
   listTicketAgreements: vi.fn(),
   listTicketMediations: vi.fn(),
@@ -120,18 +117,6 @@ describe('mediation queries', () => {
 
     expect(listTicketAgreements).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');
-  });
-
-  it('useForwardToMediation posts the body to the ticket and refreshes the chamado', async () => {
-    const body = { note: 'x' };
-    vi.mocked(forwardToMediation).mockResolvedValue({} as never);
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-
-    const { result } = renderHook(() => useForwardToMediation(TICKET_ID), { wrapper });
-    await result.current.mutateAsync(body);
-
-    expect(vi.mocked(forwardToMediation).mock.calls[0]?.slice(0, 2)).toEqual([TICKET_ID, body]);
-    expect(invalidatedFilters(invalidate)).toEqual(expect.arrayContaining(REFRESHED_KEYS));
   });
 
   it('useAcceptMediation accepts the mediation and refreshes the chamado', async () => {
