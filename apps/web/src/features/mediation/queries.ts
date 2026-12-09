@@ -11,7 +11,6 @@ import {
   closeMediation,
   createAgreement,
   createExternalEnvelope,
-  forwardToMediation,
   getMediationSettings,
   getSignatureProviderStatus,
   listMediations,
@@ -70,15 +69,6 @@ function useRefreshAfter(ticketId: string) {
       // An agreement taking effect resolves the chamado and opens its survey.
       queryClient.invalidateQueries({ queryKey: ticketKeys.satisfaction(ticketId) }),
     ]);
-}
-
-export function useForwardToMediation(ticketId: string) {
-  const refresh = useRefreshAfter(ticketId);
-  return useMutation({
-    mutationFn: (body: Parameters<typeof forwardToMediation>[1]) =>
-      forwardToMediation(ticketId, body),
-    onSuccess: refresh,
-  });
 }
 
 export function useAcceptMediation(ticketId: string) {

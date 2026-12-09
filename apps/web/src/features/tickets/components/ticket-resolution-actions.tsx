@@ -1,9 +1,8 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 
 import {
   ChooseResolutionPathRequest,
   CloseTicketRequest,
-  ForwardToMediationRequest,
   ResolutionPath,
   ResolveTicketRequest,
   type AccountResponse,
@@ -17,7 +16,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { useForwardToMediation } from '@/features/mediation/queries';
 import {
   useChooseResolutionPath,
   useCloseTicket,
@@ -31,8 +29,8 @@ import { validate, type FieldErrors } from '@/lib/validate';
 
 const NOTE_MAX_LENGTH = 500;
 const RESOLUTION_MAX_LENGTH = 5000;
-const IN_WORK: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION', 'IN_MEDIATION'];
-
+/** Statuses in which the API accepts a resolution path. */
+const CHOOSE_PATH: readonly TicketStatus[] = ['IN_SERVICE', 'IN_NEGOTIATION'];
 interface Note {
   text: string;
   /** Shown to the consumer; staff notes are internal otherwise. */
@@ -47,53 +45,87 @@ function optionalNote(note: Note): { note?: string; notePublic?: boolean } {
   return trimmed === '' ? {} : { note: trimmed, notePublic: note.isPublic };
 }
 
-/** Each block owns its hooks and state, so one block's error never shows in another. */
-export function TicketResolutionActions({
+/**
+ * The resolution flow in order: path, mediation, then conclusion. `openMediation` is
+ * undefined while unknown, which holds back the conclusion rather than guess.
+ */
+export function ResolutionSteps({
   ticket,
   account,
+  openMediation,
+  mediation,
 }: {
   ticket: TicketResponse;
   account: AccountResponse;
+  openMediation: boolean | undefined;
+  /** The mediation and agreement panels, when the case has any. */
+  mediation?: ReactNode;
 }) {
-  const headingId = useId();
   const canRespond = hasPermission(account, 'TICKET_RESPOND');
   const canClose = hasPermission(account, 'TICKET_CLOSE');
-  if (!canRespond && !canClose) return null;
-  // Provisional order (TODO.md): resolve while in service, close once resolved.
-  const showResolve = canRespond && IN_WORK.includes(ticket.status);
-  const showClose = canClose && ticket.status === 'RESOLVED';
-  const mediation = mediationEnabled();
-  const paths = mediation
+  const mediationOn = mediationEnabled();
+  const paths = mediationOn
     ? ResolutionPath.options
     : ResolutionPath.options.filter((path) => path !== 'MEDIATION');
+  const { status } = ticket;
+
+  const showPath = mediationOn && canRespond && CHOOSE_PATH.includes(status);
+  const canResolveNow =
+    status === 'IN_SERVICE' ||
+    status === 'IN_NEGOTIATION' ||
+    (status === 'IN_MEDIATION' && openMediation === false);
+  const showResolve = canRespond && canResolveNow;
+  const showClose = canClose && status === 'RESOLVED';
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-6">
-      <h3 id={headingId} className="text-base font-semibold">
-        Resolução
-      </h3>
-      {ticket.status === 'CLOSED' ? (
-        <p className="text-sm text-muted-foreground">Este caso está encerrado.</p>
-      ) : showResolve || showClose ? (
-        <>
-          {showResolve && (
-            <>
-              {mediation && <ChoosePathBlock ticketId={ticket.id} />}
-              {mediation && <MediationBlock ticketId={ticket.id} />}
-              <ResolveBlock ticketId={ticket.id} paths={paths} />
-            </>
-          )}
-          {showClose && <CloseBlock ticketId={ticket.id} />}
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {ticket.status === 'RESOLVED'
-            ? 'Caso resolvido. Aguardando o encerramento.'
-            : 'O caso pode ser resolvido depois que alguém assumir o atendimento.'}
-        </p>
+    <div className="consumer-stack">
+      {showPath && (
+        <StepCard>
+          <ChoosePathBlock ticketId={ticket.id} />
+        </StepCard>
       )}
-    </section>
+      {mediation}
+      {showResolve && (
+        <StepCard>
+          <ResolveBlock ticketId={ticket.id} paths={paths} />
+        </StepCard>
+      )}
+      {showClose && (
+        <StepCard>
+          <CloseBlock ticketId={ticket.id} />
+        </StepCard>
+      )}
+      {!showResolve && !showClose && (
+        <ConclusionNote status={status} openMediation={openMediation} canClose={canClose} />
+      )}
+    </div>
   );
+}
+
+function StepCard({ children }: { children: ReactNode }) {
+  return <div className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">{children}</div>;
+}
+
+function ConclusionNote({
+  status,
+  openMediation,
+  canClose,
+}: {
+  status: TicketStatus;
+  openMediation: boolean | undefined;
+  canClose: boolean;
+}) {
+  let message: string | null = null;
+  if (status === 'CLOSED') message = 'Este caso está encerrado.';
+  else if (status === 'RESOLVED') {
+    message = canClose ? null : 'Caso resolvido. Aguardando o encerramento.';
+  } else if (status === 'IN_MEDIATION') {
+    message = openMediation ? 'Conclua a mediação para resolver o caso.' : null;
+  } else if (status !== 'IN_SERVICE' && status !== 'IN_NEGOTIATION') {
+    message = 'O caso pode ser resolvido depois que alguém assumir o atendimento.';
+  }
+  if (!message) return null;
+  return <p className="text-sm text-muted-foreground">{message}</p>;
 }
 
 function ErrorText({ id, message }: { id: string; message: string | undefined }) {
@@ -235,9 +267,9 @@ function ChoosePathBlock({ ticketId }: { ticketId: string }) {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h4 id={titleId} className="text-sm font-semibold">
+      <h2 id={titleId} className="text-lg font-semibold">
         Caminho de resolução
-      </h4>
+      </h2>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         <ResolutionPathSelect
           id={`${id}-path`}
@@ -259,45 +291,6 @@ function ChoosePathBlock({ ticketId }: { ticketId: string }) {
         succeeded={mutation.isSuccess}
         successMessage="Caminho registrado."
         failureMessage="Não foi possível registrar o caminho de resolução. Tente de novo."
-      />
-    </section>
-  );
-}
-
-function MediationBlock({ ticketId }: { ticketId: string }) {
-  const id = useId();
-  const titleId = `${id}-title`;
-  const mutation = useForwardToMediation(ticketId);
-  const [note, setNote] = useState<Note>(EMPTY_NOTE);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const result = validate(ForwardToMediationRequest, optionalNote(note));
-    if (result.errors !== null) return;
-    mutation.mutate(result.data, {
-      onSuccess: () => setNote(EMPTY_NOTE),
-    });
-  }
-
-  return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h4 id={titleId} className="text-sm font-semibold">
-        Mediação
-      </h4>
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <NoteField id={`${id}-note`} value={note} onChange={setNote} />
-        <div>
-          <Button type="submit" variant="outline" disabled={mutation.isPending}>
-            {mutation.isPending ? 'Enviando…' : 'Encaminhar à mediação'}
-          </Button>
-        </div>
-      </form>
-      <ActionFeedback
-        failed={mutation.isError}
-        error={mutation.error}
-        succeeded={mutation.isSuccess}
-        successMessage="Caso encaminhado à mediação."
-        failureMessage="Não foi possível encaminhar o caso à mediação. Tente de novo."
       />
     </section>
   );
@@ -329,9 +322,9 @@ function ResolveBlock({ ticketId, paths }: { ticketId: string; paths: readonly R
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h4 id={titleId} className="text-sm font-semibold">
+      <h2 id={titleId} className="text-lg font-semibold">
         Resolver o caso
-      </h4>
+      </h2>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
         <ResolutionPathSelect
           id={`${id}-path`}
@@ -398,9 +391,9 @@ function CloseBlock({ ticketId }: { ticketId: string }) {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h4 id={titleId} className="text-sm font-semibold">
+      <h2 id={titleId} className="text-lg font-semibold">
         Encerrar o caso
-      </h4>
+      </h2>
       <NoteField id={`${id}-note`} value={note} onChange={setNote} />
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">

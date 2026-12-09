@@ -13,7 +13,6 @@ import {
   type CloseMediationRequest,
   type CompleteSignedDocumentUploadRequest,
   type CreateAgreementRequest,
-  type ForwardToMediationRequest,
   type MediationListQuery,
   type NoAgreementRequest,
   type RefuseMediationRequest,
@@ -46,18 +45,6 @@ export function listMediations(
 
 export function listTicketMediations(ticketId: string): Promise<MediationList> {
   return apiRequest({ path: `/api/tickets/${id(ticketId)}/mediations`, schema: MediationList });
-}
-
-export function forwardToMediation(
-  ticketId: string,
-  body: ForwardToMediationRequest,
-): Promise<MediationResponse> {
-  return apiRequest({
-    path: `/api/tickets/${id(ticketId)}/mediations`,
-    method: 'POST',
-    body,
-    schema: MediationResponse,
-  });
 }
 
 export function acceptMediation(mediationId: string): Promise<MediationResponse> {

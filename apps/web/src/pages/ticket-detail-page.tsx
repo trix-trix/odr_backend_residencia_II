@@ -30,7 +30,8 @@ import { TicketAttachments } from '@/features/tickets/components/ticket-attachme
 import { ReopenTicketPanel } from '@/features/tickets/components/reopen-ticket-panel';
 import { SlaBadge } from '@/features/tickets/components/sla-badge';
 import { TicketDetail } from '@/features/tickets/components/ticket-detail';
-import { TicketResolutionActions } from '@/features/tickets/components/ticket-resolution-actions';
+import { ResolutionSteps } from '@/features/tickets/components/ticket-resolution-actions';
+import { canActOnResolution, hasOpenMediation } from '@/features/tickets/resolution-rules';
 import { TicketSatisfactionPanel } from '@/features/tickets/components/ticket-satisfaction-panel';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
 import { TicketTriageActions } from '@/features/tickets/components/ticket-triage-actions';
@@ -204,7 +205,6 @@ function ConsumerTicketDetail({
               <>
                 <ReopenTicketPanel ticket={ticket} account={account} />
                 <TicketTriageActions ticket={ticket} account={account} />
-                <TicketResolutionActions ticket={ticket} account={account} />
               </>
             ) : null}
           </div>
@@ -286,7 +286,12 @@ function StaffTicketDetail({
   const canTriage =
     ticket.status !== 'CLOSED' &&
     hasAnyPermission(account, ['TICKET_PRIORITIZE', 'TICKET_RESPOND', 'TICKET_ASSIGN']);
-  const canResolve = hasAnyPermission(account, ['TICKET_RESPOND', 'TICKET_CLOSE']);
+  const showResolution = canActOnResolution(account) || showMediation;
+  const openMediation = mediationId
+    ? mediations.data
+      ? hasOpenMediation(mediations.data)
+      : undefined
+    : false;
   const latestUpdate = [...events].sort(
     (a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
   )[0];
@@ -299,7 +304,8 @@ function StaffTicketDetail({
         <PageHeading
           title={
             <>
-              Atendimento <span className="font-mono text-(--brand-accent-ink)">#{ticket.trackingCode}</span>
+              Atendimento{' '}
+              <span className="font-mono text-(--brand-accent-ink)">#{ticket.trackingCode}</span>
             </>
           }
           className="consumer-page-title"
@@ -360,9 +366,9 @@ function StaffTicketDetail({
             <TabsTrigger value="cliente" className="consumer-tab">
               Detalhes do cliente
             </TabsTrigger>
-            {showMediation && (
-              <TabsTrigger value="acordos" className="consumer-tab">
-                Mediação e acordos
+            {showResolution && (
+              <TabsTrigger value="resolucao" className="consumer-tab">
+                Resolução
               </TabsTrigger>
             )}
           </TabsList>
@@ -440,12 +446,21 @@ function StaffTicketDetail({
           <TabsContent value="anexos" className="min-w-0">
             <TicketAttachments ticketId={ticketId} enhanced />
           </TabsContent>
-          {showMediation && (
-            <TabsContent value="acordos" keepMounted className="min-w-0">
-              <div className="consumer-stack consumer-agreements">
-                <MediationPanel ticketId={ticketId} account={account} />
-                <AgreementPanel ticketId={ticketId} account={account} />
-              </div>
+          {showResolution && (
+            <TabsContent value="resolucao" keepMounted className="min-w-0">
+              <ResolutionSteps
+                ticket={ticket}
+                account={account}
+                openMediation={openMediation}
+                mediation={
+                  showMediation ? (
+                    <div className="consumer-stack consumer-agreements">
+                      <MediationPanel ticketId={ticketId} account={account} />
+                      <AgreementPanel ticketId={ticketId} account={account} />
+                    </div>
+                  ) : null
+                }
+              />
             </TabsContent>
           )}
 
@@ -496,11 +511,6 @@ function StaffTicketDetail({
         {canTriage ? (
           <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
             <TicketTriageActions ticket={ticket} account={account} />
-          </section>
-        ) : null}
-        {canResolve ? (
-          <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-            <TicketResolutionActions ticket={ticket} account={account} />
           </section>
         ) : null}
       </aside>
