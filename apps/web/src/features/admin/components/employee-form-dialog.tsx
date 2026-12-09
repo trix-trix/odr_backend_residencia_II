@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 
 import {
   CreateEmployeeRequest,
+  PASSWORD_MIN_LENGTH,
   UpdateEmployeeRequest,
   type EmployeeResponse,
   type RoleDetail,
@@ -98,6 +99,7 @@ function EmployeeForm({
 
   const [name, setName] = useState(employee?.name ?? '');
   const [cpf, setCpf] = useState('');
+  const [password, setPassword] = useState('');
   const [email, setEmail] = useState(employee?.email ?? '');
   const [roleId, setRoleId] = useState(employee?.roleId ?? '');
   const [sectorId, setSectorId] = useState(employee?.sectorId ?? '');
@@ -122,6 +124,7 @@ function EmployeeForm({
     const createBody = {
       name: trimmedName,
       cpf: cpfDigits,
+      password,
       roleId,
       ...(trimmedEmail ? { email: trimmedEmail } : {}),
       ...(sectorId ? { sectorId } : {}),
@@ -168,6 +171,7 @@ function EmployeeForm({
 
   const nameErrorId = `${id}-name-error`;
   const cpfErrorId = `${id}-cpf-error`;
+  const passwordHelpId = `${id}-password-help`;
   const emailErrorId = `${id}-email-error`;
   const roleErrorId = `${id}-role-error`;
   const sectorErrorId = `${id}-sector-error`;
@@ -212,6 +216,31 @@ function EmployeeForm({
               aria-describedby={describedBy(errors.cpf && cpfErrorId)}
             />
             {errors.cpf && <FieldMessage id={cpfErrorId} message={errors.cpf} />}
+          </div>
+        )}
+
+        {!isEdit && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-password`}>Senha inicial</Label>
+            <Input
+              id={`${id}-password`}
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={passwordHelpId}
+            />
+            <p
+              id={passwordHelpId}
+              className={
+                errors.password ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
+              }
+            >
+              {errors.password ??
+                `Use pelo menos ${PASSWORD_MIN_LENGTH} caracteres. O funcionário entra com o CPF e esta senha e pode trocá-la depois.`}
+            </p>
           </div>
         )}
 

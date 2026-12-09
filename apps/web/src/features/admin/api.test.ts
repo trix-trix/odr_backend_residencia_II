@@ -83,7 +83,12 @@ describe('admin api', () => {
   });
 
   it('createEmployee posts the body to the employee collection', async () => {
-    const body: CreateEmployeeRequest = { name: 'Ana', cpf: '12345678901', roleId: ROLE_ID };
+    const body: CreateEmployeeRequest = {
+      name: 'Ana',
+      cpf: '12345678901',
+      password: 'senha-inicial-longa',
+      roleId: ROLE_ID,
+    };
 
     await createEmployee(body);
 

@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > O pacote `@residencia/mock-api` nunca foi implementado porque `apps/web` passou a rodar
-> diretamente contra `apps/api` (`pnpm dev` com `STAFF_LOGIN_SIMULATION=true`). Este
+> diretamente contra `apps/api` (`pnpm dev`, funcionários com CPF e senha). Este
 > documento é mantido apenas como especificação histórica não implementada.
 
 Um servidor HTTP de mock, em um novo pacote `packages/mock-api`, que responde com

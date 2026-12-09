@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 import { ActorKind } from './enums';
 
+/** Passwords anyone chooses, consumer or staff. */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** A password being set: long enough to resist guessing, bounded so hashing stays cheap. */
+export const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
+
 /**
  * Header carrying the client's key for a POST that must not run twice. Read by
  * ticket submission: the same key and body replay the first response, the same

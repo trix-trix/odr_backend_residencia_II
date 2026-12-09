@@ -233,6 +233,7 @@ describe('reports CSV export and LGPD audit log', () => {
     const createEmpRes = await adminBrowser.post('/api/admin/employees', {
       name: 'Novo Colaborador',
       cpf: sensitiveCpf,
+      password: 'an-initial-staff-password',
       email: 'novo@empresa.test',
       roleId: mediatorRole!.id,
     });

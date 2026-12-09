@@ -118,6 +118,7 @@ describe('who sees which chamados', () => {
     roleId: randomUUID(),
     roleCode: null,
     roleName: 'Custom',
+    sessionGeneration: 0,
     ...overrides,
   });
 
@@ -215,7 +216,11 @@ describe('who sees which chamados', () => {
     const sorted = (...rows: { id: string }[]) => rows.map((row) => row.id).sort();
     const t = w.tickets;
     const cases: [string, Account, string[]][] = [
-      ['consumer sees own denuncias', consumerAccount(w.identified), sorted(t.t3, t.t4, t.t5, denA, denAssigned)],
+      [
+        'consumer sees own denuncias',
+        consumerAccount(w.identified),
+        sorted(t.t3, t.t4, t.t5, denA, denAssigned),
+      ],
       [
         'manager without DENUNCIATION_VIEW sees only RECLAMACAO in sector',
         await accountOfEmployee(w.managerA),

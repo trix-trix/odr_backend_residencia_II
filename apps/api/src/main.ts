@@ -27,18 +27,6 @@ const app = await buildApp({
       : { level: config.logLevel },
 });
 
-if (config.govBr) {
-  if (config.staffLoginSimulation) {
-    app.log.warn('STAFF_LOGIN_SIMULATION is ignored because a Gov.br client is configured');
-  }
-} else if (config.staffLoginSimulation) {
-  app.log.warn(
-    'STAFF_LOGIN_SIMULATION is ON: any CPF of an enabled employee signs in without Gov.br. Development only',
-  );
-} else {
-  app.log.warn('No Gov.br client is configured, so staff cannot sign in');
-}
-
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'Shutting down');
   await app.close();

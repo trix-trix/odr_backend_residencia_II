@@ -26,8 +26,9 @@ What exists:
   admin branding editor (PRs #20, #25).
 - **Consumers:** register and login, anonymous access with an access key (with UX clarity
   distinguishing access key vs. tracking code, PR #11 / AD-001).
-- **Staff sign-in:** Gov.br (never run against the real provider) or, in development only, the
-  simulated sign-in (`STAFF_LOGIN_SIMULATION=true`, refused when `NODE_ENV=production`).
+- **Staff sign-in:** CPF and password (`POST /api/auth/staff-login`; admins set passwords, anyone
+  signed in changes theirs at `POST /api/auth/password`). Gov.br is optional and never configured.
+  The simulated sign-in is gone. Demo staff password: `SenhaDemo123!`.
 - **Chamados:** registration wizard supporting `Reclamação` (`RECLAMACAO`) and `Denúncia`
   (`DENUNCIA`), attachments, list, detail, andamento, authenticated tracking-code lookup
   (`GET /api/tickets/by-code/:trackingCode`, PR #26), direct ticket assignment / assignee picker
@@ -69,7 +70,6 @@ docker compose up -d postgres redis
 # Optional: local SMTP sink + web UI for notification e-mails
 docker compose --profile mail up -d mailpit
 pnpm compose:env                                          # preserves custom vars in apps/api/.env
-# Add STAFF_LOGIN_SIMULATION=true to apps/api/.env once (kept on subsequent compose:env runs)
 pnpm --filter @residencia/api seed:demo                   # idempotent; seeds base + showcase data
 pnpm dev
 ```

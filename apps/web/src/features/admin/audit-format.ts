@@ -16,6 +16,10 @@ export function describeAuditTarget(
   const text = (key: string) => (typeof metadata[key] === 'string' ? metadata[key] : null);
 
   switch (entry.action) {
+    case 'EMPLOYEE_PASSWORD_SET': {
+      const name = text('name');
+      return name ? `Funcionário: ${name}` : null;
+    }
     case 'EMPLOYEE_CREATED':
     case 'EMPLOYEE_UPDATED': {
       const name = text('name');

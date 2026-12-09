@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { RowVersion, changesSomething } from './common';
+import { NewPassword, RowVersion, changesSomething } from './common';
 
 /**
  * The header every request but a few carries its company's slug in. Gov.br login
@@ -79,7 +79,7 @@ export const CpfOrCnpj = z
 
 /**
  * Public self-signup. Creates the company, its three seeded roles and its first
- * administrator, who then signs in through Gov.br.
+ * administrator, who then signs in with their CPF and this password.
  */
 export const CompanySignupRequest = z.object({
   slug: CompanySlug,
@@ -89,6 +89,7 @@ export const CompanySignupRequest = z.object({
   admin: z.object({
     name: z.string().trim().min(1).max(120),
     cpf: Cpf,
+    password: NewPassword,
   }),
 });
 export type CompanySignupRequest = z.infer<typeof CompanySignupRequest>;

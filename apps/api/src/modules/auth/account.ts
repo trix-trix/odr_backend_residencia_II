@@ -32,6 +32,8 @@ const StaffAccount = z.object({
   scope: AccessScope,
   sectorId: z.uuid().nullable(),
   permissions: z.array(Permission),
+  // The employee's `session_generation` at sign-in. Defaults for sessions written before it existed.
+  sessionGeneration: z.number().int().min(0).default(0),
 });
 
 export const Account = z.discriminatedUnion('kind', [ConsumerAccount, StaffAccount]);
@@ -61,6 +63,7 @@ export const staffAccount = (employee: Employee, role: Role): Account => ({
   scope: role.scope,
   sectorId: employee.sectorId,
   permissions: fromMask(role.permissionMask),
+  sessionGeneration: employee.sessionGeneration,
 });
 
 export const permissionsOf = (account: Account): readonly Permission[] =>

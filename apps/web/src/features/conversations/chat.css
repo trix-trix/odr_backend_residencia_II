@@ -10,6 +10,11 @@
   background: var(--surface-elevated);
 }
 
+/* Staff work the case from the conversation, so it gets more room than the consumer's. */
+:where(.staff-shell) .chat-workspace {
+  block-size: clamp(26rem, 82dvh, 56rem);
+}
+
 .chat-header,
 .chat-footer {
   display: flex;
@@ -226,12 +231,46 @@
   font-size: 0.75rem;
 }
 
-@media (height < 34rem) {
-  .chat-workspace {
-    block-size: auto;
+/* Full view, like a focus editor. The doubled class outranks the staff layout's sizing rules. */
+.chat-workspace.chat-workspace[data-expanded='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  block-size: 100dvh;
+  min-block-size: 0;
+  border: 0;
+  border-radius: 0;
+  container-type: normal;
+}
+
+.chat-workspace[data-expanded='true'] {
+  --chat-expanded-inset: max(0.65rem, calc((100% - 60rem) / 2));
+
+  > .chat-header,
+  > .chat-footer {
+    padding-inline: var(--chat-expanded-inset);
   }
 
-  .chat-history {
-    block-size: clamp(8rem, 37dvh, 14rem);
+  .chat-messages {
+    padding-inline: var(--chat-expanded-inset);
+  }
+
+  .chat-compose-row .chat-input {
+    max-block-size: min(30dvh, 14rem);
+  }
+
+  .chat-compose-feedback {
+    max-block-size: min(25dvh, 10rem);
+  }
+}
+
+@media (height < 34rem) {
+  .chat-workspace:where(:not([data-expanded='true'])) {
+    block-size: auto;
+
+    .chat-history {
+      block-size: clamp(8rem, 37dvh, 14rem);
+    }
   }
 }

@@ -26,7 +26,7 @@
     "@fastify/websocket": "^11.3.7",
     "@residencia/contracts": "workspace:*",
     "drizzle-orm": "0.45.3",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.8",
     "fastify-plugin": "^6.0.0",
     "fastify-type-provider-zod": "^7.0.0",
     "node-forge": "^1.4.4",
@@ -35,7 +35,7 @@
     "pg": "^8.23.1",
     "redis": "^6.3.0",
     "secure-json-parse": "^4.1.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@residencia/tsconfig": "workspace:*",

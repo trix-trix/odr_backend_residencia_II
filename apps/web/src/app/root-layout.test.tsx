@@ -300,6 +300,27 @@ describe('RootLayout', () => {
     expect(await within(await screen.findByRole('menu')).findByText('Acesso anônimo')).toBeTruthy();
   });
 
+  it('offers no password change to an anonymous account, which holds an access key', async () => {
+    stubServer(anonima);
+    renderApp();
+
+    await openAccountMenu('Acesso anônimo');
+
+    await screen.findByRole('menuitem', { name: 'Sair' });
+    expect(screen.queryByRole('menuitem', { name: 'Alterar senha' })).toBeNull();
+  });
+
+  it('opens the password change dialog from the account menu', async () => {
+    stubServer(autenticada);
+    renderApp();
+
+    await openAccountMenu();
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Alterar senha' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Alterar senha' });
+    expect(within(dialog).getByLabelText('Senha atual')).toBeTruthy();
+  });
+
   it('offers a skip link to the main content', async () => {
     stubServer(visitante);
     renderApp();

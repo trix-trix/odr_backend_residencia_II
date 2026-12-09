@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmployeeFormDialog } from '@/features/admin/components/employee-form-dialog';
+import { EmployeePasswordDialog } from '@/features/admin/components/employee-password-dialog';
 import { useEmployees, useRoles, useUpdateEmployee } from '@/features/admin/queries';
 import { useSession } from '@/features/auth/queries';
 import { useSectors } from '@/features/catalog/queries';
@@ -39,6 +40,7 @@ export function EmployeesAdminPage() {
   const [search, setSearch] = useState<string>();
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<DialogState>({ open: false, employee: null });
+  const [passwordFor, setPasswordFor] = useState<EmployeeResponse | null>(null);
 
   const employees = useEmployees({
     page,
@@ -189,6 +191,7 @@ export function EmployeesAdminPage() {
         canManage={canManage}
         togglePending={update.isPending}
         onEdit={(employee) => openDialog(employee)}
+        onSetPassword={setPasswordFor}
         onToggle={(employee) =>
           update.mutate(
             { id: employee.id, body: { enabled: !employee.enabled, version: employee.version } },
@@ -232,6 +235,12 @@ export function EmployeesAdminPage() {
         roles={roles.data ?? []}
         sectors={sectors.data ?? []}
       />
+      <EmployeePasswordDialog
+        employee={passwordFor}
+        onOpenChange={(open) => {
+          if (!open) setPasswordFor(null);
+        }}
+      />
     </div>
   );
 }
@@ -244,6 +253,7 @@ function EmployeeList({
   canManage,
   togglePending,
   onEdit,
+  onSetPassword,
   onToggle,
 }: {
   employees: readonly EmployeeResponse[];
@@ -253,6 +263,7 @@ function EmployeeList({
   canManage: boolean;
   togglePending: boolean;
   onEdit: (employee: EmployeeResponse) => void;
+  onSetPassword: (employee: EmployeeResponse) => void;
   onToggle: (employee: EmployeeResponse) => void;
 }) {
   if (loading) {
@@ -310,6 +321,9 @@ function EmployeeList({
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={() => onEdit(employee)}>
                   Editar
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => onSetPassword(employee)}>
+                  Definir senha
                 </Button>
                 <Button
                   variant="outline"

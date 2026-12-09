@@ -6,6 +6,7 @@ import {
   DEMO_COMPANY,
   DEMO_CONSUMER,
   DEMO_STAFF,
+  DEMO_STAFF_PASSWORD,
   DEMO_TRACKING_CODES,
   seedDemo,
   seedDemoShowcase,
@@ -27,13 +28,14 @@ import {
   ticket,
   ticketEvent,
 } from '../src/db/schema';
+import { hashPassword, verifyPassword } from '../src/modules/auth/password';
 import { seedRoles } from '../src/modules/companies/companies';
 import { type Harness, startHarness } from './support/harness';
 
 describe('demo seed', () => {
   let harness: Harness;
   beforeAll(async () => {
-    harness = await startHarness({ STAFF_LOGIN_SIMULATION: 'true' });
+    harness = await startHarness();
   });
   beforeEach(async () => {
     await harness.reset();
@@ -127,18 +129,41 @@ describe('demo seed', () => {
     expect(mine).toMatchObject({ description: 'Descrição do usuário', version: 0 });
   });
 
-  it('seeds staff who can sign in through the simulation', async () => {
+  it('seeds staff who can sign in with their CPF and the demo password', async () => {
     await seedDemo(harness.db);
     const visitor = harness.browser();
     visitor.company = DEMO_COMPANY.slug;
     await visitor.csrf();
 
     for (const member of DEMO_STAFF) {
-      const response = await visitor.post('/api/auth/simulated-staff-login', { cpf: member.cpf });
+      const response = await visitor.post('/api/auth/staff-login', {
+        cpf: member.cpf,
+        password: DEMO_STAFF_PASSWORD,
+      });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({ name: member.name, role: { code: member.code } });
       await visitor.csrf();
     }
+  });
+
+  it('gives a demo employee seeded without a password the demo one, and keeps one already set', async () => {
+    await seedDemo(harness.db);
+    const [admin, manager] = DEMO_STAFF;
+    await harness.db
+      .update(employee)
+      .set({ passwordHash: null })
+      .where(eq(employee.cpf, admin!.cpf));
+    await harness.db
+      .update(employee)
+      .set({ passwordHash: await hashPassword('changed-by-the-manager') })
+      .where(eq(employee.cpf, manager!.cpf));
+
+    await seedDemo(harness.db);
+
+    const hashOf = async (cpf: string) =>
+      (await harness.db.select().from(employee).where(eq(employee.cpf, cpf)))[0]!.passwordHash;
+    expect(await verifyPassword(DEMO_STAFF_PASSWORD, await hashOf(admin!.cpf))).toBe(true);
+    expect(await verifyPassword('changed-by-the-manager', await hashOf(manager!.cpf))).toBe(true);
   });
 
   it('seeds the full showcase once and stays strictly idempotent across consecutive runs', async () => {
@@ -284,8 +309,9 @@ describe('demo seed', () => {
     const adminBrowser = harness.browser();
     adminBrowser.company = DEMO_COMPANY.slug;
     await adminBrowser.csrf();
-    const staffLogin = await adminBrowser.post('/api/auth/simulated-staff-login', {
+    const staffLogin = await adminBrowser.post('/api/auth/staff-login', {
       cpf: DEMO_STAFF[0]!.cpf,
+      password: DEMO_STAFF_PASSWORD,
     });
     expect(staffLogin.statusCode).toBe(200);
 

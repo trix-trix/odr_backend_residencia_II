@@ -3,6 +3,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import type { AuthSessionResponse } from '@residencia/contracts';
 
 import {
+  changePassword,
   confirmPasswordReset,
   fetchSession,
   login,
@@ -11,7 +12,7 @@ import {
   register,
   registerAnonymous,
   requestPasswordReset,
-  simulatedStaffLogin,
+  staffLogin,
   upgradeAnonymousAccount,
 } from './api';
 
@@ -78,10 +79,14 @@ export function useUpgradeAnonymousAccount() {
   });
 }
 
-export function useSimulatedStaffLogin() {
+export function useChangePassword() {
+  return useMutation({ mutationFn: changePassword });
+}
+
+export function useStaffLogin() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: simulatedStaffLogin,
+    mutationFn: staffLogin,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session }),
   });
 }

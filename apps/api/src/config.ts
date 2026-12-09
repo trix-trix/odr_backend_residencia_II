@@ -67,8 +67,6 @@ const Environment = z.object({
   SESSION_NAMESPACE: z.string().min(1).default('residencia:session'),
   SESSION_TIMEOUT_SECONDS: seconds(30 * 60),
 
-  // A development stand-in for Gov.br that signs staff in on a CPF alone. Refused in production.
-  STAFF_LOGIN_SIMULATION: z.stringbool().default(false),
   GOVBR_ISSUER: z.url().default('https://sso.acesso.gov.br'),
   GOVBR_CLIENT_ID: optional,
   GOVBR_CLIENT_SECRET: optional,
@@ -163,14 +161,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new Error(`Invalid configuration:\n${problems.join('\n')}`);
   }
   const e = parsed.data;
-  // The simulated login trusts a typed CPF, so it must not run where real people sign in. A
-  // deployment has to set NODE_ENV=production for this to hold; see the README.
-  if (e.STAFF_LOGIN_SIMULATION && e.NODE_ENV === 'production') {
-    throw new Error('STAFF_LOGIN_SIMULATION must not be enabled when NODE_ENV is production');
-  }
   return {
     production: e.NODE_ENV === 'production',
-    staffLoginSimulation: e.STAFF_LOGIN_SIMULATION,
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,

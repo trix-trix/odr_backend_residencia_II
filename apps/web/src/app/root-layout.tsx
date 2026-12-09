@@ -258,6 +258,7 @@ export function RootLayout() {
             initials: accountInitials(accountDisplayName(account)),
             greeting: greetingFor(account),
             email: account.email,
+            canChangePassword: !account.anonymous,
           }}
           signingOut={logout.isPending}
           onSignOut={signOut}

@@ -202,13 +202,19 @@ describe('NotificationQuery', () => {
 });
 
 describe('CreateEmployeeRequest', () => {
-  it('accepts a name, an eleven-digit CPF and a role', () => {
-    const value = { name: 'Ana', cpf: '12345678909', roleId: ROLE_ID };
+  it('accepts a name, an eleven-digit CPF, a role and an initial password', () => {
+    const value = { name: 'Ana', cpf: '12345678909', roleId: ROLE_ID, password: 'senha-forte-123' };
     expect(CreateEmployeeRequest.safeParse(value).success).toBe(true);
   });
 
+  it('rejects a missing or short initial password', () => {
+    const value = { name: 'Ana', cpf: '12345678909', roleId: ROLE_ID };
+    expect(CreateEmployeeRequest.safeParse(value).success).toBe(false);
+    expect(CreateEmployeeRequest.safeParse({ ...value, password: 'curta' }).success).toBe(false);
+  });
+
   it('rejects a CPF that is too short', () => {
-    const value = { name: 'Ana', cpf: '123', roleId: ROLE_ID };
+    const value = { name: 'Ana', cpf: '123', roleId: ROLE_ID, password: 'senha-forte-123' };
     expect(CreateEmployeeRequest.safeParse(value).success).toBe(false);
   });
 });

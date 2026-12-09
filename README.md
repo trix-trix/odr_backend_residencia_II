@@ -58,8 +58,7 @@ whatever host ports are free, so `pnpm compose:env` asks Compose where they
 landed, creates the `residencia` and `residencia_test` databases if they are
 missing, and writes the URLs plus a generated `SESSION_SECRET` to
 `apps/api/.env`. Rerun it if the containers are recreated. It keeps an existing
-secret and preserves user-configured optional variables (`STAFF_LOGIN_SIMULATION`,
-`AI_*`, `MAIL_*`, `GOVBR_*`, etc.), so rerunning does not sign anyone out or
+secret and preserves user-configured optional variables (`AI_*`, `MAIL_*`, `GOVBR_*`, etc.), so rerunning does not sign anyone out or
 wipe local settings. The file also sets `SESSION_COOKIE_SECURE=false`, which is
 only for local HTTP.
 
@@ -69,10 +68,8 @@ without starting the server.
 
 ### Demo data and signing in as staff
 
-Staff sign in through Gov.br only, and no Gov.br client is configured locally.
-For development and demonstrations, a simulated Gov.br step takes its place.
-Set `STAFF_LOGIN_SIMULATION=true` in `apps/api/.env`, then create the demo
-company and its staff:
+Staff sign in with their CPF and a password. Create the demo company and its
+staff:
 
 ```sh
 pnpm --filter @residencia/api seed:demo
@@ -90,15 +87,12 @@ branding, an identified demo consumer (`consumidor@demo.residencia.test` /
 notifications, and answered/pending satisfaction surveys. Running it again, or
 against a `demo-residencia` created by hand, only adds what is missing and never
 changes or duplicates an existing row. It prints the staff table and demo
-consumer credentials at the end. Open `/e/demo-residencia/entrar` in the
-frontend and either sign in as the demo consumer or, under "Entrar como
-funcionário (simulação do gov.br)", type one of the printed CPFs. It refuses to
-run when `NODE_ENV` is `production`.
-
-**The simulation signs in anyone who knows a staff CPF, with no password.** The
-API refuses to start with `STAFF_LOGIN_SIMULATION=true` and `NODE_ENV=production`,
-so every deployment must set `NODE_ENV=production`. It is off by default, logs a
-warning at startup when on, and is ignored when a Gov.br client is configured.
+consumer credentials at the end. Every demo employee's password is
+`SenhaDemo123!` (`DEMO_STAFF_PASSWORD`); the seed also sets it on demo staff
+created before staff had passwords, and never replaces one already set. Open
+`/e/demo-residencia/entrar` to sign in as the demo consumer, or
+`/e/demo-residencia/funcionarios` to sign in as staff with a printed CPF and
+that password. It refuses to run when `NODE_ENV` is `production`.
 
 Every variable the API reads is listed with its default in
 [`apps/api/.env.example`](apps/api/.env.example). Configuration is checked at
@@ -187,8 +181,9 @@ In one transaction it creates the company, its three seeded roles (`MEDIATOR`,
 employee. Documents are check-digit validated and stored as digits. Returns
 `201` with the company (`id`, `slug`, `legalName`, `tradeName`, `cpfCnpj`,
 `enabled`, `createdAt`), `400` for invalid fields (including reserved slugs such
-as `admin` and `www`) and `409` when the slug is taken. The administrator then
-signs in through Gov.br with `?company=<slug>`. The CPF/CNPJ is deliberately not
+as `admin` and `www`) and `409` when the slug is taken. `admin.password` (12–128
+characters) becomes the administrator's password, who then signs in at
+`POST /api/auth/staff-login` with their CPF. The CPF/CNPJ is deliberately not
 unique: see TODO.md.
 
 **Isolation.** Every table but `company` has a `company_id`, and references are
@@ -219,13 +214,14 @@ There are three ways in, and none of them can produce staff access:
 - **Identified consumer** — register, then log in with email and password.
 - **Anonymous consumer** — mint an account holding no identity at all, and sign
   in with the access key it issues.
-- **Employee** — Gov.br only. Employees have no password. For development and
-  demos only, `STAFF_LOGIN_SIMULATION` adds a stand-in for the Gov.br step (see
-  [Demo data and signing in as staff](#demo-data-and-signing-in-as-staff)).
+- **Employee** — CPF and password, within the request's company. There is no
+  public staff sign-up: company signup sets the first administrator's password
+  and administrators set everyone else's. Gov.br is an optional extra way in
+  when a client is configured.
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null,"company":{"slug":"…","name":"…"},"staffSignIn":"NONE"}` for a visitor with no session; otherwise includes the current account under `account`. `company.name` is the company's trade name (never the legal name or CPF/CNPJ). `staffSignIn` is `GOVBR` when a Gov.br client is configured (it wins), `SIMULATED` when only `STAFF_LOGIN_SIMULATION` is on, else `NONE`; clients offer the matching staff sign-in. Does not create a session by itself. |
+| `GET /api/auth/session` | Public. Returns `{"authenticated":false,"account":null,"company":{"slug":"…","name":"…"},"staffSignIn":"NONE"}` for a visitor with no session; otherwise includes the current account under `account`. `company.name` is the company's trade name (never the legal name or CPF/CNPJ). `staffSignIn` is `GOVBR` when a Gov.br client is configured, else `NONE`; it names the staff sign-in offered beside the CPF and password form. Does not create a session by itself. |
 | `GET /api/auth/csrf` | Public, no company needed. Returns `headerName` and `token`, creating a Redis session and cookie as needed. |
 | `POST /api/auth/register` | Public with CSRF. Accepts `name`, `email`, `password`; returns `201` with the account. Creates only a consumer and does not log in automatically. |
 | `POST /api/auth/anonymous` | Public with CSRF. Takes no body. Returns `201` with `{"account":…,"accessKey":"…"}`, and signs the new consumer in. The key is shown here **once**. |
@@ -233,10 +229,11 @@ There are three ways in, and none of them can produce staff access:
 | `POST /api/auth/key` | Public with CSRF. Accepts `key`; signs an anonymous consumer back in and rotates the session ID. |
 | `POST /api/auth/password-reset/request` | Public with CSRF. Accepts `email`; always `204`, whether or not an identified, enabled consumer of the company holds it. When one does, e-mails a link to `<PUBLIC_WEB_URL>/e/<slug>/redefinir-senha#token=…` valid for 30 minutes, replacing any earlier link. The token sits in the fragment so it never reaches a server log or `Referer`. |
 | `POST /api/auth/password-reset/confirm` | Public with CSRF. Accepts `token` and `password` (12–128 characters); `204` sets the password, uses the token up and ends every session of the account (on its next request). An unknown, used, replaced, expired or other company's token is the same `400`. Does not sign in. |
-| `POST /api/auth/simulated-staff-login` | Development only: installed only when `STAFF_LOGIN_SIMULATION=true` and no Gov.br client is configured, otherwise the path does not exist. Public with CSRF, throttled per IP like `/api/auth/login`. Accepts `cpf` (eleven digits with valid check digits; formatting is ignored). Signs in the enabled employee of the request's company with that CPF, with their role's permissions, and returns the account. It never binds or changes the Gov.br subject. An unknown CPF, a disabled employee and another company's employee all answer the same `401`. |
+| `POST /api/auth/staff-login` | Public with CSRF, throttled per IP in the same bucket as `/api/auth/login`. Accepts `cpf` (valid check digits; formatting is ignored) and `password`. Signs in the enabled employee of the request's company with that CPF, with their role's permissions, rotates the session ID and returns the account. An unknown CPF (which still costs a hash), a wrong password, an employee with no password, a disabled one and another company's all answer the same `401`. |
+| `POST /api/auth/password` | Requires authentication and CSRF, throttled like login. Accepts `currentPassword` and `newPassword` (12–128 characters) for an identified consumer or an employee; `204`. A wrong current password is `400`, an account with no password (anonymous) `409`. Raises the account's `session_generation`, ending its other sessions, and re-issues the caller's. |
 | `GET /api/auth/me` | Requires authentication; returns the current account. |
 | `POST /api/auth/logout` | Requires CSRF, no company needed; ends the Redis session, clears the cookie, and returns `204`. |
-| `GET /oauth2/authorization/govbr?company=<slug>` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff cannot sign in at all. A browser navigation cannot carry `X-Company`, so the company rides in the query: `400` without a valid one, `404` for an unknown or disabled one. |
+| `GET /oauth2/authorization/govbr?company=<slug>` | Staff login, installed only once a Gov.br client is configured. Without one the endpoint does not exist and staff use their password. A browser navigation cannot carry `X-Company`, so the company rides in the query: `400` without a valid one, `404` for an unknown or disabled one. |
 | `POST /api/companies` | Company signup; see [Companies](#companies). |
 | `GET /health` | Public, no company needed. `{"status":"UP"}` when PostgreSQL and Redis answer, `503` otherwise. Replaces Spring's `/actuator/health`. |
 
@@ -270,7 +267,7 @@ code, an unknown selector and a wrong verifier are all reported identically,
 so nothing reveals which accounts exist. Key rotation and revocation, and
 attaching contact details to stop being anonymous, are not implemented yet.
 
-### Staff login through Gov.br
+### Optional staff login through Gov.br
 
 Gov.br authenticates but authorizes nothing: any citizen can hold an account
 there. A login therefore fails unless an `employee` row already exists, matched
@@ -294,11 +291,9 @@ base URL plus the base path of the company the login began for; a refused one
 answers `401` with an `ApiError`.
 
 Because staff rows must pre-exist, a company's first administrator comes from
-its signup. Nothing else creates staff yet. Gov.br login has never run against
-the real provider, and the confiability level (selo) is not checked. The
-simulated login in development ends the same way the callback does (find the
-employee, require it enabled, build the account from its role) but trusts a
-typed CPF, which is why it cannot be enabled in production.
+its signup; administrators create the rest. Gov.br login has never run against
+the real provider, cannot for this project (Login Único is for public bodies),
+and does not check the confiability level (selo). Staff use their password.
 
 ### Roles and permissions
 
@@ -688,8 +683,9 @@ the contracts.
 | Route | Behavior |
 | --- | --- |
 | `GET /api/admin/employees` | The company's staff, paged, by name (`EmployeeListQuery`: `roleId`, `sectorId`, `enabled`, `q`, `page`, `pageSize`). `q` matches name or email literally and case-insensitively, never the CPF. |
-| `POST /api/admin/employees` | Provisions an employee (`CreateEmployeeRequest`): eleven unformatted digits with valid check digits, a `roleId`, optionally `sectorId` and `email`. `201`. There is no password: the first Gov.br login with that CPF binds the account and signs in with the role's permissions. The CPF is stored and never returned. |
+| `POST /api/admin/employees` | Provisions an employee (`CreateEmployeeRequest`): eleven unformatted digits with valid check digits, a `roleId`, optionally `sectorId` and `email`. `password` (12–128 characters), the initial password the administrator hands over. `201`. The CPF is stored and never returned. |
 | `PATCH /api/admin/employees/{id}` | Changes `name`, `email`, `roleId`, `sectorId` or `enabled`; `null` clears email and sector. |
+| `PUT /api/admin/employees/{id}/password` | Replaces the employee's password (`SetEmployeePasswordRequest`: `password`, optional `version`) and ends their sessions. Staff have no e-mailed reset; this is how a forgotten password is replaced. Audited as `EMPLOYEE_PASSWORD_SET`, without the password. |
 | `GET /api/admin/roles` | The company's roles with `description`, `systemRole` and permissions by name. |
 | `PATCH /api/admin/roles/{id}` | Changes `name`, `description` or `scope`. A seeded role keeps its immutable `code`. There is no route to create or delete roles. |
 | `PUT /api/admin/roles/{id}/permissions` | Replaces the role's whole set of `Permission` names (stored as bits; bits this build does not know are kept). |
@@ -1036,12 +1032,11 @@ administration routes, including the lockout guard under concurrency.
 
 The frontend asks for a company slug before loading its routes. It validates the
 selection through `/api/auth/session` and remembers it in sessionStorage for that
-tab. API calls send `X-Company`; the staff login link sends `?company=` to Gov.br.
+tab. API calls send `X-Company`; the optional Gov.br link sends `?company=`.
 “Trocar empresa” opens the selector and reloads the app after a successful selection,
 discarding cached company data. This does not create concurrent company sessions:
-the backend still uses one session cookie. Gov.br requires provider configuration;
-without it, the sign-in page follows `staffSignIn` from the session: a Gov.br link
-(`GOVBR`), the simulated CPF form (`SIMULATED`) or nothing for staff (`NONE`).
+the backend still uses one session cookie. The staff sign-in page always shows the
+CPF and password form, plus a Gov.br link when `staffSignIn` is `GOVBR`.
 
 For local development, Vite proxies `/api`, `/oauth2` and `/login/oauth2` to
 `VITE_API_PROXY_TARGET` (default `http://localhost:8080`). Configure the Gov.br

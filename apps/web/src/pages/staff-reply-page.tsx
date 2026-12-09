@@ -169,6 +169,7 @@ export function StaffReplyPage() {
                   conversation={attendance}
                   viewerId={account.id}
                   title="Conversa de atendimento"
+                  expandable
                   actions={
                     !attendance.closedAt && !readOnlyReason ? (
                       <ReplyDraftAssistant

@@ -15,7 +15,7 @@ import type {
   TicketStatus,
   TicketType,
 } from '@residencia/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { hashVerifier } from '../modules/auth/access-key';
 import { hashPassword } from '../modules/auth/password';
@@ -110,6 +110,9 @@ export const DEMO_STAFF: readonly {
   { name: 'Mediador Demo Dois', cpf: '16899535009', code: 'MEDIATOR', sector: 'Financeiro' },
 ];
 
+/** Every demo employee's password. Public, like the CPFs: demo data only. */
+export const DEMO_STAFF_PASSWORD = 'SenhaDemo123!';
+
 export const DEMO_CONSUMER = {
   name: 'Consumidor Demo',
   email: 'consumidor@demo.residencia.test',
@@ -173,7 +176,8 @@ export interface DemoShowcaseSeedResult {
 
 /**
  * Makes sure the demo company and its data exist, adding only what is missing: an existing
- * company, sector, category or employee is left exactly as it is. Safe to run repeatedly.
+ * company, sector, category or employee is left as it is, except that a demo employee with no
+ * password gets the demo one. Safe to run repeatedly.
  */
 export async function seedDemo(db: Database): Promise<DemoSeedResult> {
   // Owner access, like signup: there is no company yet to scope a transaction to.
@@ -183,7 +187,7 @@ export async function seedDemo(db: Database): Promise<DemoSeedResult> {
     existing ??
     (await createCompany(db, {
       ...DEMO_COMPANY,
-      admin: { name: DEMO_ADMIN.name, cpf: DEMO_ADMIN.cpf },
+      admin: { name: DEMO_ADMIN.name, cpf: DEMO_ADMIN.cpf, password: DEMO_STAFF_PASSWORD },
     }));
 
   return withCompany(db, companyId, async (tx) => {
@@ -233,6 +237,7 @@ export async function seedDemo(db: Database): Promise<DemoSeedResult> {
     );
     let staffCreated = 0;
     const staff: DemoSeedResult['staff'] = [];
+    const passwordHash = await hashPassword(DEMO_STAFF_PASSWORD);
     for (const wanted of DEMO_STAFF) {
       const seededRole = roles.get(wanted.code);
       if (!seededRole) {
@@ -246,12 +251,18 @@ export async function seedDemo(db: Database): Promise<DemoSeedResult> {
           companyId,
           name: wanted.name,
           cpf: wanted.cpf,
+          passwordHash,
           roleId: seededRole.id,
           sectorId: wanted.sector ? (sectorIds.get(wanted.sector) ?? null) : null,
           ...timestamps,
         })
         .onConflictDoNothing()
         .returning({ id: employee.id });
+      // Demo staff seeded before passwords existed get one; a password already set is kept.
+      await tx
+        .update(employee)
+        .set({ passwordHash, updatedAt: now, version: sql`${employee.version} + 1` })
+        .where(and(eq(employee.cpf, wanted.cpf), isNull(employee.passwordHash)));
       const [stored] = await tx
         .select({ name: employee.name, roleName: role.name, id: employee.id })
         .from(employee)

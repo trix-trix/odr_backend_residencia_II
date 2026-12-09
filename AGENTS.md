@@ -75,8 +75,14 @@ also the tenant.
 **Confirmed account model:** `Consumer` and `Employee` are separate aggregates,
 because they authenticate in unrelated ways. A consumer may be anonymous: every
 identity column is nullable and such an account holds only an `AccessKey`.
-Identified consumers use email and password. Employees hold no password at all
-and sign in through Gov.br. There is no single user table.
+Identified consumers use email and password. Employees sign in with their CPF
+and a password within their company; Gov.br is an optional extra way in when a
+client is configured. There is no single user table.
+
+**Confirmed staff login (2026-12-09):** CPF and password. The earlier "staff hold
+no password and sign in through Gov.br" decision assumed the project could obtain
+Gov.br credentials; it cannot (the Login Único integration is for public bodies),
+so it is dropped. Do not restore Gov.br as the only staff login.
 
 **Confirmed chamado model:** the aggregate is `Ticket`, a chamado. The diagram
 names the same object `reclamação` or `denúncia` when filed and `caso` once it
@@ -250,18 +256,28 @@ There are three ways in, and none of them can produce staff access:
 - **Anonymous consumer** — POST `/api/auth/anonymous` mints a consumer with no
   identity, returns an `AccessKey` **once**, and signs them in. POST
   `/api/auth/key` signs them back in later.
-- **Employee** — Gov.br only, through OIDC authorization code with PKCE
-  (`modules/auth/govbr.ts`). Employees have no `password_hash` column.
-  **Development only:** `STAFF_LOGIN_SIMULATION=true` installs
-  `POST /api/auth/simulated-staff-login`, which signs in the enabled employee of
-  the request's company from a typed CPF, through the same `accountForEmployee`
-  step as the callback and without touching `gov_sub`. `loadConfig` refuses it
-  when `NODE_ENV=production`, so deployments must set that; Gov.br configured
-  wins and the route is then absent. `AuthSessionResponse.staffSignIn`
-  (`GOVBR | SIMULATED | NONE`) tells the frontend which sign-in to show. Never
-  add a second way to trust a typed identity, and never enable this outside
-  development or demos. `pnpm --filter @residencia/api seed:demo` creates the
-  `demo-residencia` company with fake staff for it.
+- **Employee** — POST `/api/auth/staff-login` with CPF and password (Argon2id,
+  `employee.password_hash`), matched only within the request's company
+  (`loginStaffWithPassword` in `modules/auth/staff.ts`). An unknown CPF, a wrong
+  password, an employee with no password, a disabled one and another company's
+  all answer the same 401, and an unknown CPF still costs a hash. It shares the
+  consumer login's per-IP rate-limit bucket. There is no public staff sign-up:
+  the password is set by company signup (first administrator), by an
+  administrator creating an employee (`POST /api/admin/employees`, initial
+  password) or replacing it (`PUT /api/admin/employees/:id/password`, audited
+  without the password). Optionally, Gov.br through OIDC authorization code with
+  PKCE (`modules/auth/govbr.ts`) when `GOVBR_CLIENT_ID` is set;
+  `AuthSessionResponse.staffSignIn` (`GOVBR | NONE`) tells the frontend whether
+  to offer it beside the password form. The simulated login
+  (`STAFF_LOGIN_SIMULATION`) is gone; never add a way in that trusts a typed CPF
+  alone. `pnpm --filter @residencia/api seed:demo` creates the `demo-residencia`
+  company with fake staff whose password is `DEMO_STAFF_PASSWORD`.
+
+Any signed-in account with a password changes it through POST
+`/api/auth/password` (current and new password; a wrong current one is 400).
+Changing or resetting a password raises the account's `session_generation`
+(`consumer` and `employee` both have one), which ends every other session; the
+caller's own session is re-issued.
 
 The anonymous access code uses the `XXXX-XXXX-XXXX` unambiguous tracking-code
 alphabet and is stored via a derived selector (`consumer.key_selector` is a
@@ -285,11 +301,11 @@ self-asserted and mutable. The subject is bound to the row on first login.
 Authorities always come from the employee's role, never from the provider.
 
 Because staff rows must pre-exist, a company's first administrator is created by
-its signup (`createCompany`), which is the only code that creates staff.
-`BOOTSTRAP_ADMIN_CPF` is gone. Without `GOVBR_CLIENT_ID` the Gov.br routes are
-not installed and staff cannot sign in at all. The Gov.br login resolves the
-employee inside the company the login began for, so the same person can be
-staff in several.
+its signup (`createCompany`, with the password chosen there); afterwards only
+administrators create staff. `BOOTSTRAP_ADMIN_CPF` is gone. Without
+`GOVBR_CLIENT_ID` the Gov.br routes are not installed and staff use their
+password. Both logins resolve the employee inside one company, so the same
+person can be staff in several, with a separate password in each.
 
 Consumers deliberately do not reference the role table. Their capabilities are
 `CONSUMER_PERMISSIONS`, fixed in code and not stored in the session, so no
@@ -429,7 +445,7 @@ database. Requests go through `app.inject` with a cookie-keeping `Browser`
 (`test/support/harness.ts`), which creates a company and sends it as `X-Company`
 (`harness.browser()`; fixtures take a `companyId`), so sessions really
 round-trip through Redis and no login is mocked; staff sign in through a
-test-only route that establishes the session the Gov.br callback would, within
+test-only route that establishes the session a staff login would, within
 the request's company. The test database user is a superuser and so bypasses
 RLS: only code inside `withCompany` is secured, and `tenancy.integration.test.ts`
 fails if that stops being true. The harness turns attachment maintenance off;
@@ -478,7 +494,9 @@ tree when this guide was last revised, not permanent architectural requirements.
   (`modules/auth/password-reset.ts`); a reset raises `consumer.session_generation`,
   which ends every older session. Its e-mail bypasses `notification_outbox` on
   purpose, since the link carries the token. Staff are provisioned through
-  `POST /api/admin/employees`. Only the public credential endpoints are throttled,
+  `POST /api/admin/employees` with an initial password the administrator hands
+  over; staff have no e-mailed reset, so a forgotten staff password is replaced
+  by an administrator. Only the public credential endpoints are throttled,
   per IP (`AUTH_*_RATE_LIMIT`); other throttling remains.
 - Roles can be listed, renamed, rescoped and given new permissions through
   `/api/admin/roles`, but not created or deleted; the lockout guard exists.
@@ -492,10 +510,10 @@ tree when this guide was last revised, not permanent architectural requirements.
   Gov.br again, so a citizen the provider has since revoked stays in until an
   administrator disables the row, and the per-request lookup is uncached (one
   join in its own `withCompany` transaction).
-- Gov.br login has never run against the real provider: no client is
-  configured, and the confiability level (selo) is not checked. The simulated
-  staff login stands in for it in development and demos only. A refused login
-  answers 401 JSON instead of redirecting.
+- Gov.br login has never run against the real provider and cannot for this
+  project: no client is configured, and the confiability level (selo) is not
+  checked. Staff sign in with CPF and password. A refused Gov.br login answers
+  401 JSON instead of redirecting.
 - An anonymous consumer cannot yet attach contact details to stop being
   anonymous, and there is no key rotation or revocation.
 - Session principals are validated on read, so a shape change only signs

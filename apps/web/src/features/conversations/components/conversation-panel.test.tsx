@@ -48,11 +48,11 @@ function message(conversationId: string, content: string): MessageResponse {
 const listConversationsMock = vi.mocked(listConversations);
 const listMessagesMock = vi.mocked(listMessages);
 
-function renderPanel() {
+function renderPanel({ expandable = false } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <ConversationPanel ticketId={TICKET_ID} />
+      <ConversationPanel ticketId={TICKET_ID} expandable={expandable} />
     </QueryClientProvider>,
   );
 }
@@ -90,6 +90,38 @@ describe('ConversationPanel', () => {
     expect(within(conversationCard).getByRole('button', { name: 'Enviar' })).toBeTruthy();
     // One conversation needs no switcher.
     expect(screen.queryByRole('group', { name: 'Tipo de conversa' })).toBeNull();
+  });
+
+  it('offers the full view only when asked to', async () => {
+    listConversationsMock.mockResolvedValue([attendance]);
+    renderPanel();
+
+    expect(await screen.findByText('Mensagem do atendimento')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Abrir conversa em tela cheia' })).toBeNull();
+  });
+
+  it('opens the conversation over the window and leaves it with the button or Escape', async () => {
+    listConversationsMock.mockResolvedValue([attendance]);
+    renderPanel({ expandable: true });
+
+    expect(await screen.findByText('Mensagem do atendimento')).toBeTruthy();
+    const workspace = screen.getByRole('region', { name: 'Atendimento' });
+    expect(workspace.getAttribute('data-expanded')).toBe('false');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir conversa em tela cheia' }));
+    expect(workspace.getAttribute('data-expanded')).toBe('true');
+    expect(document.documentElement.style.overflow).toBe('hidden');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }));
+    expect(workspace.getAttribute('data-expanded')).toBe('false');
+    expect(document.documentElement.style.overflow).toBe('');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir conversa em tela cheia' }));
+    await userEvent.type(screen.getByLabelText('Mensagem'), 'Rascunho');
+    await userEvent.keyboard('{Escape}');
+    expect(workspace.getAttribute('data-expanded')).toBe('false');
+    // The same composer stays mounted, so nothing typed is lost.
+    expect(screen.getByRole('textbox', { name: 'Mensagem' })).toHaveProperty('value', 'Rascunho');
   });
 
   it('says so when the chamado has no conversation yet', async () => {

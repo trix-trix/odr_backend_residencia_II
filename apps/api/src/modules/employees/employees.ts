@@ -6,6 +6,7 @@ import type {
   EmployeeListQuery,
   EmployeePage,
   EmployeeResponse,
+  SetEmployeePasswordRequest,
   UpdateEmployeeRequest,
 } from '@residencia/contracts';
 import { and, asc, count, eq, ilike, or, sql } from 'drizzle-orm';
@@ -15,6 +16,7 @@ import { escapeLike } from '../../lib/like';
 import { employee, role, sector } from '../../db/schema';
 import { assertAdministratorRemains, lockAdministrators } from '../permissions/lockout';
 import { assertExpectedVersion, versionConflict } from '../../lib/expected-version';
+import { hashPassword } from '../auth/password';
 
 const selection = { employee, roleName: role.name, sectorName: sector.name };
 
@@ -124,7 +126,10 @@ export async function listAssignees(
   }
 }
 
-/** Creating the row is what provisions staff access: the first Gov.br login with this CPF binds it. */
+/**
+ * Creating the row is what provisions staff access: the employee signs in with their CPF and the
+ * initial password the administrator chose (or through Gov.br, which binds on first login).
+ */
 export async function createEmployee(
   tx: Transaction,
   companyId: string,
@@ -142,6 +147,7 @@ export async function createEmployee(
     companyId,
     name: input.name,
     cpf: input.cpf,
+    passwordHash: await hashPassword(input.password),
     email: input.email ? normalizeEmail(input.email) : null,
     roleId: input.roleId,
     sectorId: input.sectorId ?? null,
@@ -192,6 +198,40 @@ export async function updateEmployee(
   }
   if (mayRemoveAdministrator) {
     await assertAdministratorRemains(tx, companyId);
+  }
+  return readEmployee(tx, id);
+}
+
+/**
+ * An administrator replaces an employee's password, for a new hand-over or a forgotten one. Raising
+ * the session generation ends every session the employee holds, so whoever knew the old password
+ * is out. Cannot remove an administrator, so it takes no lockout lock.
+ */
+export async function setEmployeePassword(
+  tx: Transaction,
+  id: string,
+  input: SetEmployeePasswordRequest,
+): Promise<EmployeeResponse> {
+  const [current] = await tx
+    .select({ version: employee.version })
+    .from(employee)
+    .where(eq(employee.id, id));
+  if (!current) {
+    throw httpErrors.notFound('Employee not found');
+  }
+  assertExpectedVersion(input.version, current.version, employeeChanged);
+  const [updated] = await tx
+    .update(employee)
+    .set({
+      passwordHash: await hashPassword(input.password),
+      sessionGeneration: sql`${employee.sessionGeneration} + 1`,
+      updatedAt: new Date(),
+      version: sql`${employee.version} + 1`,
+    })
+    .where(and(eq(employee.id, id), eq(employee.version, current.version)))
+    .returning({ id: employee.id });
+  if (!updated) {
+    throw versionConflict(employeeChanged);
   }
   return readEmployee(tx, id);
 }

@@ -82,6 +82,7 @@ function renderDialog(overrides: Partial<EmployeeFormDialogProps> = {}) {
 async function fillCreateForm(user: ReturnType<typeof userEvent.setup>, cpf: string) {
   await user.type(screen.getByLabelText('Nome'), 'Paulo Nunes');
   await user.type(screen.getByLabelText('CPF'), cpf);
+  await user.type(screen.getByLabelText('Senha inicial'), 'senha-inicial-longa');
   await user.selectOptions(screen.getByLabelText('Cargo'), role.id);
 }
 
@@ -126,8 +127,25 @@ describe('EmployeeFormDialog', () => {
     expect(createEmployee.mock.calls[0]?.[0]).toStrictEqual({
       name: 'Paulo Nunes',
       cpf: '12345678909',
+      password: 'senha-inicial-longa',
       roleId: role.id,
     });
+  });
+
+  it('requires an initial password of at least twelve characters', async () => {
+    const user = userEvent.setup();
+    const { onOpenChange } = renderDialog();
+    await user.type(screen.getByLabelText('Nome'), 'Paulo Nunes');
+    await user.type(screen.getByLabelText('CPF'), '12345678909');
+    await user.type(screen.getByLabelText('Senha inicial'), 'curta');
+    await user.selectOptions(screen.getByLabelText('Cargo'), role.id);
+
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(screen.getByLabelText('Senha inicial').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeTruthy();
+    expect(createEmployee).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('shows the CPF error and sends nothing when the CPF has ten digits', async () => {
@@ -150,6 +168,7 @@ describe('EmployeeFormDialog', () => {
 
     expect(screen.getByText('Editar funcionário')).toBeTruthy();
     expect(screen.queryByLabelText('CPF')).toBeNull();
+    expect(screen.queryByLabelText('Senha inicial')).toBeNull();
     expect((screen.getByLabelText('Nome') as HTMLInputElement).value).toBe('Paulo Nunes');
     expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('paulo@exemplo.com');
     expect((screen.getByLabelText('Cargo') as HTMLSelectElement).value).toBe(role.id);

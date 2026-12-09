@@ -6,6 +6,7 @@ import {
   EmployeePage,
   EmployeeResponse,
   IdParam,
+  SetEmployeePasswordRequest,
   UpdateEmployeeRequest,
 } from '@residencia/contracts';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -15,7 +16,13 @@ import { accountOf } from '../../plugins/auth';
 import { can } from '../auth/account';
 import { companyOf } from '../../plugins/company';
 import { recordAuditEvent } from '../reports/audit';
-import { createEmployee, listAssignees, listEmployees, updateEmployee } from './employees';
+import {
+  createEmployee,
+  listAssignees,
+  listEmployees,
+  setEmployeePassword,
+  updateEmployee,
+} from './employees';
 
 // Everything under /api/admin/ needs INSTALLATION_CONFIGURE; the access hook enforces it on the
 // route pattern, and each route says so too.
@@ -37,9 +44,7 @@ export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
         ) {
           throw httpErrors.forbidden('Access denied');
         }
-        return await withCompany(app.db, companyOf(request).id, (tx) =>
-          listAssignees(tx, account),
-        );
+        return await withCompany(app.db, companyOf(request).id, (tx) => listAssignees(tx, account));
       } catch (err) {
         request.log.error(err, 'Failed in /api/company/assignees');
         throw err;
@@ -113,6 +118,33 @@ export const employeeRoutes: FastifyPluginAsyncZod = async (app) => {
             sectorId: updated.sectorId,
             enabled: updated.enabled,
           },
+        });
+        return updated;
+      });
+    },
+  );
+
+  // The password is never echoed, logged or audited; the audit entry records only that it was set.
+  app.put(
+    '/api/admin/employees/:id/password',
+    {
+      config: { access },
+      schema: {
+        params: IdParam,
+        body: SetEmployeePasswordRequest,
+        response: { 200: EmployeeResponse },
+      },
+    },
+    async (request) => {
+      const companyId = companyOf(request).id;
+      return withCompany(app.db, companyId, async (tx) => {
+        const updated = await setEmployeePassword(tx, request.params.id, request.body);
+        await recordAuditEvent(tx, companyId, {
+          employeeId: accountOf(request).id,
+          action: 'EMPLOYEE_PASSWORD_SET',
+          targetType: 'EMPLOYEE',
+          targetId: updated.id,
+          metadata: { name: updated.name },
         });
         return updated;
       });

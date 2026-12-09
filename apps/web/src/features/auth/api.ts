@@ -2,12 +2,13 @@ import {
   AccountResponse,
   AnonymousRegistrationResponse,
   AuthSessionResponse,
+  type ChangePasswordRequest,
   type KeyLoginRequest,
   type LoginRequest,
   type PasswordResetConfirmRequest,
   type PasswordResetRequest,
   type RegisterRequest,
-  type SimulatedStaffLoginRequest,
+  type StaffLoginRequest,
   type UpgradeAnonymousRequest,
 } from '@residencia/contracts';
 
@@ -75,12 +76,10 @@ export async function upgradeAnonymousAccount(
   return account;
 }
 
-/** Development only: the API offers it when the session reports `staffSignIn: 'SIMULATED'`. */
-export async function simulatedStaffLogin(
-  body: SimulatedStaffLoginRequest,
-): Promise<AccountResponse> {
+/** Staff sign in with their CPF and password, within the company in the URL. */
+export async function staffLogin(body: StaffLoginRequest): Promise<AccountResponse> {
   const account = await apiRequest({
-    path: '/api/auth/simulated-staff-login',
+    path: '/api/auth/staff-login',
     method: 'POST',
     body,
     schema: AccountResponse,
@@ -88,6 +87,13 @@ export async function simulatedStaffLogin(
   // Signing in rotates the session and discards the CSRF secret with it.
   resetCsrfToken();
   return account;
+}
+
+/** Replaces the signed-in account's password; every other session of the account ends. */
+export async function changePassword(body: ChangePasswordRequest): Promise<void> {
+  await apiRequest({ path: '/api/auth/password', method: 'POST', body });
+  // The API re-issues this session, which discards the CSRF secret with the old one.
+  resetCsrfToken();
 }
 
 /** Asks for a reset link. The API answers the same whether or not the e-mail has an account. */
