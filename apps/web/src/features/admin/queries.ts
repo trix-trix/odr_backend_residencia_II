@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateEmployeeRequest,
   EmployeeListQuery,
+  SetEmployeePasswordRequest,
   UpdateEmployeeRequest,
   UpdateRolePermissionsRequest,
   UpdateRoleRequest,
@@ -16,6 +17,7 @@ import {
   listAuditLogs,
   listEmployees,
   listRoles,
+  setEmployeePassword,
   updateEmployee,
   updateRole,
   updateRolePermissions,
@@ -65,6 +67,15 @@ export function useUpdateEmployee() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateEmployeeRequest }) =>
       updateEmployee(id, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.employees }),
+  });
+}
+
+export function useSetEmployeePassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: SetEmployeePasswordRequest }) =>
+      setEmployeePassword(id, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.employees }),
   });
 }

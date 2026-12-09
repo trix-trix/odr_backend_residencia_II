@@ -156,26 +156,11 @@ describe('loadConfig', () => {
   });
 });
 
-describe('staff login simulation', () => {
-  it('is off by default and on when asked outside production', () => {
-    expect(loadConfig(required).staffLoginSimulation).toBe(false);
-    expect(loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true' }).staffLoginSimulation).toBe(
-      true,
-    );
-    expect(
-      loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true', NODE_ENV: 'development' })
-        .staffLoginSimulation,
-    ).toBe(true);
-  });
-
-  it('refuses to start with the simulation on in production', () => {
-    expect(() =>
-      loadConfig({ ...required, STAFF_LOGIN_SIMULATION: 'true', NODE_ENV: 'production' }),
-    ).toThrow('STAFF_LOGIN_SIMULATION must not be enabled when NODE_ENV is production');
-    expect(loadConfig({ ...required, NODE_ENV: 'production' })).toMatchObject({
-      production: true,
-      staffLoginSimulation: false,
-    });
+describe('environment', () => {
+  it('treats only NODE_ENV=production as production', () => {
+    expect(loadConfig(required).production).toBe(false);
+    expect(loadConfig({ ...required, NODE_ENV: 'development' }).production).toBe(false);
+    expect(loadConfig({ ...required, NODE_ENV: 'production' }).production).toBe(true);
   });
 
   it('leaves AI assistance off by default', () => {

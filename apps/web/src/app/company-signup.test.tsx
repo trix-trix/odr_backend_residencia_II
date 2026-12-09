@@ -29,6 +29,8 @@ function fillValidSignup(overrides: Partial<Record<string, string>> = {}) {
     cpfCnpj: VALID_CNPJ,
     adminName: 'Ana Silva',
     adminCpf: VALID_CPF,
+    adminPassword: 'uma-senha-longa',
+    adminPasswordConfirmation: 'uma-senha-longa',
     ...overrides,
   };
   fireEvent.change(screen.getByLabelText('Endereço da empresa'), {
@@ -49,6 +51,12 @@ function fillValidSignup(overrides: Partial<Record<string, string>> = {}) {
   fireEvent.change(screen.getByLabelText('CPF do administrador'), {
     target: { value: values.adminCpf },
   });
+  fireEvent.change(screen.getByLabelText('Senha do administrador'), {
+    target: { value: values.adminPassword },
+  });
+  fireEvent.change(screen.getByLabelText('Confirme a senha'), {
+    target: { value: values.adminPasswordConfirmation },
+  });
 }
 
 afterEach(() => {
@@ -58,6 +66,19 @@ afterEach(() => {
 });
 
 describe('CompanySignup', () => {
+  it('asks for an administrator password long enough and typed twice the same', () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CompanySignup onBack={vi.fn()} />);
+
+    fillValidSignup({ adminPassword: 'curta', adminPasswordConfirmation: 'outra' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar empresa' }));
+
+    expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeTruthy();
+    expect(screen.getByText('As senhas não conferem.')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('validates all fields in Portuguese without calling the API', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -118,7 +139,7 @@ describe('CompanySignup', () => {
     fillValidSignup();
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar empresa' }));
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/e/nova-empresa/'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/e/nova-empresa/funcionarios'));
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [csrfUrl, csrfInit] = fetchMock.mock.calls[0]!;
@@ -139,6 +160,7 @@ describe('CompanySignup', () => {
       admin: {
         name: 'Ana Silva',
         cpf: '52998224725',
+        password: 'uma-senha-longa',
       },
     });
   });

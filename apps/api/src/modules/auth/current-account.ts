@@ -6,7 +6,7 @@ import { type Account, consumerAccount, staffAccount } from './account';
 
 /**
  * The account a stored session stands for, as the database holds it now, or null when it no
- * longer may act: the row is gone or disabled. The auth hook calls this on every request, so
+ * longer may act: the row is gone or disabled, or its password changed after the session began. The auth hook calls this on every request, so
  * disabling an employee, changing their role or sector or editing the role's permissions or
  * scope takes effect on their very next request. One query: for staff, the employee joined to
  * their role. The result is built by the same functions that build the principal at login, so
@@ -26,6 +26,9 @@ export async function currentAccount(db: Database, stored: Account): Promise<Acc
       .from(employee)
       .innerJoin(role, and(eq(role.companyId, employee.companyId), eq(role.id, employee.roleId)))
       .where(eq(employee.id, stored.id));
-    return found?.employee.enabled ? staffAccount(found.employee, found.role) : null;
+    // A password change or reset raises the generation, ending every session issued before it.
+    return found?.employee.enabled && found.employee.sessionGeneration === stored.sessionGeneration
+      ? staffAccount(found.employee, found.role)
+      : null;
   });
 }

@@ -1,5 +1,5 @@
 // `pnpm seed:demo`: make sure the demo company and showcase data exist in DATABASE_URL, adding what is missing.
-import { DEMO_COMPANY, seedDemo, seedDemoShowcase } from './demo-data';
+import { DEMO_COMPANY, DEMO_STAFF_PASSWORD, seedDemo, seedDemoShowcase } from './demo-data';
 import { connectDatabase } from './index';
 
 const url = process.env['DATABASE_URL'];
@@ -46,7 +46,10 @@ try {
   console.log(`  email:    ${showcase.consumer.email}`);
   console.log(`  password: ${showcase.consumer.password}`);
   console.log('');
-  console.log(`Sign in at /e/${DEMO_COMPANY.slug}/entrar with STAFF_LOGIN_SIMULATION=true.`);
+  console.log(`Staff password: ${DEMO_STAFF_PASSWORD}`);
+  console.log(
+    `Staff sign in at /e/${DEMO_COMPANY.slug}/funcionarios with a CPF above and that password.`,
+  );
 } finally {
   await database.close();
 }

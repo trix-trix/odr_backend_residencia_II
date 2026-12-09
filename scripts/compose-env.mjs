@@ -5,7 +5,7 @@
  * Compose publishes PostgreSQL, Redis, MinIO and Mailpit on whatever host ports
  * are free, so this asks Compose where they landed, makes sure the development
  * and test databases exist, and records the URLs. Existing custom settings
- * (SESSION_SECRET, STAFF_LOGIN_SIMULATION, AI_*, MAIL_*, GOVBR_*, etc.) are
+ * (SESSION_SECRET, AI_*, MAIL_*, GOVBR_*, etc.) are
  * preserved when the file is regenerated.
  *
  *   docker compose up -d postgres redis

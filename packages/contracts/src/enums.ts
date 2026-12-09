@@ -58,11 +58,11 @@ export const AccountKind = z.enum(['CONSUMER', 'EMPLOYEE']);
 export type AccountKind = z.infer<typeof AccountKind>;
 
 /**
- * How staff can sign in on this installation, reported by the session endpoint so a client
- * offers the right control. `SIMULATED` is a development stand-in for Gov.br, never available
- * in production; `NONE` means staff cannot sign in at all.
+ * The sign-in staff have besides CPF and password, which always works: `GOVBR` when the
+ * installation has a Gov.br client, `NONE` otherwise. Reported by the session endpoint so a
+ * client offers the right controls.
  */
-export const StaffSignIn = z.enum(['GOVBR', 'SIMULATED', 'NONE']);
+export const StaffSignIn = z.enum(['GOVBR', 'NONE']);
 export type StaffSignIn = z.infer<typeof StaffSignIn>;
 
 /** Who did something: a consumer, an employee, or the installation itself. */

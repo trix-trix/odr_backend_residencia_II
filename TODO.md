@@ -107,8 +107,8 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Implement email/password registration and login with Redis sessions,
   CSRF protection, session rotation, logout, and current-user/session endpoints.
 - [x] Split accounts into `Consumer` and `Employee` aggregates: consumers sign
-  in with a password or an access key, employees only through Gov.br and hold
-  no password column at all.
+  in with a password or an access key, employees with CPF and password (and
+  optionally Gov.br).
 - [x] Implement anonymous consumer accounts. `POST /api/auth/anonymous` mints a
   consumer whose identity columns are all null, returns an `AccessKey` once and
   signs them in; `POST /api/auth/key` signs them back in. The key is stored as
@@ -122,14 +122,13 @@ WebSocket signaling later, using separate keys/channels.
   come from the employee's role.
 - [ ] Run Gov.br login against the real provider and decide whether to require a
   confiability level (selo). It has only been exercised through a mocked OIDC
-  user (Java) and a stand-in session route (Node), and no client is configured,
-  so staff cannot sign in at all yet (development and demos use the simulated
-  staff login, `STAFF_LOGIN_SIMULATION`, which replaces nothing in production and
-  does not close this item). The Node callback answers a refused login
+  user (Java) and a stand-in session route (Node), and no client is configured.
+  Login Único is only for public bodies, so this project cannot obtain one; staff
+  sign in with CPF and password instead (2026-12-09). The Node callback answers a refused login
   with a 401 JSON error rather than redirecting; confirm what the frontend wants.
 - [x] Implement password recovery for identified consumers (e-mail link,
-  `/esqueci-senha` and `/redefinir-senha` in the web app). Employees need none,
-  holding no password.
+  `/esqueci-senha` and `/redefinir-senha` in the web app). Staff have no e-mailed
+  reset: an administrator replaces a forgotten staff password.
 - [ ] Decide whether identified consumers must verify their e-mail.
 - [x] Settle authenticated tracking-code lookup: the code is an identifier,
   never a credential. `GET /api/tickets/by-code/:trackingCode` requires an
@@ -191,16 +190,17 @@ WebSocket signaling later, using separate keys/channels.
 - [x] Anonymous submission and tracking go through the anonymous consumer's
   session (`POST /api/auth/anonymous`, then `POST /api/auth/key` with the code).
 - [x] Provision privileged accounts without public role escalation or default
-  credentials. Because staff rows must pre-exist a Gov.br login, a company's
-  first administrator is created by its signup (`POST /api/companies`), which
-  replaced `BOOTSTRAP_ADMIN_CPF`. Nothing else creates staff yet.
+  credentials. A company's first administrator is created by its signup
+  (`POST /api/companies`, with the password chosen there), which replaced
+  `BOOTSTRAP_ADMIN_CPF`; administrators create the rest.
 - [x] Throttle the public credential endpoints (login, key, register, anonymous)
   and company signup per IP. The key is the IP, never the account, since these
   endpoints mint or accept accounts.
 - [ ] Add account lockout, and throttling beyond those endpoints.
 - [x] Support administrator user creation, role assignment, details and
   deactivation (`/api/admin/employees`: list, create with a validated CPF,
-  patch). Creating the row is what provisions Gov.br access.
+  patch, set password). Creating the row, with an initial password, is what
+  provisions staff access.
 - [x] Make account changes reach signed-in staff. The auth hook re-reads the
   employee and their role (one join, inside `withCompany`) on every request that
   resolves a company and builds `request.account` from those rows: a disabled or

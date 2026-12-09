@@ -12,6 +12,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Database } from '../../src/db';
 import { generateAccessKey, hashVerifier } from '../../src/modules/auth/access-key';
+import { hashPassword } from '../../src/modules/auth/password';
 import { seedRoles } from '../../src/modules/companies/companies';
 import { toMask } from '../../src/modules/permissions/permissions';
 import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
@@ -118,6 +119,8 @@ export async function insertEmployee(
     code: RoleCode;
     sectorId?: string | null;
     name?: string;
+    /** Hashed and stored when given; otherwise the employee has no password. */
+    password?: string;
   },
 ): Promise<Employee> {
   const [seeded] = await db
@@ -132,6 +135,7 @@ export async function insertEmployee(
       companyId: values.companyId,
       name: values.name ?? `Staff ${values.code}`,
       cpf: values.cpf,
+      passwordHash: values.password === undefined ? null : await hashPassword(values.password),
       roleId: seeded!.id,
       sectorId: values.sectorId ?? null,
       enabled: true,

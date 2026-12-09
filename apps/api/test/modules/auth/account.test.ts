@@ -16,11 +16,18 @@ describe('the session principal', () => {
     scope: 'SECTOR',
     sectorId: null,
     permissions: [],
+    sessionGeneration: 0,
   };
 
   it('accepts a session written before the CPF was dropped, and drops the CPF', () => {
     const parsed = Account.parse({ ...staff, cpf: '52998224725' });
     expect(parsed).toStrictEqual(staff);
+  });
+
+  it('reads a session written before staff had passwords as generation 0', () => {
+    const older: Partial<typeof staff> = { ...staff };
+    delete older.sessionGeneration;
+    expect(Account.parse(older)).toStrictEqual(staff);
   });
 
   it('rejects a shape it does not know, which signs the session out', () => {

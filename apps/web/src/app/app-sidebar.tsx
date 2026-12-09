@@ -1,7 +1,7 @@
 // Structure and look of the ReUI block @reui/c-sidebar-1, filled with the session's own data.
 import { Link } from '@tanstack/react-router';
-import { ChevronsUpDownIcon, LogOutIcon, type LucideIcon } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { ChevronsUpDownIcon, KeyRoundIcon, LogOutIcon, type LucideIcon } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 import { PublicMark, Wordmark } from '@/components/public/public-ui';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { ChangePasswordDialog } from '@/features/auth/components/change-password-dialog';
 import {
   Sidebar,
   SidebarContent,
@@ -57,6 +58,8 @@ export interface SidebarAccount {
   initials: string;
   greeting: string | null;
   email: string | null;
+  /** An anonymous consumer holds an access key, not a password. */
+  canChangePassword: boolean;
 }
 
 /** One hue per destination. The active pill overrides it. */
@@ -110,6 +113,7 @@ export function AppSidebar({
 } & ComponentProps<'aside'>) {
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const close = () => setOpenMobile(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const content: ReactNode = (
     <aside {...aside} aria-label={areaLabel} className="app-sidebar flex h-full min-h-0 flex-col">
@@ -217,6 +221,17 @@ export function AppSidebar({
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
+                {account.canChangePassword ? (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      close();
+                      setChangingPassword(true);
+                    }}
+                  >
+                    <KeyRoundIcon aria-hidden="true" />
+                    Alterar senha
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   disabled={signingOut}
                   onClick={() => {
@@ -235,27 +250,38 @@ export function AppSidebar({
     </aside>
   );
 
+  // Outside the sheet, so closing the drawer does not unmount it.
+  const passwordDialog = account.canChangePassword ? (
+    <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
+  ) : null;
+
   // Our own sheet below 768px: the primitive's drawer is announced in English.
   if (isMobile) {
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile}>
-        <SheetContent
-          side="left"
-          showCloseButton={false}
-          className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-72"
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Menu</SheetTitle>
-          </SheetHeader>
-          {content}
-        </SheetContent>
-      </Sheet>
+      <>
+        <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-72"
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Menu</SheetTitle>
+            </SheetHeader>
+            {content}
+          </SheetContent>
+        </Sheet>
+        {passwordDialog}
+      </>
     );
   }
 
   return (
-    <Sidebar variant="inset" collapsible="icon">
-      {content}
-    </Sidebar>
+    <>
+      <Sidebar variant="inset" collapsible="icon">
+        {content}
+      </Sidebar>
+      {passwordDialog}
+    </>
   );
 }

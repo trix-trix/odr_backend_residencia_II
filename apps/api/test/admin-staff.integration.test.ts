@@ -33,6 +33,7 @@ import {
 } from './support/fixtures';
 import { type Harness, startHarness } from './support/harness';
 
+const INITIAL_PASSWORD = 'an-initial-staff-password';
 const ADMIN_CPF = validCpf('111444777');
 const NEW_CPF = validCpf('390533447');
 
@@ -61,7 +62,13 @@ describe('administration of staff and roles', () => {
   describe('access', () => {
     const routes = [
       ['GET', '/api/admin/employees', undefined],
-      ['POST', '/api/admin/employees', {}],
+      [
+        'POST',
+        '/api/admin/employees',
+        {
+          password: INITIAL_PASSWORD,
+        },
+      ],
       ['PATCH', `/api/admin/employees/${randomUUID()}`, { enabled: false }],
       ['GET', '/api/admin/roles', undefined],
       ['PATCH', `/api/admin/roles/${randomUUID()}`, { name: 'x' }],
@@ -128,6 +135,7 @@ describe('administration of staff and roles', () => {
       const mediator = await roleIdOf('MEDIATOR');
 
       const created = await admin.post('/api/admin/employees', {
+        password: INITIAL_PASSWORD,
         name: '  Ana Souza  ',
         cpf: NEW_CPF,
         email: 'Ana.Souza@Example.com',
@@ -155,6 +163,19 @@ describe('administration of staff and roles', () => {
         version: 0,
         govSub: null,
       });
+      // Only the Argon2id hash is stored, and the initial password signs the employee in.
+      expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
+      expect(created.body).not.toContain(INITIAL_PASSWORD);
+      const byPassword = harness.browser();
+      await byPassword.csrf();
+      expect(
+        (
+          await byPassword.post('/api/auth/staff-login', {
+            cpf: NEW_CPF,
+            password: INITIAL_PASSWORD,
+          })
+        ).statusCode,
+      ).toBe(200);
 
       const staff = await signInEmployee(harness, body.id);
       const me = (await staff.get('/api/auth/me')).json<AccountResponse>();
@@ -168,6 +189,7 @@ describe('administration of staff and roles', () => {
     it('creates an employee without email or sector', async () => {
       const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
       const created = await admin.post('/api/admin/employees', {
+        password: INITIAL_PASSWORD,
         name: 'Bia',
         cpf: NEW_CPF,
         roleId: await roleIdOf('MANAGER'),
@@ -179,7 +201,7 @@ describe('administration of staff and roles', () => {
     it('rejects invalid input with 400', async () => {
       const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
       const roleId = await roleIdOf('MEDIATOR');
-      const valid = { name: 'Ana', cpf: NEW_CPF, roleId };
+      const valid = { name: 'Ana', cpf: NEW_CPF, roleId, password: INITIAL_PASSWORD };
       const invalid: Record<string, object> = {
         'no name': { ...valid, name: '  ' },
         'wrong check digits': { ...valid, cpf: '12345678901' },
@@ -188,7 +210,9 @@ describe('administration of staff and roles', () => {
         formatted: { ...valid, cpf: '390.533.447-05' },
         'bad email': { ...valid, email: 'not-an-email' },
         'role not a uuid': { ...valid, roleId: 'mediator' },
-        'no role': { name: 'Ana', cpf: NEW_CPF },
+        'no role': { name: 'Ana', cpf: NEW_CPF, password: INITIAL_PASSWORD },
+        'no password': { name: 'Ana', cpf: NEW_CPF, roleId },
+        'short password': { ...valid, password: 'too-short' },
       };
       for (const [label, payload] of Object.entries(invalid)) {
         const response = await admin.post('/api/admin/employees', payload);
@@ -203,10 +227,13 @@ describe('administration of staff and roles', () => {
       const admin = await signInStaff(harness, 'ADMIN', ADMIN_CPF);
       const other = await insertCompany(harness.db, 'other-company');
       const foreignSector = await insertSector(harness.db, other.id, 'Alheio');
-      const base = { name: 'Ana', cpf: NEW_CPF };
+      const base = { name: 'Ana', cpf: NEW_CPF, password: INITIAL_PASSWORD };
 
       for (const roleId of [randomUUID(), await roleIdOf('MEDIATOR', other.id)]) {
-        const response = await admin.post('/api/admin/employees', { ...base, roleId });
+        const response = await admin.post('/api/admin/employees', {
+          ...base,
+          roleId,
+        });
         expect(response.statusCode, response.body).toBe(400);
         expect(response.json<{ message: string }>().message).toBe('Role does not exist');
       }
@@ -228,9 +255,15 @@ describe('administration of staff and roles', () => {
       await insertEmployee(harness.db, { companyId: other.id, cpf: NEW_CPF, code: 'MEDIATOR' });
       const roleId = await roleIdOf('MEDIATOR');
 
-      const first = await admin.post('/api/admin/employees', { name: 'Ana', cpf: NEW_CPF, roleId });
+      const first = await admin.post('/api/admin/employees', {
+        password: INITIAL_PASSWORD,
+        name: 'Ana',
+        cpf: NEW_CPF,
+        roleId,
+      });
       expect(first.statusCode, first.body).toBe(201);
       const again = await admin.post('/api/admin/employees', {
+        password: INITIAL_PASSWORD,
         name: 'Ana 2',
         cpf: NEW_CPF,
         roleId,
@@ -256,6 +289,7 @@ describe('administration of staff and roles', () => {
       const create = async (name: string, roleId: string, sectorId?: string, email?: string) =>
         (
           await admin.post('/api/admin/employees', {
+            password: INITIAL_PASSWORD,
             name,
             cpf: validCpf(String(Math.floor(Math.random() * 900_000_000) + 100_000_000)),
             roleId,

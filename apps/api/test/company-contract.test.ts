@@ -46,7 +46,7 @@ describe('company contract', () => {
       legalName: ' Acme Ltda ',
       tradeName: 'Acme',
       cpfCnpj: '11.222.333/0001-81',
-      admin: { name: 'Ana', cpf: '529.982.247-25' },
+      admin: { name: 'Ana', cpf: '529.982.247-25', password: 'senha-forte-123' },
     });
     expect(parsed).toMatchObject({
       legalName: 'Acme Ltda',

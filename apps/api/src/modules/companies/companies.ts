@@ -6,6 +6,7 @@ import { eq, and } from 'drizzle-orm';
 
 import { type Database, type Executor, isUniqueViolation } from '../../db';
 import { type Company, type Role, company, employee, role } from '../../db/schema';
+import { hashPassword } from '../auth/password';
 import { SEEDED_ROLES, seededMask } from '../permissions/permissions';
 
 // Companies are looked up before any company is known, so these run as the
@@ -71,13 +72,15 @@ export async function seedRoles(tx: Executor, companyId: string): Promise<Record
 
 /**
  * Self-service signup: the company, its seeded roles and its first
- * administrator, together or not at all. The administrator holds no credential
- * and signs in through Gov.br, which proves the CPF; nothing else here creates
- * staff. The CPF/CNPJ is not unique on purpose: see TODO.md.
+ * administrator, together or not at all. The administrator signs in with their
+ * CPF and the password chosen here. The CPF/CNPJ is not unique on purpose: see
+ * TODO.md.
  */
 export async function createCompany(db: Database, input: CompanySignupRequest): Promise<Company> {
   const now = new Date();
   const companyId = randomUUID();
+  // Hashed before the transaction opens, so its cost is not spent holding a connection.
+  const passwordHash = await hashPassword(input.admin.password);
   try {
     return await db.transaction(async (tx) => {
       const [created] = await tx
@@ -103,6 +106,7 @@ export async function createCompany(db: Database, input: CompanySignupRequest): 
         companyId,
         name: input.admin.name,
         cpf: input.admin.cpf,
+        passwordHash,
         roleId: roles.ADMIN.id,
         createdAt: now,
         updatedAt: now,

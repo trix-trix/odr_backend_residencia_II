@@ -2,6 +2,7 @@ import {
   AccountResponse,
   AnonymousRegistrationResponse,
   AuthSessionResponse,
+  ChangePasswordRequest,
   CompanySlug,
   CsrfResponse,
   KeyLoginRequest,
@@ -9,7 +10,7 @@ import {
   PasswordResetConfirmRequest,
   PasswordResetRequest,
   RegisterRequest,
-  SimulatedStaffLoginRequest,
+  StaffLoginRequest,
   type StaffSignIn,
   UpgradeAnonymousRequest,
 } from '@residencia/contracts';
@@ -26,6 +27,7 @@ import { rateLimit } from '../../plugins/rate-limit';
 import { csrfToken, signIn, signOut } from '../../plugins/session';
 import { presentAccessKey } from './access-key';
 import { consumerAccount, toAccountResponse } from './account';
+import { changePassword } from './change-password';
 import {
   loginWithKey,
   loginWithPassword,
@@ -36,12 +38,13 @@ import {
 import { findCompanyById, findCompanyBySlug } from '../companies/companies';
 import { PASSWORD_RESET_TTL_MS, issuePasswordReset, resetPassword } from './password-reset';
 import { type GovBrClient, cpfOf } from './govbr';
-import { accountForEmployee, resolveGovLogin, resolveSimulatedLogin } from './staff';
+import { accountForEmployee, loginStaffWithPassword, resolveGovLogin } from './staff';
 
-// Consumers sign in with a password or an access key; staff only through
-// Gov.br. Nothing here can produce staff access for a consumer. Every account
-// lives in one company, named by the X-Company header (by `?company=` for the
-// Gov.br navigation), and a session is good for that company alone.
+// Consumers sign in with a password or an access key; staff with their CPF and password, or
+// through Gov.br when a client is configured. Nothing here can produce staff access for a
+// consumer: the two kinds live in separate tables and each login reads only its own. Every
+// account lives in one company, named by the X-Company header (by `?company=` for the Gov.br
+// navigation), and a session is good for that company alone.
 export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = async (
   app,
   { govBr },
@@ -51,12 +54,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
   // be cleared whichever company it was for.
   const companyFreeRoute = { access: 'public', company: 'none' } as const;
   const limits = app.config.authRateLimits;
-  // Gov.br wins when both are configured: the simulation then adds no route and is not reported.
-  const staffSignIn: StaffSignIn = govBr
-    ? 'GOVBR'
-    : app.config.staffLoginSimulation
-      ? 'SIMULATED'
-      : 'NONE';
+  // What staff have besides CPF and password.
+  const staffSignIn: StaffSignIn = govBr ? 'GOVBR' : 'NONE';
   // By IP, never by account: these endpoints mint or accept accounts, so an account-keyed
   // bucket would be a fresh one for anyone who can make an account.
   const limit = (name: keyof typeof limits) =>
@@ -247,32 +246,43 @@ export const authRoutes: FastifyPluginAsyncZod<{ govBr: GovBrClient | null }> = 
     },
   );
 
-  // Development and demos only (STAFF_LOGIN_SIMULATION; config refuses it in production). The
-  // typed CPF stands in for the identity Gov.br would confirm, so everything after that point is
-  // the callback's: an enabled employee of this company, signed in with their role's permissions.
-  // Unknown CPF, disabled employee and another company's employee are one indistinguishable 401.
-  if (staffSignIn === 'SIMULATED') {
-    app.post(
-      '/api/auth/simulated-staff-login',
-      {
-        config: publicRoute,
-        preHandler: limit('login'),
-        schema: { body: SimulatedStaffLoginRequest, response: { 200: AccountResponse } },
-      },
-      async (request) => {
-        const staff = await withCompany(app.db, companyOf(request).id, (tx) =>
-          resolveSimulatedLogin(tx, request.body.cpf),
-        );
-        if (!staff) {
-          throw httpErrors.unauthorized('This CPF is not provisioned as staff for this company.');
-        }
-        await signIn(request, staff);
-        return toAccountResponse(staff);
-      },
-    );
-  }
+  // Shares the consumer login's per-IP bucket, so alternating between the two endpoints buys no
+  // extra guesses.
+  app.post(
+    '/api/auth/staff-login',
+    {
+      config: publicRoute,
+      preHandler: limit('login'),
+      schema: { body: StaffLoginRequest, response: { 200: AccountResponse } },
+    },
+    async (request) => {
+      const staff = await withCompany(app.db, companyOf(request).id, (tx) =>
+        loginStaffWithPassword(tx, request.body.cpf, request.body.password),
+      );
+      await signIn(request, staff);
+      return toAccountResponse(staff);
+    },
+  );
 
-  // Without a Gov.br client these routes do not exist and staff cannot sign in.
+  // Any signed-in account with a password. Every other session of the account ends; this one is
+  // re-issued (a new id and CSRF secret) so the caller stays signed in.
+  app.post(
+    '/api/auth/password',
+    {
+      preHandler: limit('login'),
+      schema: { body: ChangePasswordRequest, response: { 204: z.null() } },
+    },
+    async (request, reply) => {
+      const account = accountOf(request);
+      const sessionGeneration = await withCompany(app.db, companyOf(request).id, (tx) =>
+        changePassword(tx, account, request.body.currentPassword, request.body.newPassword),
+      );
+      await signIn(request, { ...account, sessionGeneration });
+      return reply.code(204).send(null);
+    },
+  );
+
+  // Without a Gov.br client these routes do not exist; staff sign in with their password.
   // The paths are Spring Security's, so a client already registered keeps its redirect URI.
   if (!govBr) {
     return;

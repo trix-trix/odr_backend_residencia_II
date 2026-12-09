@@ -19,7 +19,7 @@ const signup = (overrides: Record<string, unknown> = {}) => ({
   legalName: 'Acme Comércio Ltda',
   tradeName: 'Acme',
   cpfCnpj: CNPJ,
-  admin: { name: 'Ana Admin', cpf: CPF },
+  admin: { name: 'Ana Admin', cpf: CPF, password: PASSWORD },
   ...overrides,
 });
 
@@ -114,6 +114,14 @@ describe('companies', () => {
         enabled: true,
       });
       expect(staff[0]!.roleId).toBe(roles.find((row) => row.code === 'ADMIN')!.id);
+      expect(staff[0]!.passwordHash).toMatch(/^\$argon2id\$/);
+
+      // The administrator signs in with the CPF and password chosen at signup.
+      const admin = visitor('acme');
+      await admin.csrf();
+      const login = await admin.post('/api/auth/staff-login', { cpf: CPF, password: PASSWORD });
+      expect(login.statusCode, login.body).toBe(200);
+      expect(login.json()).toMatchObject({ kind: 'EMPLOYEE', role: { code: 'ADMIN' } });
     });
 
     it('needs a CSRF token like every unsafe request', async () => {
@@ -126,7 +134,7 @@ describe('companies', () => {
 
     it('answers 409 for a slug that is taken and creates nothing more', async () => {
       expect((await signedUp()).response.statusCode).toBe(201);
-      const again = await signedUp({ admin: { name: 'Bia', cpf: OTHER_CPF } });
+      const again = await signedUp({ admin: { name: 'Bia', cpf: OTHER_CPF, password: PASSWORD } });
 
       expect(again.response.statusCode).toBe(409);
       expect(await harness.db.$count(company, eq(company.slug, 'acme'))).toBe(1);
@@ -148,8 +156,10 @@ describe('companies', () => {
         [{ cpfCnpj: '11222333000182' }, 'cpfCnpj'],
         [{ cpfCnpj: '123' }, 'cpfCnpj'],
         [{ cpfCnpj: '00000000000000' }, 'cpfCnpj'],
-        [{ admin: { name: 'Ana', cpf: '52998224726' } }, 'admin.cpf'],
-        [{ admin: { name: 'Ana', cpf: CNPJ } }, 'admin.cpf'],
+        [{ admin: { name: 'Ana', cpf: '52998224726', password: PASSWORD } }, 'admin.cpf'],
+        [{ admin: { name: 'Ana', cpf: CNPJ, password: PASSWORD } }, 'admin.cpf'],
+        [{ admin: { name: 'Ana', cpf: CPF, password: 'short' } }, 'admin.password'],
+        [{ admin: { name: 'Ana', cpf: CPF } }, 'admin.password'],
         [{ slug: 'Acme' }, 'slug'],
         [{ slug: 'a' }, 'slug'],
         [{ slug: '-acme' }, 'slug'],
@@ -375,7 +385,10 @@ describe('companies', () => {
 
     it('signs staff in within the company the login began for', async () => {
       const acme = (await signedUp()).response.json<CompanyResponse>();
-      await signedUp({ slug: 'acme-two', admin: { name: 'Ana Dois', cpf: CPF } });
+      await signedUp({
+        slug: 'acme-two',
+        admin: { name: 'Ana Dois', cpf: CPF, password: PASSWORD },
+      });
 
       const browser = visitor();
       const redirect = await start(browser, '?company=acme');

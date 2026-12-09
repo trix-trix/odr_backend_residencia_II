@@ -3,6 +3,8 @@ import {
   CompanyResponse,
   CompanySignupRequest,
   CompanySlug,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   RESERVED_COMPANY_SLUGS,
   isValidCnpj,
   isValidCpf,
@@ -28,6 +30,8 @@ interface SignupFormValues {
   cpfCnpj: string;
   adminName: string;
   adminCpf: string;
+  adminPassword: string;
+  adminPasswordConfirmation: string;
 }
 
 const EMPTY_VALUES: SignupFormValues = {
@@ -37,6 +41,8 @@ const EMPTY_VALUES: SignupFormValues = {
   cpfCnpj: '',
   adminName: '',
   adminCpf: '',
+  adminPassword: '',
+  adminPasswordConfirmation: '',
 };
 
 const SERVER_FIELD_MAP: Record<string, keyof SignupFormValues> = {
@@ -46,6 +52,7 @@ const SERVER_FIELD_MAP: Record<string, keyof SignupFormValues> = {
   cpfCnpj: 'cpfCnpj',
   'admin.name': 'adminName',
   'admin.cpf': 'adminCpf',
+  'admin.password': 'adminPassword',
 };
 
 function translateServerFieldError(field: keyof SignupFormValues, message: string): string {
@@ -56,6 +63,8 @@ function translateServerFieldError(field: keyof SignupFormValues, message: strin
   }
   if (lower.includes('cpf or cnpj')) return 'Informe um CPF ou CNPJ válido.';
   if (lower.includes('valid cpf')) return 'Informe um CPF válido.';
+  if (field === 'adminPassword')
+    return `Use de ${PASSWORD_MIN_LENGTH} a ${PASSWORD_MAX_LENGTH} caracteres.`;
   if (lower.includes('already exists') || field === 'slug') {
     if (lower.includes('already') || lower.includes('taken')) {
       return 'Já existe uma empresa com este endereço. Escolha outro.';
@@ -114,6 +123,16 @@ function validateSignup(values: SignupFormValues): {
     errors.adminCpf = 'Informe um CPF válido.';
   }
 
+  if (values.adminPassword.length < PASSWORD_MIN_LENGTH) {
+    errors.adminPassword = `Use pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`;
+  } else if (values.adminPassword.length > PASSWORD_MAX_LENGTH) {
+    errors.adminPassword = `Use no máximo ${PASSWORD_MAX_LENGTH} caracteres.`;
+  }
+
+  if (values.adminPasswordConfirmation !== values.adminPassword) {
+    errors.adminPasswordConfirmation = 'As senhas não conferem.';
+  }
+
   if (Object.keys(errors).length > 0) {
     return { data: null, errors };
   }
@@ -126,6 +145,7 @@ function validateSignup(values: SignupFormValues): {
     admin: {
       name: adminName,
       cpf: adminCpf,
+      password: values.adminPassword,
     },
   });
 
@@ -177,7 +197,8 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
         schema: CompanyResponse,
         includeCompany: false,
       });
-      window.location.assign(`${companyBasepath(created.slug)}/`);
+      // Straight to the staff sign-in, where the new administrator enters with CPF and password.
+      window.location.assign(`${companyBasepath(created.slug)}/funcionarios`);
     } catch (error) {
       if (error instanceof ApiRequestError) {
         if (error.status === 409) {
@@ -329,7 +350,8 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
             <legend className="px-1 text-sm font-medium">Primeiro administrador</legend>
             <p className="text-sm text-muted-foreground sm:col-span-2">
               Este administrador terá acesso completo para configurar setores, categorias, equipe e
-              identidade visual.
+              identidade visual. Ele entra na área de funcionários com o CPF e a senha definidos
+              aqui.
             </p>
 
             <Field data-invalid={fieldErrors.adminName ? true : undefined}>
@@ -363,6 +385,52 @@ export function CompanySignup({ onBack }: { onBack: () => void }) {
               />
               {fieldErrors.adminCpf ? (
                 <FieldError id="signup-admin-cpf-error">{fieldErrors.adminCpf}</FieldError>
+              ) : null}
+            </Field>
+
+            <Field data-invalid={fieldErrors.adminPassword ? true : undefined}>
+              <FieldLabel htmlFor="signup-admin-password">Senha do administrador</FieldLabel>
+              <Input
+                id="signup-admin-password"
+                type="password"
+                autoComplete="new-password"
+                value={values.adminPassword}
+                onChange={(event) => updateField('adminPassword', event.target.value)}
+                maxLength={PASSWORD_MAX_LENGTH}
+                disabled={pending}
+                aria-invalid={fieldErrors.adminPassword ? true : undefined}
+                aria-describedby="signup-admin-password-hint"
+              />
+              {fieldErrors.adminPassword ? (
+                <FieldError id="signup-admin-password-hint">{fieldErrors.adminPassword}</FieldError>
+              ) : (
+                <FieldDescription id="signup-admin-password-hint">
+                  Use pelo menos {PASSWORD_MIN_LENGTH} caracteres.
+                </FieldDescription>
+              )}
+            </Field>
+
+            <Field data-invalid={fieldErrors.adminPasswordConfirmation ? true : undefined}>
+              <FieldLabel htmlFor="signup-admin-password-confirmation">Confirme a senha</FieldLabel>
+              <Input
+                id="signup-admin-password-confirmation"
+                type="password"
+                autoComplete="new-password"
+                value={values.adminPasswordConfirmation}
+                onChange={(event) => updateField('adminPasswordConfirmation', event.target.value)}
+                maxLength={PASSWORD_MAX_LENGTH}
+                disabled={pending}
+                aria-invalid={fieldErrors.adminPasswordConfirmation ? true : undefined}
+                aria-describedby={
+                  fieldErrors.adminPasswordConfirmation
+                    ? 'signup-admin-password-confirmation-error'
+                    : undefined
+                }
+              />
+              {fieldErrors.adminPasswordConfirmation ? (
+                <FieldError id="signup-admin-password-confirmation-error">
+                  {fieldErrors.adminPasswordConfirmation}
+                </FieldError>
               ) : null}
             </Field>
           </fieldset>

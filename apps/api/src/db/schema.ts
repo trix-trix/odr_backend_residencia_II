@@ -246,6 +246,10 @@ export const employee = pgTable(
     cpf: varchar('cpf', { length: 11 }).notNull(),
     email: varchar('email', { length: 254 }),
     govSub: varchar('gov_sub', { length: 255 }),
+    // Argon2id PHC string. Null for an employee who has never been given one: no password login.
+    passwordHash: varchar('password_hash', { length: 512 }),
+    // Raised when the password is changed or reset, which ends every session issued before it.
+    sessionGeneration: integer('session_generation').notNull().default(0),
     roleId: uuid('role_id').notNull(),
     sectorId: uuid('sector_id'),
     enabled: boolean('enabled').notNull().default(true),

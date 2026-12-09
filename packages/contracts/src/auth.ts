@@ -1,14 +1,11 @@
 import { z } from 'zod';
 
+import { NewPassword, PASSWORD_MAX_LENGTH } from './common';
 import { Cpf } from './company';
 import { AccessScope, AccountKind, Permission, RoleCode, StaffSignIn } from './enums';
 
 /** The header every POST, PUT, PATCH and DELETE carries its CSRF token in. */
 export const CSRF_HEADER_NAME = 'X-CSRF-TOKEN';
-
-/** Passwords a consumer chooses. */
-export const PASSWORD_MIN_LENGTH = 12;
-export const PASSWORD_MAX_LENGTH = 128;
 
 const email = z.string().trim().max(254).pipe(z.email());
 
@@ -16,7 +13,7 @@ const email = z.string().trim().max(254).pipe(z.email());
 export const RegisterRequest = z.object({
   name: z.string().trim().min(1).max(120),
   email,
-  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  password: NewPassword,
 });
 export type RegisterRequest = z.infer<typeof RegisterRequest>;
 
@@ -43,7 +40,7 @@ export const PasswordResetConfirmRequest = z.object({
     .string()
     .trim()
     .regex(/^[A-Za-z0-9_-]{43}$/),
-  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  password: NewPassword,
 });
 export type PasswordResetConfirmRequest = z.infer<typeof PasswordResetConfirmRequest>;
 
@@ -54,11 +51,21 @@ export const KeyLoginRequest = z.object({
 export type KeyLoginRequest = z.infer<typeof KeyLoginRequest>;
 
 /**
- * The development-only stand-in for the Gov.br step: the CPF Gov.br would have confirmed. Formatted
+ * Staff sign in with their CPF and password, within the company the request names. Formatted CPF
  * input is accepted and reduced to its digits.
  */
-export const SimulatedStaffLoginRequest = z.object({ cpf: Cpf });
-export type SimulatedStaffLoginRequest = z.infer<typeof SimulatedStaffLoginRequest>;
+export const StaffLoginRequest = z.object({
+  cpf: Cpf,
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+});
+export type StaffLoginRequest = z.infer<typeof StaffLoginRequest>;
+
+/** A signed-in account with a password replaces it; every other session of the account ends. */
+export const ChangePasswordRequest = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  newPassword: NewPassword,
+});
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequest>;
 
 /**
  * The cargo an employee holds. `code` is null for a role the installation

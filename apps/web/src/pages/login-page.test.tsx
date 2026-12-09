@@ -76,7 +76,6 @@ afterEach(() => {
 
 describe('LoginPage', () => {
   it('offers account creation and the portal while keeping staff and case access separate', async () => {
-    session = { ...session, staffSignIn: 'SIMULATED' };
     stubServer();
     renderAt('/entrar');
 
@@ -166,7 +165,6 @@ describe('LoginPage', () => {
   });
 
   describe('staff sign-in', () => {
-    const SIMULATION_TITLE = 'Entrar como funcionário (simulação do gov.br)';
     const funcionaria: AccountResponse = {
       ...conta,
       id: '9d1c7e52-3a44-4f0b-8f6e-0b7c2a1d5e33',
@@ -180,73 +178,73 @@ describe('LoginPage', () => {
       window.history.pushState({}, '', '/');
     });
 
-    it('offers the simulated form, with its development-only note, when the session says so', async () => {
-      session = { ...session, staffSignIn: 'SIMULATED' };
+    const fillAndSubmit = async (cpf: string, password: string) => {
+      await userEvent.type(await screen.findByLabelText('CPF'), cpf);
+      if (password) await userEvent.type(screen.getByLabelText('Senha'), password);
+      await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    };
+
+    it('asks for CPF and password, without Gov.br when the installation has none', async () => {
       stubServer();
       renderAt('/funcionarios');
 
-      expect(await screen.findByRole('heading', { name: SIMULATION_TITLE })).toBeTruthy();
-      expect(screen.getByText(/substitui o gov\.br apenas em desenvolvimento/)).toBeTruthy();
+      expect(await screen.findByRole('form', { name: 'Entrar como funcionário' })).toBeTruthy();
+      expect(screen.getByLabelText('CPF')).toBeTruthy();
+      expect(screen.getByLabelText('Senha')).toBeTruthy();
       expect(screen.queryByRole('link', { name: /Gov\.br/ })).toBeNull();
     });
 
-    it('sends the digits of a formatted CPF, refreshes the session and goes home', async () => {
-      session = { ...session, staffSignIn: 'SIMULATED' };
+    it('sends the digits of a formatted CPF with the password, refreshes the session and goes home', async () => {
       const fetchMock = stubServer({
-        'POST /api/auth/simulated-staff-login': () => {
+        'POST /api/auth/staff-login': () => {
           session = { ...session, authenticated: true, account: funcionaria };
           return json(funcionaria);
         },
       });
       const router = renderAt('/funcionarios');
 
-      await userEvent.type(await screen.findByLabelText('CPF'), '529.982.247-25');
-      await userEvent.click(screen.getByRole('button', { name: 'Entrar como funcionário' }));
+      await fillAndSubmit('529.982.247-25', 'senha-muito-segura');
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/'));
       const call = fetchMock.mock.calls.find(
-        ([input, init]) =>
-          String(input) === '/api/auth/simulated-staff-login' && init?.method === 'POST',
+        ([input, init]) => String(input) === '/api/auth/staff-login' && init?.method === 'POST',
       );
-      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ cpf: '52998224725' });
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+        cpf: '52998224725',
+        password: 'senha-muito-segura',
+      });
       const sessionReads = fetchMock.mock.calls.filter(
         ([input, init]) => String(input) === '/api/auth/session' && init?.method === 'GET',
       );
       expect(sessionReads.length).toBeGreaterThan(1);
     });
 
-    it('says the CPF is not staff of this company on a 401', async () => {
-      session = { ...session, staffSignIn: 'SIMULATED' };
+    it('gives one message for any refused login on a 401', async () => {
       stubServer({
-        'POST /api/auth/simulated-staff-login': () =>
-          json({ message: 'This CPF is not provisioned as staff for this company.' }, 401),
+        'POST /api/auth/staff-login': () => json({ message: 'Invalid CPF or password' }, 401),
       });
       const router = renderAt('/funcionarios');
 
-      await userEvent.type(await screen.findByLabelText('CPF'), '52998224725');
-      await userEvent.click(screen.getByRole('button', { name: 'Entrar como funcionário' }));
+      await fillAndSubmit('52998224725', 'senha-errada-aqui');
 
-      expect(
-        await screen.findByText('CPF não cadastrado como funcionário desta empresa.'),
-      ).toBeTruthy();
+      expect(await screen.findByText('CPF ou senha incorretos.')).toBeTruthy();
       expect(router.state.location.pathname).toBe('/funcionarios');
     });
 
-    it('does not call the API for a CPF that fails its check digits', async () => {
-      session = { ...session, staffSignIn: 'SIMULATED' };
+    it('does not call the API for a CPF that fails its check digits or a missing password', async () => {
       const fetchMock = stubServer();
       renderAt('/funcionarios');
 
-      await userEvent.type(await screen.findByLabelText('CPF'), '123.456.789-00');
-      await userEvent.click(screen.getByRole('button', { name: 'Entrar como funcionário' }));
+      await fillAndSubmit('123.456.789-00', '');
 
       expect(await screen.findByText('Informe um CPF válido.')).toBeTruthy();
-      expect(
-        fetchMock.mock.calls.some(([input]) => String(input).includes('simulated-staff-login')),
-      ).toBe(false);
+      expect(screen.getByText('Informe sua senha.')).toBeTruthy();
+      expect(fetchMock.mock.calls.some(([input]) => String(input).includes('staff-login'))).toBe(
+        false,
+      );
     });
 
-    it('keeps the Gov.br link when the session says GOVBR', async () => {
+    it('adds the Gov.br link when the session says GOVBR', async () => {
       window.history.pushState({}, '', '/e/acme/funcionarios');
       session = { ...session, staffSignIn: 'GOVBR' };
       stubServer();
@@ -257,22 +255,8 @@ describe('LoginPage', () => {
       ).toBeTruthy();
       const link = await screen.findByRole('link', { name: 'Entrar com Gov.br' });
       expect(link.getAttribute('href')).toBe('/oauth2/authorization/govbr?company=acme');
-      expect(screen.queryByRole('heading', { name: SIMULATION_TITLE })).toBeNull();
+      expect(screen.getByLabelText('CPF')).toBeTruthy();
       expect(screen.queryByLabelText('E-mail')).toBeNull();
-      expect(screen.queryByLabelText('Senha')).toBeNull();
-    });
-
-    it('shows the unavailable notice when the session says NONE', async () => {
-      window.history.pushState({}, '', '/e/acme/funcionarios');
-      stubServer();
-      renderAt('/funcionarios');
-
-      expect(
-        await screen.findByText('O acesso de funcionários está indisponível nesta empresa.'),
-      ).toBeTruthy();
-      expect(screen.queryByRole('link', { name: /Gov\.br/ })).toBeNull();
-      expect(screen.queryByRole('heading', { name: SIMULATION_TITLE })).toBeNull();
-      expect(screen.queryByLabelText('CPF')).toBeNull();
     });
   });
 });

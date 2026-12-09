@@ -37,6 +37,7 @@ const staff = (code: RoleCode, sectorId: string | null): Account => ({
   scope: SEEDED_ROLES[code].scope,
   sectorId,
   permissions: [...SEEDED_ROLES[code].permissions],
+  sessionGeneration: 0,
 });
 
 const ticket = (

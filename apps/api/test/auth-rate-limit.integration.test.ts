@@ -48,6 +48,31 @@ describe('auth rate limits', () => {
     expect(limited.json<{ message: string }>().message).toMatch(/too many requests/i);
   });
 
+  it('counts staff and consumer logins in one bucket, so switching buys no guesses', async () => {
+    const window = Math.floor(Date.now() / 1000 / 60);
+    await harness.redis.del(
+      [window - 1, window].map(
+        (w) => `${harness.config.session.namespace}:rate:auth-login:127.0.0.1:${w}`,
+      ),
+    );
+    const visitor = harness.browser();
+    browsers.push(visitor);
+    await visitor.csrf();
+    const staffAttempt = () =>
+      visitor.post('/api/auth/staff-login', { cpf: '52998224725', password: 'wrong-password' });
+
+    expect((await staffAttempt()).statusCode).toBe(401);
+    expect(
+      (
+        await visitor.post('/api/auth/login', {
+          email: 'nobody@example.com',
+          password: 'wrong-password',
+        })
+      ).statusCode,
+    ).toBe(401);
+    expect((await staffAttempt()).statusCode).toBe(429);
+  });
+
   it('limits anonymous minting by IP, so a minted account does not reset it', async () => {
     const visitor = harness.browser();
     browsers.push(visitor);
@@ -73,7 +98,7 @@ describe('auth rate limits', () => {
         legalName: 'Acme Ltda',
         tradeName: 'Acme',
         cpfCnpj: '11222333000181',
-        admin: { name: 'Ana', cpf: '52998224725' },
+        admin: { name: 'Ana', cpf: '52998224725', password: 'a-long-test-password' },
       });
 
     expect((await attempt('acme-one')).statusCode).toBe(201);

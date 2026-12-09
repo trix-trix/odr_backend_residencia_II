@@ -10,6 +10,7 @@ import {
   type UpdateEmployeeRequest,
   type UpdateRolePermissionsRequest,
   type UpdateRoleRequest,
+  type SetEmployeePasswordRequest,
 } from '@residencia/contracts';
 
 import { apiRequest } from '@/lib/api/client';
@@ -51,6 +52,19 @@ export function updateEmployee(id: string, body: UpdateEmployeeRequest): Promise
   return apiRequest({
     path: `/api/admin/employees/${encodeURIComponent(id)}`,
     method: 'PATCH',
+    body,
+    schema: EmployeeResponse,
+  });
+}
+
+/** Replaces the employee's password; every session the employee holds ends. */
+export function setEmployeePassword(
+  id: string,
+  body: SetEmployeePasswordRequest,
+): Promise<EmployeeResponse> {
+  return apiRequest({
+    path: `/api/admin/employees/${encodeURIComponent(id)}/password`,
+    method: 'PUT',
     body,
     schema: EmployeeResponse,
   });

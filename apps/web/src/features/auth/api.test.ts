@@ -16,7 +16,8 @@ import {
   logout,
   register,
   registerAnonymous,
-  simulatedStaffLogin,
+  staffLogin,
+  changePassword,
   upgradeAnonymousAccount,
 } from './api';
 
@@ -161,14 +162,14 @@ describe('auth api', () => {
     expect(resetCsrfTokenMock).not.toHaveBeenCalled();
   });
 
-  it('simulatedStaffLogin posts the CPF and resets the CSRF token', async () => {
-    const body = { cpf: '52998224725' };
+  it('staffLogin posts the CPF and password and resets the CSRF token', async () => {
+    const body = { cpf: '52998224725', password: 'senha-muito-segura' };
 
-    await simulatedStaffLogin(body);
+    await staffLogin(body);
 
     expect(apiRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        path: '/api/auth/simulated-staff-login',
+        path: '/api/auth/staff-login',
         method: 'POST',
         body,
         schema: AccountResponse,
@@ -177,10 +178,21 @@ describe('auth api', () => {
     expect(resetCsrfTokenMock).toHaveBeenCalledTimes(1);
   });
 
-  it('simulatedStaffLogin leaves the CSRF token alone when the request fails', async () => {
+  it('staffLogin leaves the CSRF token alone when the request fails', async () => {
     apiRequestMock.mockRejectedValueOnce(new Error('unauthorized'));
 
-    await expect(simulatedStaffLogin({ cpf: '52998224725' })).rejects.toThrow('unauthorized');
+    await expect(staffLogin({ cpf: '52998224725', password: 'x' })).rejects.toThrow('unauthorized');
     expect(resetCsrfTokenMock).not.toHaveBeenCalled();
+  });
+
+  it('changePassword posts both passwords and resets the CSRF token of the re-issued session', async () => {
+    const body = { currentPassword: 'senha-antiga-longa', newPassword: 'senha-nova-longa' };
+
+    await changePassword(body);
+
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/api/auth/password', method: 'POST', body }),
+    );
+    expect(resetCsrfTokenMock).toHaveBeenCalledTimes(1);
   });
 });

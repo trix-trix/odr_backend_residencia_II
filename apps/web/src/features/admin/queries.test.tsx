@@ -77,7 +77,7 @@ describe('admin queries', () => {
   });
 
   it('useCreateEmployee posts the body and refreshes the employees', async () => {
-    const body = { name: 'Ana', cpf: '12345678901', roleId: 'r1' };
+    const body = { name: 'Ana', cpf: '12345678901', password: 'senha-inicial-longa', roleId: 'r1' };
     vi.mocked(createEmployee).mockResolvedValue({} as never);
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
 
