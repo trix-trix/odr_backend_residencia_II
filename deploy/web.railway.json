@@ -1,0 +1,17 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "deploy/web.Dockerfile",
+    "watchPatterns": [
+      "apps/web/**",
+      "packages/**",
+      "pnpm-lock.yaml",
+      "deploy/web.Dockerfile",
+      "deploy/Caddyfile"
+    ]
+  },
+  "deploy": {
+    "restartPolicyType": "ON_FAILURE"
+  }
+}
