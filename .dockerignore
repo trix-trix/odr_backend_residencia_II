@@ -1,0 +1,13 @@
+# Docker build context for deploy/*.Dockerfile, which build from the repository root.
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/data
+.git
+*.png
+PENDENCIAS_*.md
