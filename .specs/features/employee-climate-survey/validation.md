@@ -178,6 +178,6 @@ Run in a temporary `git worktree` of `a66d8b6` under the session scratchpad, aga
 
 **Issues found**: one listed edge case (non-UUID id) had no test - fixed in `3c21fa4`. The per-task type check for `apps/web` had used `tsc --noEmit -p .`, which checks nothing there (references-only tsconfig); the T8 build gate caught two type errors in T7, fixed by amending T7 before anything left the floor.
 
-**Residual risks (not test failures)**: answers and participation are inserted in one transaction, so they share the PostgreSQL `xmin`; anyone with direct SQL access can join them until the rows are frozen. Homogeneous answers or collusion of k-1 respondents reveal an individual answer at k = 5. Free text can identify its author by content (UI warning only, as specified).
+**Residual risks (not test failures)**: answers and participation are inserted in one transaction, so they share the PostgreSQL `xmin`; anyone with direct SQL access can join them. Checked on the floor's PostgreSQL 18.7: `VACUUM FREEZE` keeps the original `xmin`, so the link does not fade; one bulk `UPDATE` of a cycle's answers in a single transaction removes it from live rows, while WAL and backups keep the original inserts. Homogeneous answers or collusion of k-1 respondents reveal an individual answer at k = 5. Free text can identify its author by content (UI warning only, as specified).
 
 **Next steps**: orchestrator review and merge (no push, merge or PR from this floor).
