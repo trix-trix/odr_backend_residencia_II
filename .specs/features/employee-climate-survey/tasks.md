@@ -13,9 +13,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 ## Handoff (next concrete step)
 
-- Done and committed: T1–T7 (API complete; employee page `/pesquisa-de-clima` with `requireEmployee`).
-- Next: T8 in `apps/web`: add `listClimateSurveys`, `createClimateSurvey`, `openClimateSurvey`, `closeClimateSurvey`, `getClimateSurveyResults` to `src/features/climate/api.ts` (+ queries invalidating `climateKeys.all`); page `src/pages/climate-admin-page.tsx` (+ test) at `/pesquisa-de-clima/gestao` with `beforeLoad: requirePermission('CLIMATE_SURVEY_MANAGE')`; create form (title), cycle list with Abrir/Encerrar (AlertDialog to confirm), results panel showing values or "Dados insuficientes"/"Os resultados aparecem depois do encerramento"; sidebar "Gestão do clima" only with the permission (`root-layout.tsx`, `app-sidebar.tsx`, root-layout test).
-- Then: final gates `pnpm typecheck && pnpm lint && pnpm test && pnpm build`; Verifier pass (validation.md + `validate_state.py`); `maestri floor status ... 8/8`; `maestri ask "Claude Code"`.
+- Done and committed: T1–T8. Full gate `pnpm typecheck && pnpm lint && pnpm test && pnpm build` green on the T8 tree (web 1009 tests, API 609 + 7 skipped).
+- Next: Verifier pass (spec-anchored check + discrimination sensor on file copies, never `git stash`), write `validation.md`, run `validate_state.py`, commit `docs(specs)`; `maestri floor status ... 8/8`; `maestri ask "Claude Code"` with the report and, for the flows document, routes, endpoints, permission and page paths.
 
 ---
 
@@ -271,9 +270,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Create/open/close call the API; results show values or "Dados insuficientes"
-- [ ] Menu item only with `CLIMATE_SURVEY_MANAGE`
-- [ ] Build gate passes: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
+- [x] Create/open/close call the API; results show values or "Dados insuficientes"
+- [x] Menu item only with `CLIMATE_SURVEY_MANAGE`
+- [x] Build gate passes: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
 
 **Tests**: unit
 **Gate**: build

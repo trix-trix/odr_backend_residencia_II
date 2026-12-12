@@ -40,6 +40,7 @@ export interface NavEntry {
     | '/mediacoes'
     | '/relatorios'
     | '/pesquisa-de-clima'
+    | '/pesquisa-de-clima/gestao'
     | '/administracao';
   label: string;
   icon: LucideIcon;
@@ -70,6 +71,7 @@ const iconColor: Record<NavEntry['to'], string> = {
   '/mediacoes': 'bg-rose-100 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300',
   '/relatorios': 'bg-violet-100 text-violet-600 dark:bg-violet-400/15 dark:text-violet-300',
   '/pesquisa-de-clima': 'bg-teal-100 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300',
+  '/pesquisa-de-clima/gestao': 'bg-cyan-100 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300',
   '/administracao': 'bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300',
 };
 

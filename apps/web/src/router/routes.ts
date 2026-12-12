@@ -15,6 +15,7 @@ import { AiSettingsAdminPage } from '@/pages/ai-settings-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { MediationSettingsAdminPage } from '@/pages/mediation-settings-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
+import { ClimateAdminPage } from '@/pages/climate-admin-page';
 import { ClimateSurveyPage } from '@/pages/climate-survey-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
@@ -209,6 +210,15 @@ const climateSurveyRoute = createRoute({
   component: ClimateSurveyPage,
 });
 
+/** Running the cycles and reading results needs its own permission; answering does not. */
+const climateAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pesquisa-de-clima/gestao',
+  beforeLoad: requirePermission('CLIMATE_SURVEY_MANAGE'),
+  head: () => ({ meta: [{ title: formatTitle('Gestão do clima') }] }),
+  component: ClimateAdminPage,
+});
+
 /** Each screen needs its own permission; the menu opens to anyone who holds one of them. */
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -301,6 +311,7 @@ export const routeTree = rootRoute.addChildren([
   mediationsRoute,
   reportsRoute,
   climateSurveyRoute,
+  climateAdminRoute,
   adminRoute,
   categoriesAdminRoute,
   sectorsAdminRoute,

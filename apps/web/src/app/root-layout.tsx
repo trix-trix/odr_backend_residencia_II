@@ -1,6 +1,7 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3Icon,
+  ClipboardListIcon,
   EllipsisIcon,
   FilePlus2Icon,
   HandshakeIcon,
@@ -79,6 +80,13 @@ function navigationFor(account: AccountResponse | null): NavEntry[] {
       label: 'Pesquisa de clima',
       icon: MessageSquareHeartIcon,
       exact: true,
+    });
+  }
+  if (hasPermission(account, 'CLIMATE_SURVEY_MANAGE')) {
+    entries.push({
+      to: '/pesquisa-de-clima/gestao',
+      label: 'Gestão do clima',
+      icon: ClipboardListIcon,
     });
   }
   if (hasAnyPermission(account, adminPermissions)) {

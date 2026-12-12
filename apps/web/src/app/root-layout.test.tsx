@@ -372,6 +372,17 @@ describe('RootLayout', () => {
     expect((await nav.findByRole('link', { name: 'Pesquisa de clima' })).getAttribute('href')).toBe(
       '/pesquisa-de-clima',
     );
+    expect(nav.queryByRole('link', { name: 'Gestão do clima' })).toBeNull();
+  });
+
+  it('offers climate management only with CLIMATE_SURVEY_MANAGE', async () => {
+    stubServer(equipe(['CLIMATE_SURVEY_MANAGE']));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Gestão do clima' })).getAttribute('href')).toBe(
+      '/pesquisa-de-clima/gestao',
+    );
   });
 
   it('offers the mediations link to an employee who conducts mediations', async () => {
@@ -408,6 +419,7 @@ describe('RootLayout', () => {
     expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Pesquisa de clima' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Gestão do clima' })).toBeNull();
   });
 
   it('offers the administration link to an employee who manages a section', async () => {

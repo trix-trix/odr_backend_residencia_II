@@ -190,7 +190,7 @@ Companies on ODRCOM can measure consumer satisfaction per chamado (`modules/surv
 | CLIM-05 | P1: Anonymous single submission | Tasks | Implementing |
 | CLIM-06 | P1: Aggregated results with minimum respondents | Tasks | Implementing |
 | CLIM-07 | P2: Employee answer page, route and menu item | Tasks | Implementing |
-| CLIM-08 | P2: Management/results page, route and menu item | Tasks | Pending |
+| CLIM-08 | P2: Management/results page, route and menu item | Tasks | Implementing |
 
 **Coverage:** 8 total, 8 mapped to tasks, 0 unmapped.
 
