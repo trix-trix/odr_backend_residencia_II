@@ -108,9 +108,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Bit 21 pinned in `permissions.test.ts`; seeded `ADMIN` holds it, `MANAGER` and `MEDIATOR` do not
-- [ ] Backfill test proves the migration sets bit 21 on an `ADMIN` role and leaves other roles alone
-- [ ] Gate passes: `pnpm --filter @residencia/api exec vitest run permissions climate-permission` and web label/group tests
+- [x] Bit 21 pinned in `permissions.test.ts`; seeded `ADMIN` holds it, `MANAGER` and `MEDIATOR` do not
+- [x] Backfill test proves the migration sets bit 21 on an `ADMIN` role and leaves other roles alone
+- [x] Gate passes: `pnpm --filter @residencia/api exec vitest run permissions climate-permission` and web label/group tests
 
 **Tests**: unit, integration
 **Gate**: quick

@@ -72,6 +72,7 @@ export const permissionLabels: Record<Permission, string> = {
   REPORT_VIEW: 'Ver relatórios',
   REPORT_EXPORT: 'Exportar relatórios',
   DENUNCIATION_VIEW: 'Ver denúncias (Compliance)',
+  CLIMATE_SURVEY_MANAGE: 'Gerir a pesquisa de clima e ver os resultados',
 };
 
 export const accessScopeLabels: Record<AccessScope, string> = {

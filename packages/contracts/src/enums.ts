@@ -36,6 +36,8 @@ export const Permission = z.enum([
   'REPORT_EXPORT',
   // Compliance.
   'DENUNCIATION_VIEW',
+  // Staff climate survey: run cycles and read their aggregated results.
+  'CLIMATE_SURVEY_MANAGE',
 ]);
 export type Permission = z.infer<typeof Permission>;
 

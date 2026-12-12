@@ -38,6 +38,7 @@ describe('permissions', () => {
       REPORT_VIEW: 18,
       REPORT_EXPORT: 19,
       DENUNCIATION_VIEW: 20,
+      CLIMATE_SURVEY_MANAGE: 21,
     });
     expect(Object.keys(PERMISSION_BITS).sort()).toStrictEqual([...Permission.options].sort());
   });
@@ -68,12 +69,16 @@ describe('permissions', () => {
     expect(SEEDED_ROLES.MEDIATOR.permissions).not.toContain('STAFF_MANAGE');
     expect(SEEDED_ROLES.MEDIATOR.permissions).not.toContain('TICKET_ASSIGN');
     expect(SEEDED_ROLES.ADMIN.permissions).toStrictEqual([...ALL_PERMISSIONS]);
+    // Climate results are company-wide: only the administrator holds them out of the box.
+    expect(SEEDED_ROLES.ADMIN.permissions).toContain('CLIMATE_SURVEY_MANAGE');
+    expect(SEEDED_ROLES.MANAGER.permissions).not.toContain('CLIMATE_SURVEY_MANAGE');
+    expect(SEEDED_ROLES.MEDIATOR.permissions).not.toContain('CLIMATE_SURVEY_MANAGE');
   });
 
   it('matches the masks the seed migration writes', () => {
     expect(seededMask('MEDIATOR')).toBe(3_920n);
     expect(seededMask('MANAGER')).toBe(819_184n);
-    expect(seededMask('ADMIN')).toBe((1n << 21n) - 1n);
+    expect(seededMask('ADMIN')).toBe((1n << 22n) - 1n);
   });
 
   it('gives consumers nothing staff-only', () => {
