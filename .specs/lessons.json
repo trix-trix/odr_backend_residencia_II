@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 4,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "ac_gap::give each listed edge case its own test while building the route schema level ones included a malformed path id must answer 400 here only the final validation caught the missing test",
+      "text": "Give each listed edge case its own test while building the route, schema-level ones included (a malformed path id must answer 400); here only the final validation caught the missing test.",
+      "signal": "ac_gap",
+      "scope": "apps/api",
+      "status": "candidate",
+      "features": [
+        "employee-climate-survey"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "apps/api/test/climate-surveys.integration.test.ts:496 (apps/api)"
+      ],
+      "created": "2026-12-12T03:07:41Z",
+      "last_seen": "2026-12-12T03:07:41Z"
+    },
+    {
+      "id": "L-002",
+      "key": "gate_fail::type check apps web with its package script tsc b tsc noemit p checks nothing there because the root tsconfig only holds references",
+      "text": "Type-check apps/web with its package script (tsc -b); tsc --noEmit -p . checks nothing there because the root tsconfig only holds references.",
+      "signal": "gate_fail",
+      "scope": "apps/web",
+      "status": "candidate",
+      "features": [
+        "employee-climate-survey"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "apps/web/package.json:10 (apps/web)"
+      ],
+      "created": "2026-12-12T03:07:41Z",
+      "last_seen": "2026-12-12T03:07:41Z"
+    },
+    {
+      "id": "L-003",
+      "key": "gate_fail::run mutation or sensor integration tests with their own test database url and test redis url another run in the same floor resets the shared test database and redis mid test",
+      "text": "Run mutation or sensor integration tests with their own TEST_DATABASE_URL and TEST_REDIS_URL; another run in the same floor resets the shared test database and Redis mid-test.",
+      "signal": "gate_fail",
+      "scope": "apps/api/test",
+      "status": "candidate",
+      "features": [
+        "employee-climate-survey"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        ".specs/features/employee-climate-survey/validation.md (apps/api/test)"
+      ],
+      "created": "2026-12-12T03:07:42Z",
+      "last_seen": "2026-12-12T03:07:42Z"
+    }
+  ]
+}

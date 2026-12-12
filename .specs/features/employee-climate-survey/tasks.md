@@ -9,12 +9,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 ---
 
 **Design**: `.specs/features/employee-climate-survey/design.md`
-**Status**: In progress
+**Status**: Done
 
 ## Handoff (next concrete step)
 
-- Done and committed: T1–T8. Full gate `pnpm typecheck && pnpm lint && pnpm test && pnpm build` green on the T8 tree (web 1009 tests, API 609 + 7 skipped).
-- Next: Verifier pass (spec-anchored check + discrimination sensor on file copies, never `git stash`), write `validation.md`, run `validate_state.py`, commit `docs(specs)`; `maestri floor status ... 8/8`; `maestri ask "Claude Code"` with the report and, for the flows document, routes, endpoints, permission and page paths.
+- Done: T1–T8 committed; validation PASS (`validation.md`: 38/38 ACs, sensor 15/15 killed); edge-case test added in `3c21fa4`.
+- Next: orchestrator review and merge. Nothing is pushed from this floor.
 
 ---
 

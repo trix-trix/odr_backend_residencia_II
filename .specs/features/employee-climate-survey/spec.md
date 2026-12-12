@@ -183,14 +183,14 @@ Companies on ODRCOM can measure consumer satisfaction per chamado (`modules/surv
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| CLIM-01 | P1: Permission bit 21, ADMIN default and backfill | Tasks | Implementing |
-| CLIM-02 | P1: Four tables, composite FKs, RLS, uniqueness | Tasks | Implementing |
-| CLIM-03 | P1: Cycle management (create/open/close/list) with audit | Tasks | Implementing |
-| CLIM-04 | P1: Current open cycle for the employee | Tasks | Implementing |
-| CLIM-05 | P1: Anonymous single submission | Tasks | Implementing |
-| CLIM-06 | P1: Aggregated results with minimum respondents | Tasks | Implementing |
-| CLIM-07 | P2: Employee answer page, route and menu item | Tasks | Implementing |
-| CLIM-08 | P2: Management/results page, route and menu item | Tasks | Implementing |
+| CLIM-01 | P1: Permission bit 21, ADMIN default and backfill | Tasks | Verified |
+| CLIM-02 | P1: Four tables, composite FKs, RLS, uniqueness | Tasks | Verified |
+| CLIM-03 | P1: Cycle management (create/open/close/list) with audit | Tasks | Verified |
+| CLIM-04 | P1: Current open cycle for the employee | Tasks | Verified |
+| CLIM-05 | P1: Anonymous single submission | Tasks | Verified |
+| CLIM-06 | P1: Aggregated results with minimum respondents | Tasks | Verified |
+| CLIM-07 | P2: Employee answer page, route and menu item | Tasks | Verified |
+| CLIM-08 | P2: Management/results page, route and menu item | Tasks | Verified |
 
 **Coverage:** 8 total, 8 mapped to tasks, 0 unmapped.
 
