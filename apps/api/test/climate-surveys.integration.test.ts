@@ -487,6 +487,17 @@ describe('staff climate survey', () => {
       expect(response.statusCode).toBe(404);
       expect(await stored(survey.id)).toEqual({ participation: 0, answers: 0 });
     });
+
+    it('answers 400 for a cycle id that is not a UUID', async () => {
+      const admin = await staff('ADMIN');
+      const employee = await staff();
+      // A well-formed body, so only the id can be the reason for the 400.
+      const body = { items: [{ questionId: randomUUID(), score: 3 }] };
+      expect((await respond(employee, 'not-a-uuid', body)).statusCode).toBe(400);
+      expect((await admin.post('/api/climate-surveys/not-a-uuid/open')).statusCode).toBe(400);
+      expect((await admin.post('/api/climate-surveys/not-a-uuid/close')).statusCode).toBe(400);
+      expect((await admin.get('/api/climate-surveys/not-a-uuid/results')).statusCode).toBe(400);
+    });
   });
 
   describe('results', () => {
