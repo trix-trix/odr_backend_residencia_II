@@ -364,6 +364,16 @@ describe('RootLayout', () => {
     await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
   });
 
+  it('offers the climate survey to every employee, whatever the permissions', async () => {
+    stubServer(equipe([]));
+    renderApp();
+
+    const nav = within(await screen.findByRole('navigation', { name: 'Principal' }));
+    expect((await nav.findByRole('link', { name: 'Pesquisa de clima' })).getAttribute('href')).toBe(
+      '/pesquisa-de-clima',
+    );
+  });
+
   it('offers the mediations link to an employee who conducts mediations', async () => {
     stubServer(equipe(['MEDIATION_CONDUCT']));
     renderApp();
@@ -397,6 +407,7 @@ describe('RootLayout', () => {
     await nav.findByRole('link', { name: 'Minhas reclamações' });
     expect(nav.queryByRole('link', { name: 'Atendimentos' })).toBeNull();
     expect(nav.queryByRole('link', { name: 'Mediações' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Pesquisa de clima' })).toBeNull();
   });
 
   it('offers the administration link to an employee who manages a section', async () => {

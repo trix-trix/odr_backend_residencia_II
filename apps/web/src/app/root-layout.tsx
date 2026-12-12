@@ -7,6 +7,7 @@ import {
   HeadsetIcon,
   HomeIcon,
   InboxIcon,
+  MessageSquareHeartIcon,
   SettingsIcon,
   XIcon,
 } from 'lucide-react';
@@ -71,6 +72,14 @@ function navigationFor(account: AccountResponse | null): NavEntry[] {
   }
   if (hasPermission(account, 'REPORT_VIEW')) {
     entries.push({ to: '/relatorios', label: 'Relatórios', icon: BarChart3Icon });
+  }
+  if (account.kind === 'EMPLOYEE') {
+    entries.push({
+      to: '/pesquisa-de-clima',
+      label: 'Pesquisa de clima',
+      icon: MessageSquareHeartIcon,
+      exact: true,
+    });
   }
   if (hasAnyPermission(account, adminPermissions)) {
     entries.push({ to: '/administracao', label: 'Administração', icon: SettingsIcon });

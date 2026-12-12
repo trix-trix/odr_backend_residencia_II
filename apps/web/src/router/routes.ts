@@ -15,6 +15,7 @@ import { AiSettingsAdminPage } from '@/pages/ai-settings-admin-page';
 import { BrandingAdminPage } from '@/pages/branding-admin-page';
 import { MediationSettingsAdminPage } from '@/pages/mediation-settings-admin-page';
 import { CategoriesAdminPage } from '@/pages/categories-admin-page';
+import { ClimateSurveyPage } from '@/pages/climate-survey-page';
 import { DenunciationPage } from '@/pages/denunciation-page';
 import { EmployeesAdminPage } from '@/pages/employees-admin-page';
 import { HomePage } from '@/pages/home-page';
@@ -34,7 +35,13 @@ import { StaffReplyPage } from '@/pages/staff-reply-page';
 import { TicketDetailPage } from '@/pages/ticket-detail-page';
 
 import type { RouterContext } from './context';
-import { requireAnyPermission, requireAuth, requireGuest, requirePermission } from './guards';
+import {
+  requireAnyPermission,
+  requireAuth,
+  requireEmployee,
+  requireGuest,
+  requirePermission,
+} from './guards';
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -193,6 +200,15 @@ const reportsRoute = createRoute({
   component: ReportsPage,
 });
 
+/** The staff climate survey: any employee answers the open cycle once, anonymously. */
+const climateSurveyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pesquisa-de-clima',
+  beforeLoad: requireEmployee,
+  head: () => ({ meta: [{ title: formatTitle('Pesquisa de clima') }] }),
+  component: ClimateSurveyPage,
+});
+
 /** Each screen needs its own permission; the menu opens to anyone who holds one of them. */
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -284,6 +300,7 @@ export const routeTree = rootRoute.addChildren([
   staffTicketsRoute,
   mediationsRoute,
   reportsRoute,
+  climateSurveyRoute,
   adminRoute,
   categoriesAdminRoute,
   sectorsAdminRoute,

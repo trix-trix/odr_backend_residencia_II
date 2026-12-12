@@ -6,7 +6,13 @@ import type { AccountResponse, AuthSessionResponse } from '@residencia/contracts
 import { authKeys } from '@/features/auth/queries';
 
 import type { RouterContext } from './context';
-import { requireAnyPermission, requireAuth, requireGuest, requirePermission } from './guards';
+import {
+  requireAnyPermission,
+  requireAuth,
+  requireEmployee,
+  requireGuest,
+  requirePermission,
+} from './guards';
 
 const visitor: AuthSessionResponse = {
   authenticated: false,
@@ -141,6 +147,30 @@ describe('requireAnyPermission', () => {
     const guard = requireAnyPermission([]);
     await expect(guard({ context: contextWith(signedIn) })).rejects.toMatchObject({
       options: { to: '/' },
+    });
+  });
+});
+
+describe('requireEmployee', () => {
+  const consumer: AuthSessionResponse = {
+    ...signedIn,
+    account: { ...ana, kind: 'CONSUMER', scope: 'SELF', permissions: [] },
+  };
+
+  it('lets any employee through, whatever the permissions', async () => {
+    const bare = { ...signedIn, account: { ...ana, permissions: [] } };
+    await expect(requireEmployee({ context: contextWith(bare) })).resolves.toBeUndefined();
+  });
+
+  it('sends a consumer to the home page', async () => {
+    await expect(requireEmployee({ context: contextWith(consumer) })).rejects.toMatchObject({
+      options: { to: '/' },
+    });
+  });
+
+  it('sends a visitor to sign in', async () => {
+    await expect(requireEmployee({ context: contextWith(visitor) })).rejects.toMatchObject({
+      options: { to: '/entrar' },
     });
   });
 });

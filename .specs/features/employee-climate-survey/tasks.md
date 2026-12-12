@@ -13,9 +13,9 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 ## Handoff (next concrete step)
 
-- Done and committed: T1–T6 (API complete: management, answering, results).
-- Next: T7 in `apps/web`: `src/features/climate/{api,queries}.ts` (apiRequest + contract schemas for `/api/climate-surveys/current` and `/api/climate-surveys/:id/responses`), `requireEmployee` guard in `src/router/guards.ts` (+ test), page `src/pages/climate-survey-page.tsx` (+ test, fetch stubbed like `mediation-settings-admin-page.test.tsx`), route `/pesquisa-de-clima` in `src/router/routes.ts`, sidebar entry "Pesquisa de clima" (`exact`) for `account.kind === 'EMPLOYEE'` in `src/app/root-layout.tsx` + `NavEntry['to']`/`iconColor` in `src/app/app-sidebar.tsx`.
-- Then T8: `src/pages/climate-admin-page.tsx` at `/pesquisa-de-clima/gestao` (`requirePermission('CLIMATE_SURVEY_MANAGE')`), sidebar "Gestão do clima"; final gates `pnpm typecheck && pnpm lint && pnpm test && pnpm build`; Verifier pass (validation.md); `maestri ask`.
+- Done and committed: T1–T7 (API complete; employee page `/pesquisa-de-clima` with `requireEmployee`).
+- Next: T8 in `apps/web`: add `listClimateSurveys`, `createClimateSurvey`, `openClimateSurvey`, `closeClimateSurvey`, `getClimateSurveyResults` to `src/features/climate/api.ts` (+ queries invalidating `climateKeys.all`); page `src/pages/climate-admin-page.tsx` (+ test) at `/pesquisa-de-clima/gestao` with `beforeLoad: requirePermission('CLIMATE_SURVEY_MANAGE')`; create form (title), cycle list with Abrir/Encerrar (AlertDialog to confirm), results panel showing values or "Dados insuficientes"/"Os resultados aparecem depois do encerramento"; sidebar "Gestão do clima" only with the permission (`root-layout.tsx`, `app-sidebar.tsx`, root-layout test).
+- Then: final gates `pnpm typecheck && pnpm lint && pnpm test && pnpm build`; Verifier pass (validation.md + `validate_state.py`); `maestri floor status ... 8/8`; `maestri ask "Claude Code"`.
 
 ---
 
@@ -245,9 +245,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Form posts the expected payload; answered and empty states; required-question error without an API call; warning on the text field
-- [ ] Guard sends consumers away; the menu item shows for employees only
-- [ ] Gate passes: `pnpm --filter @residencia/web exec vitest run climate guards root-layout`
+- [x] Form posts the expected payload; answered and empty states; required-question error without an API call; warning on the text field
+- [x] Guard sends consumers away; the menu item shows for employees only
+- [x] Gate passes: `pnpm --filter @residencia/web exec vitest run climate guards root-layout`
 
 **Tests**: unit
 **Gate**: quick
