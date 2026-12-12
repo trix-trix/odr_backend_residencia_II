@@ -160,9 +160,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Create returns a `DRAFT` cycle with the six default questions; open/close enforce `DRAFT -> OPEN -> CLOSED` and one open cycle (`409`)
-- [ ] Exactly one audit entry per create/open/close; `403` without the permission
-- [ ] Gate passes: `pnpm --filter @residencia/api exec vitest run climate-surveys`
+- [x] Create returns a `DRAFT` cycle with the six default questions; open/close enforce `DRAFT -> OPEN -> CLOSED` and one open cycle (`409`)
+- [x] Exactly one audit entry per create/open/close; `403` without the permission
+- [x] Gate passes: `pnpm --filter @residencia/api exec vitest run climate-surveys`
 
 **Tests**: integration
 **Gate**: full
