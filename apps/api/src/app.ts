@@ -25,6 +25,7 @@ import { ticketActionRoutes } from './modules/tickets/actions';
 import { ticketRoutes } from './modules/tickets/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import { categoryRoutes } from './modules/categories/routes';
+import { climateSurveyRoutes } from './modules/climate/routes';
 import { companyBrandingRoutes } from './modules/companies/branding';
 import { companyRoutes } from './modules/companies/routes';
 import { employeeRoutes } from './modules/employees/routes';
@@ -159,6 +160,7 @@ export async function buildApp(options: AppOptions) {
     signatures: options.signatures ?? createSignatureClient(config.signatures),
   });
   await app.register(surveyRoutes);
+  await app.register(climateSurveyRoutes);
   await app.register(notificationRoutes);
   await app.register(analyticsRoutes);
   await app.register(reportRoutes, options.reports ?? {});

@@ -30,6 +30,7 @@ export const permissionGroups: readonly {
   },
   { title: 'Relatórios', permissions: ['REPORT_VIEW', 'REPORT_EXPORT'] },
   { title: 'Compliance', permissions: ['DENUNCIATION_VIEW'] },
+  { title: 'Pesquisa de clima', permissions: ['CLIMATE_SURVEY_MANAGE'] },
 ];
 
 /** Every permission in the groups, so a test can prove none is missing from the editor. */

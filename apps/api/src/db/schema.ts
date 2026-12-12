@@ -18,6 +18,7 @@ import {
   AgreementStatus,
   AttachmentStatus,
   AuditAction,
+  ClimateQuestionType,
   CompanyAiProvider,
   ConversationType,
   ExternalSignatureStatus,
@@ -28,6 +29,7 @@ import {
   RoleCode,
   SatisfactionStatus,
   SignatureProvider,
+  SurveyStatus,
   TicketEventKind,
   TicketPriority,
   TicketStatus,
@@ -1079,3 +1081,124 @@ export const auditLog = pgTable(
 );
 
 export type AuditLog = typeof auditLog.$inferSelect;
+
+// The staff climate survey (spec: .specs/features/employee-climate-survey). A cycle runs
+// DRAFT -> OPEN -> CLOSED, at most one OPEN per company. Answers are anonymous by construction:
+// `climate_survey_answer` holds no employee, no grouping of one person's answers and no time, and
+// `climate_survey_participation`, which does name the employee, holds nothing that points at an
+// answer. Keep it that way: any column added to either table can become a link between them.
+export const climateSurvey = pgTable(
+  'climate_survey',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    status: varchar('status', { length: 16, enum: values(SurveyStatus) }).notNull(),
+    createdAt: timestamptz('created_at').notNull(),
+    openedAt: timestamptz('opened_at'),
+    closedAt: timestamptz('closed_at'),
+  },
+  (t) => [
+    unique('climate_survey_company_id_id_unique').on(t.companyId, t.id),
+    uniqueIndex('climate_survey_one_open_per_company')
+      .on(t.companyId)
+      .where(sql`${t.status} = 'OPEN'`),
+    companyOwner('climate_survey_company_fk', t.companyId),
+    check('climate_survey_status_valid', oneOf(t.status, SurveyStatus.options)),
+    check('climate_survey_opened_unless_draft', sql`(${t.status} = 'DRAFT') = (${t.openedAt} IS NULL)`),
+    check(
+      'climate_survey_closed_when_closed',
+      sql`(${t.status} = 'CLOSED') = (${t.closedAt} IS NOT NULL)`,
+    ),
+    index('climate_survey_company_created_index').on(t.companyId, t.createdAt),
+  ],
+);
+
+// A cycle's questions, copied from the default set when the cycle is created, so results always
+// refer to exactly what was asked.
+export const climateSurveyQuestion = pgTable(
+  'climate_survey_question',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    surveyId: uuid('survey_id').notNull(),
+    position: integer('position').notNull(),
+    prompt: varchar('prompt', { length: 500 }).notNull(),
+    answerType: varchar('answer_type', { length: 16, enum: values(ClimateQuestionType) }).notNull(),
+    required: boolean('required').notNull(),
+  },
+  (t) => [
+    // Target of the answer FK: an answer names a question of its own cycle.
+    unique('climate_survey_question_survey_id_unique').on(t.companyId, t.surveyId, t.id),
+    unique('climate_survey_question_position_unique').on(t.companyId, t.surveyId, t.position),
+    companyOwner('climate_survey_question_company_fk', t.companyId),
+    foreignKey({
+      name: 'climate_survey_question_survey_fk',
+      columns: [t.companyId, t.surveyId],
+      foreignColumns: [climateSurvey.companyId, climateSurvey.id],
+    }),
+    check('climate_survey_question_answer_type_valid', oneOf(t.answerType, ClimateQuestionType.options)),
+    check('climate_survey_question_position_positive', sql`${t.position} >= 1`),
+  ],
+);
+
+// Who answered a cycle, only so no one answers twice. No timestamp, and nothing shared with the
+// answers but the cycle.
+export const climateSurveyParticipation = pgTable(
+  'climate_survey_participation',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    surveyId: uuid('survey_id').notNull(),
+    employeeId: uuid('employee_id').notNull(),
+  },
+  (t) => [
+    unique('climate_survey_participation_unique').on(t.companyId, t.surveyId, t.employeeId),
+    companyOwner('climate_survey_participation_company_fk', t.companyId),
+    foreignKey({
+      name: 'climate_survey_participation_survey_fk',
+      columns: [t.companyId, t.surveyId],
+      foreignColumns: [climateSurvey.companyId, climateSurvey.id],
+    }),
+    foreignKey({
+      name: 'climate_survey_participation_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employee.companyId, employee.id],
+    }),
+  ],
+);
+
+// One anonymous answer to one question: cycle, question and value, nothing else.
+export const climateSurveyAnswer = pgTable(
+  'climate_survey_answer',
+  {
+    id: uuid('id').primaryKey(),
+    version: bigint('version', { mode: 'number' }).notNull(),
+    companyId: uuid('company_id').notNull(),
+    surveyId: uuid('survey_id').notNull(),
+    questionId: uuid('question_id').notNull(),
+    score: integer('score'),
+    text: varchar('text', { length: 2000 }),
+  },
+  (t) => [
+    companyOwner('climate_survey_answer_company_fk', t.companyId),
+    foreignKey({
+      name: 'climate_survey_answer_question_fk',
+      columns: [t.companyId, t.surveyId, t.questionId],
+      foreignColumns: [
+        climateSurveyQuestion.companyId,
+        climateSurveyQuestion.surveyId,
+        climateSurveyQuestion.id,
+      ],
+    }),
+    check('climate_survey_answer_one_value', sql`(${t.score} IS NULL) <> (${t.text} IS NULL)`),
+    check('climate_survey_answer_score_range', sql`${t.score} IS NULL OR ${t.score} BETWEEN 1 AND 5`),
+    index('climate_survey_answer_question_index').on(t.companyId, t.surveyId, t.questionId),
+  ],
+);
+
+export type ClimateSurvey = typeof climateSurvey.$inferSelect;
+export type ClimateSurveyQuestion = typeof climateSurveyQuestion.$inferSelect;

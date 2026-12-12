@@ -25,6 +25,7 @@ export const PERMISSION_BITS = {
   REPORT_VIEW: 18,
   REPORT_EXPORT: 19,
   DENUNCIATION_VIEW: 20,
+  CLIMATE_SURVEY_MANAGE: 21,
 } as const satisfies Record<Permission, number>;
 
 export const ALL_PERMISSIONS = Permission.options;

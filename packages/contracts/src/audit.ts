@@ -65,6 +65,9 @@ export const AuditAction = z.enum([
   'EMPLOYEE_CREATED',
   'EMPLOYEE_UPDATED',
   'AI_SETTINGS_UPDATED',
+  'CLIMATE_SURVEY_CREATED',
+  'CLIMATE_SURVEY_OPENED',
+  'CLIMATE_SURVEY_CLOSED',
 ]);
 export type AuditAction = z.infer<typeof AuditAction>;
 

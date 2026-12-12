@@ -54,3 +54,14 @@ export function requirePermission(permission: Permission) {
     }
   };
 }
+
+/** For pages every employee uses, whatever the role; consumers have no use for them. */
+export async function requireEmployee({ context }: GuardArgs): Promise<void> {
+  const session = await context.queryClient.ensureQueryData(sessionQueryOptions);
+  if (!session.authenticated) {
+    throw redirect({ to: '/entrar' });
+  }
+  if (session.account?.kind !== 'EMPLOYEE') {
+    throw redirect({ to: '/' });
+  }
+}

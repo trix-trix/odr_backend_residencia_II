@@ -29,6 +29,10 @@ import {
   agreement,
   agreementAcceptance,
   agreementSignedDocument,
+  climateSurvey,
+  climateSurveyAnswer,
+  climateSurveyParticipation,
+  climateSurveyQuestion,
   mediation,
   notification,
   notificationOutbox,
@@ -226,6 +230,10 @@ export async function startHarness(
 /** Every row, in dependency order. */
 export async function clearDatabase(db: Database): Promise<void> {
   for (const table of [
+    climateSurveyAnswer,
+    climateSurveyParticipation,
+    climateSurveyQuestion,
+    climateSurvey,
     auditLog,
     notification,
     notificationOutbox,

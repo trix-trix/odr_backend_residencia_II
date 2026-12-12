@@ -5,6 +5,7 @@ export * from './attachments';
 export * from './audit';
 export * from './auth';
 export * from './catalog';
+export * from './climate';
 export * from './common';
 export * from './company';
 export * from './conversations';

@@ -18,6 +18,8 @@ import { generateTrackingCode } from '../../src/modules/tickets/tracking-code';
 import { DEFAULT_FIRST_RESPONSE_DAYS, addCalendarDays } from '../../src/modules/tickets/sla';
 import {
   type Category,
+  type ClimateSurvey,
+  type ClimateSurveyQuestion,
   type Company,
   type Consumer,
   type Conversation,
@@ -27,6 +29,8 @@ import {
   type Sector,
   type Ticket,
   category,
+  climateSurvey,
+  climateSurveyQuestion,
   company,
   consumer,
   conversation,
@@ -285,6 +289,42 @@ export function pdf(length: number): Buffer {
 
 export function sha256(content: Buffer): string {
   return createHash('sha256').update(content).digest('hex');
+}
+
+/** A climate survey cycle with one required score question, written straight to the database. */
+export async function insertClimateSurvey(
+  db: Database,
+  values: { companyId: string; status?: ClimateSurvey['status'] },
+): Promise<{ survey: ClimateSurvey; question: ClimateSurveyQuestion }> {
+  const status = values.status ?? 'OPEN';
+  const now = new Date();
+  const [survey] = await db
+    .insert(climateSurvey)
+    .values({
+      id: randomUUID(),
+      version: 0,
+      companyId: values.companyId,
+      title: 'Clima',
+      status,
+      createdAt: now,
+      openedAt: status === 'DRAFT' ? null : now,
+      closedAt: status === 'CLOSED' ? now : null,
+    })
+    .returning();
+  const [question] = await db
+    .insert(climateSurveyQuestion)
+    .values({
+      id: randomUUID(),
+      version: 0,
+      companyId: values.companyId,
+      surveyId: survey!.id,
+      position: 1,
+      prompt: 'Liderança',
+      answerType: 'SCORE',
+      required: true,
+    })
+    .returning();
+  return { survey: survey!, question: question! };
 }
 
 /** The PostgreSQL constraint a failed query broke, found on the error's cause chain. */

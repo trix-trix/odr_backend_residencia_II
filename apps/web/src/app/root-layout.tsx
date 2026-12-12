@@ -1,12 +1,14 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3Icon,
+  ClipboardListIcon,
   EllipsisIcon,
   FilePlus2Icon,
   HandshakeIcon,
   HeadsetIcon,
   HomeIcon,
   InboxIcon,
+  MessageSquareHeartIcon,
   SettingsIcon,
   XIcon,
 } from 'lucide-react';
@@ -71,6 +73,21 @@ function navigationFor(account: AccountResponse | null): NavEntry[] {
   }
   if (hasPermission(account, 'REPORT_VIEW')) {
     entries.push({ to: '/relatorios', label: 'Relatórios', icon: BarChart3Icon });
+  }
+  if (account.kind === 'EMPLOYEE') {
+    entries.push({
+      to: '/pesquisa-de-clima',
+      label: 'Pesquisa de clima',
+      icon: MessageSquareHeartIcon,
+      exact: true,
+    });
+  }
+  if (hasPermission(account, 'CLIMATE_SURVEY_MANAGE')) {
+    entries.push({
+      to: '/pesquisa-de-clima/gestao',
+      label: 'Gestão do clima',
+      icon: ClipboardListIcon,
+    });
   }
   if (hasAnyPermission(account, adminPermissions)) {
     entries.push({ to: '/administracao', label: 'Administração', icon: SettingsIcon });
