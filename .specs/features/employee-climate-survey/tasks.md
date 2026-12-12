@@ -83,8 +83,8 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Score bounded to integers 1–5, text to 2000 chars, items to 1–50, exactly one of score/text per item, title trimmed 1–200
-- [ ] Unit tests pass: `pnpm --filter @residencia/api exec vitest run test/contracts`
+- [x] Score bounded to integers 1–5, text to 2000 chars, items to 1–50, exactly one of score/text per item, title trimmed 1–200
+- [x] Unit tests pass: `pnpm --filter @residencia/api exec vitest run test/contracts`
 
 **Tests**: unit
 **Gate**: quick

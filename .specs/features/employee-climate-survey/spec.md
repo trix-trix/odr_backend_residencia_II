@@ -187,7 +187,7 @@ Companies on ODRCOM can measure consumer satisfaction per chamado (`modules/surv
 | CLIM-02 | P1: Four tables, composite FKs, RLS, uniqueness | Tasks | Pending |
 | CLIM-03 | P1: Cycle management (create/open/close/list) with audit | Tasks | Pending |
 | CLIM-04 | P1: Current open cycle for the employee | Tasks | Pending |
-| CLIM-05 | P1: Anonymous single submission | Tasks | Pending |
+| CLIM-05 | P1: Anonymous single submission | Tasks | Implementing |
 | CLIM-06 | P1: Aggregated results with minimum respondents | Tasks | Pending |
 | CLIM-07 | P2: Employee answer page, route and menu item | Tasks | Pending |
 | CLIM-08 | P2: Management/results page, route and menu item | Tasks | Pending |
