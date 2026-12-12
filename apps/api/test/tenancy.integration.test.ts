@@ -9,6 +9,9 @@ import {
   type Company,
   attachment,
   category,
+  climateSurveyAnswer,
+  climateSurveyParticipation,
+  climateSurveyQuestion,
   consumer,
   employee,
   role,
@@ -19,6 +22,7 @@ import { TEST_DATABASE_URL } from './support/environment';
 import {
   insertAnonymousConsumer,
   insertCategory,
+  insertClimateSurvey,
   insertCompany,
   insertEmployee,
   insertSector,
@@ -51,6 +55,10 @@ const COMPANY_OWNED = [
   'password_reset_token',
   'company_ai_settings',
   'company_mediation_settings',
+  'climate_survey',
+  'climate_survey_question',
+  'climate_survey_participation',
+  'climate_survey_answer',
 ];
 
 /**
@@ -314,6 +322,52 @@ describe('tenancy', () => {
             }),
         ),
       ).toBe('attachment_ticket_fk');
+    });
+
+    it('refuse climate survey rows that point into another company', async () => {
+      const ofAClimate = await insertClimateSurvey(db(), { companyId: a.id });
+      const ofBClimate = await insertClimateSurvey(db(), { companyId: b.id });
+      expect(
+        await violatedConstraint(
+          db().insert(climateSurveyQuestion).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: a.id,
+            surveyId: ofBClimate.survey.id,
+            position: 2,
+            prompt: 'Carga de trabalho',
+            answerType: 'SCORE',
+            required: true,
+          }),
+        ),
+      ).toBe('climate_survey_question_survey_fk');
+      const participation = { id: randomUUID(), version: 0, companyId: a.id };
+      expect(
+        await violatedConstraint(
+          db()
+            .insert(climateSurveyParticipation)
+            .values({ ...participation, surveyId: ofAClimate.survey.id, employeeId: ofB.staff.id }),
+        ),
+      ).toBe('climate_survey_participation_employee_fk');
+      expect(
+        await violatedConstraint(
+          db()
+            .insert(climateSurveyParticipation)
+            .values({ ...participation, surveyId: ofBClimate.survey.id, employeeId: ofA.staff.id }),
+        ),
+      ).toBe('climate_survey_participation_survey_fk');
+      expect(
+        await violatedConstraint(
+          db().insert(climateSurveyAnswer).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: a.id,
+            surveyId: ofBClimate.survey.id,
+            questionId: ofBClimate.question.id,
+            score: 3,
+          }),
+        ),
+      ).toBe('climate_survey_answer_question_fk');
     });
 
     it('refuse an employee holding a role from another company', async () => {

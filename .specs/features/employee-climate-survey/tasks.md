@@ -134,9 +134,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Answer table has no employee, grouping or time column; participation has no time column
-- [ ] Tenancy test covers the four tables (RLS + grants) and composite FK refusals for question, participation and answer
-- [ ] Gate passes: `pnpm --filter @residencia/api exec vitest run tenancy persistence`
+- [x] Answer table has no employee, grouping or time column; participation has no time column
+- [x] Tenancy test covers the four tables (RLS + grants) and composite FK refusals for question, participation and answer
+- [x] Gate passes: `pnpm --filter @residencia/api exec vitest run tenancy persistence`
 
 **Tests**: integration
 **Gate**: full

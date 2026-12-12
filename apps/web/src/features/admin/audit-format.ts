@@ -62,6 +62,12 @@ export function describeAuditTarget(
       const summary = parts.filter(Boolean).join(' · ');
       return summary === '' ? null : summary;
     }
+    case 'CLIMATE_SURVEY_CREATED':
+    case 'CLIMATE_SURVEY_OPENED':
+    case 'CLIMATE_SURVEY_CLOSED': {
+      const title = text('title');
+      return title ? `Pesquisa: ${title}` : null;
+    }
     case 'REPORT_EXPORTED': {
       const format = text('format');
       const rows = typeof metadata.rowCount === 'number' ? metadata.rowCount : null;

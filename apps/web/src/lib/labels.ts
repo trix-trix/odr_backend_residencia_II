@@ -89,6 +89,9 @@ export const auditActionLabels: Record<AuditAction, string> = {
   EMPLOYEE_CREATED: 'Funcionário cadastrado',
   EMPLOYEE_UPDATED: 'Funcionário alterado',
   AI_SETTINGS_UPDATED: 'Configuração de IA alterada',
+  CLIMATE_SURVEY_CREATED: 'Pesquisa de clima criada',
+  CLIMATE_SURVEY_OPENED: 'Pesquisa de clima aberta',
+  CLIMATE_SURVEY_CLOSED: 'Pesquisa de clima encerrada',
 };
 
 export const mediationStatusLabels: Record<MediationStatus, string> = {
