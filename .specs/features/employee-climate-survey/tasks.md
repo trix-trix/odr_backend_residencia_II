@@ -11,6 +11,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/employee-climate-survey/design.md`
 **Status**: In progress
 
+## Handoff (next concrete step)
+
+- Done and committed: T1–T6 (API complete: management, answering, results).
+- Next: T7 in `apps/web`: `src/features/climate/{api,queries}.ts` (apiRequest + contract schemas for `/api/climate-surveys/current` and `/api/climate-surveys/:id/responses`), `requireEmployee` guard in `src/router/guards.ts` (+ test), page `src/pages/climate-survey-page.tsx` (+ test, fetch stubbed like `mediation-settings-admin-page.test.tsx`), route `/pesquisa-de-clima` in `src/router/routes.ts`, sidebar entry "Pesquisa de clima" (`exact`) for `account.kind === 'EMPLOYEE'` in `src/app/root-layout.tsx` + `NavEntry['to']`/`iconColor` in `src/app/app-sidebar.tsx`.
+- Then T8: `src/pages/climate-admin-page.tsx` at `/pesquisa-de-clima/gestao` (`requirePermission('CLIMATE_SURVEY_MANAGE')`), sidebar "Gestão do clima"; final gates `pnpm typecheck && pnpm lint && pnpm test && pnpm build`; Verifier pass (validation.md); `maestri ask`.
+
 ---
 
 ## Test Coverage Matrix
@@ -213,9 +219,9 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] `NOT_CLOSED` for draft/open, `INSUFFICIENT_DATA` with 4 respondents, `AVAILABLE` with 5 (averages, counts)
-- [ ] Comments only with at least 5, alphabetical; no ids, names or timestamps in the payload
-- [ ] Gate passes: `pnpm --filter @residencia/api test`
+- [x] `NOT_CLOSED` for draft/open, `INSUFFICIENT_DATA` with 4 respondents, `AVAILABLE` with 5 (averages, counts)
+- [x] Comments only with at least 5, alphabetical; no ids, names or timestamps in the payload
+- [x] Gate passes: `pnpm --filter @residencia/api test`
 
 **Tests**: unit, integration
 **Gate**: full

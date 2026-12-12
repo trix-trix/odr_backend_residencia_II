@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   ClimateSurveyList,
+  ClimateSurveyResults,
   ClimateSurveySummary,
   CurrentClimateSurvey,
 } from '@residencia/contracts';
@@ -485,6 +486,159 @@ describe('staff climate survey', () => {
       });
       expect(response.statusCode).toBe(404);
       expect(await stored(survey.id)).toEqual({ participation: 0, answers: 0 });
+    });
+  });
+
+  describe('results', () => {
+    /** Each person answers with their own scores (in question order) and optional comment. */
+    const answeredBy = async (
+      cycle: Awaited<ReturnType<typeof openCycle>>,
+      people: { scores: number[]; comment?: string }[],
+    ) => {
+      const ids: string[] = [];
+      for (const person of people) {
+        const employee = await staff();
+        const response = await respond(
+          employee,
+          cycle.id,
+          answers(cycle.questions, person.scores, person.comment),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        ids.push(employee.id!);
+      }
+      return ids;
+    };
+
+    const resultsOf = async (as: Browser, surveyId: string) => {
+      const response = await as.get(`/api/climate-surveys/${surveyId}/results`);
+      expect(response.statusCode, response.body).toBe(200);
+      return { body: response.body, results: ClimateSurveyResults.parse(response.json()) };
+    };
+
+    const nothing = { sufficient: false, average: null, distribution: null, comments: null };
+    const COMMENTS = [
+      'Mais café',
+      'Comunicação melhor',
+      'Ótima equipe',
+      'Abrir vagas',
+      'Bom ambiente',
+    ];
+    // Person i scores [s, 6 - s, 3, 3, 3] with s from FIRST.
+    const FIRST = [5, 4, 4, 2, 1];
+    const people = (count: number, comments = COMMENTS) =>
+      FIRST.slice(0, count).map((s, index) => ({
+        scores: [s, 6 - s, 3, 3, 3],
+        comment: comments[index],
+      }));
+
+    it('shows no values while the cycle is a draft or open', async () => {
+      const admin = await staff('ADMIN');
+      const draft = await create(admin, 'Rascunho');
+      const fromDraft = (await resultsOf(admin, draft.id)).results;
+      expect(fromDraft.outcome).toBe('NOT_CLOSED');
+      expect(fromDraft.minimumRespondents).toBe(5);
+      expect(fromDraft.questions).toHaveLength(6);
+      for (const question of fromDraft.questions) expect(question).toMatchObject(nothing);
+
+      const cycle = await openCycle();
+      await answeredBy(cycle, people(5));
+      const fromOpen = (await resultsOf(cycle.admin, cycle.id)).results;
+      expect(fromOpen.outcome).toBe('NOT_CLOSED');
+      expect(fromOpen.survey.respondents).toBe(5);
+      for (const question of fromOpen.questions) expect(question).toMatchObject(nothing);
+    });
+
+    it('reports insufficient data for a closed cycle with 4 respondents', async () => {
+      const cycle = await openCycle();
+      await answeredBy(cycle, people(4));
+      await cycle.admin.post(`/api/climate-surveys/${cycle.id}/close`);
+      const { results } = await resultsOf(cycle.admin, cycle.id);
+      expect(results.outcome).toBe('INSUFFICIENT_DATA');
+      expect(results.survey.respondents).toBe(4);
+      for (const question of results.questions) expect(question).toMatchObject(nothing);
+    });
+
+    it('aggregates a closed cycle with 5 respondents, comments sorted alphabetically', async () => {
+      const cycle = await openCycle();
+      await answeredBy(cycle, people(5));
+      await cycle.admin.post(`/api/climate-surveys/${cycle.id}/close`);
+      const { results } = await resultsOf(cycle.admin, cycle.id);
+      expect(results.outcome).toBe('AVAILABLE');
+      expect(results.survey).toMatchObject({ status: 'CLOSED', respondents: 5 });
+      expect(
+        results.questions.map((q) => [q.position, q.sufficient, q.average, q.distribution]),
+      ).toEqual([
+        [1, true, 3.2, [1, 1, 0, 2, 1]],
+        [2, true, 2.8, [1, 2, 0, 1, 1]],
+        [3, true, 3, [0, 0, 5, 0, 0]],
+        [4, true, 3, [0, 0, 5, 0, 0]],
+        [5, true, 3, [0, 0, 5, 0, 0]],
+        [6, true, null, null],
+      ]);
+      expect(results.questions[5]!.comments).toEqual([
+        'Abrir vagas',
+        'Bom ambiente',
+        'Comunicação melhor',
+        'Mais café',
+        'Ótima equipe',
+      ]);
+    });
+
+    it('hides the comments when fewer than 5 were written', async () => {
+      const cycle = await openCycle();
+      await answeredBy(cycle, people(5, COMMENTS.slice(0, 4)));
+      await cycle.admin.post(`/api/climate-surveys/${cycle.id}/close`);
+      const { results } = await resultsOf(cycle.admin, cycle.id);
+      expect(results.outcome).toBe('AVAILABLE');
+      expect(results.questions[0]).toMatchObject({ sufficient: true, average: 3.2 });
+      expect(results.questions[5]).toMatchObject(nothing);
+    });
+
+    it('returns nothing that identifies a respondent or an answer', async () => {
+      const cycle = await openCycle();
+      const respondents = await answeredBy(cycle, people(5));
+      await cycle.admin.post(`/api/climate-surveys/${cycle.id}/close`);
+      const { body, results } = await resultsOf(cycle.admin, cycle.id);
+      const answerIds = (
+        await harness.db
+          .select({ id: climateSurveyAnswer.id })
+          .from(climateSurveyAnswer)
+          .where(eq(climateSurveyAnswer.surveyId, cycle.id))
+      ).map((row) => row.id);
+      for (const id of [...respondents, ...answerIds]) expect(body).not.toContain(id);
+      expect(Object.keys(JSON.parse(body) as object).sort()).toEqual(
+        ['minimumRespondents', 'outcome', 'questions', 'survey'].sort(),
+      );
+      for (const question of results.questions) {
+        expect(Object.keys(question).sort()).toEqual(
+          [
+            'answerType',
+            'average',
+            'comments',
+            'distribution',
+            'id',
+            'position',
+            'prompt',
+            'sufficient',
+          ].sort(),
+        );
+      }
+    });
+
+    it('answers 404 for another company’s cycle and 403 without the permission', async () => {
+      const admin = await staff('ADMIN');
+      const elsewhere = await insertCompany(harness.db, 'other-company');
+      const { survey } = await insertClimateSurvey(harness.db, {
+        companyId: elsewhere.id,
+        status: 'CLOSED',
+      });
+      expect((await admin.get(`/api/climate-surveys/${survey.id}/results`)).statusCode).toBe(404);
+
+      const own = await create(admin);
+      for (const code of ['MANAGER', 'MEDIATOR'] as const) {
+        const other = await staff(code);
+        expect((await other.get(`/api/climate-surveys/${own.id}/results`)).statusCode).toBe(403);
+      }
     });
   });
 

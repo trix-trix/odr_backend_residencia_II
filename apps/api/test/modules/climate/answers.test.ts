@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkAnswers } from '../../../src/modules/climate/answers';
+import { checkAnswers, outcomeOf, questionResults } from '../../../src/modules/climate/answers';
 
 const score = (n: number) => ({
   id: `00000000-0000-4000-8000-00000000000${n}`,
@@ -82,5 +82,95 @@ describe('checkAnswers', () => {
       ok: false,
       fieldErrors: { 'items.2.text': 'This question takes a text' },
     });
+  });
+});
+
+const question = (n: number, answerType: 'SCORE' | 'TEXT' = 'SCORE') => ({
+  id: `00000000-0000-4000-8000-00000000010${n}`,
+  position: n,
+  prompt: `Pergunta ${n}`,
+  answerType,
+  required: answerType === 'SCORE',
+});
+
+describe('outcomeOf', () => {
+  it('shows nothing before the cycle closes, however many answered', () => {
+    expect(outcomeOf('DRAFT', 0)).toBe('NOT_CLOSED');
+    expect(outcomeOf('OPEN', 50)).toBe('NOT_CLOSED');
+  });
+
+  it('needs at least 5 respondents once closed', () => {
+    expect(outcomeOf('CLOSED', 4)).toBe('INSUFFICIENT_DATA');
+    expect(outcomeOf('CLOSED', 5)).toBe('AVAILABLE');
+  });
+});
+
+describe('questionResults', () => {
+  const nothing = { sufficient: false, average: null, distribution: null, comments: null };
+
+  it('gives a score question with 5 answers its average and one count per score', () => {
+    const counts = [
+      { questionId: question(1).id, score: 1, count: 1 },
+      { questionId: question(1).id, score: 3, count: 2 },
+      { questionId: question(1).id, score: 5, count: 2 },
+    ];
+    expect(questionResults([question(1)], counts, [])).toEqual([
+      {
+        id: question(1).id,
+        position: 1,
+        prompt: 'Pergunta 1',
+        answerType: 'SCORE',
+        sufficient: true,
+        average: 3.4,
+        distribution: [1, 0, 2, 0, 2],
+        comments: null,
+      },
+    ]);
+  });
+
+  it('rounds the average to two decimals', () => {
+    const counts = [
+      { questionId: question(1).id, score: 3, count: 3 },
+      { questionId: question(1).id, score: 4, count: 2 },
+      { questionId: question(1).id, score: 5, count: 1 },
+    ];
+    expect(questionResults([question(1)], counts, [])[0]!.average).toBe(3.67);
+  });
+
+  it('hides a score question with fewer than 5 answers', () => {
+    const counts = [{ questionId: question(1).id, score: 4, count: 4 }];
+    expect(questionResults([question(1)], counts, [])[0]).toMatchObject(nothing);
+  });
+
+  it('lists 5 or more comments alphabetically, whatever order they came in', () => {
+    const texts = [
+      'Mais café',
+      'Comunicação melhor',
+      'Ótima equipe',
+      'Abrir vagas',
+      'Bom ambiente',
+    ];
+    const comments = texts.map((text) => ({ questionId: question(2).id, text }));
+    expect(questionResults([question(2, 'TEXT')], [], comments)[0]).toMatchObject({
+      sufficient: true,
+      average: null,
+      distribution: null,
+      comments: ['Abrir vagas', 'Bom ambiente', 'Comunicação melhor', 'Mais café', 'Ótima equipe'],
+    });
+  });
+
+  it('hides comments when fewer than 5 were written', () => {
+    const comments = ['a', 'b', 'c', 'd'].map((text) => ({ questionId: question(2).id, text }));
+    expect(questionResults([question(2, 'TEXT')], [], comments)[0]).toMatchObject(nothing);
+  });
+
+  it('counts each question on its own', () => {
+    const counts = [
+      { questionId: question(1).id, score: 2, count: 5 },
+      { questionId: question(3).id, score: 2, count: 3 },
+    ];
+    const [first, third] = questionResults([question(1), question(3)], counts, []);
+    expect(first).toMatchObject({ sufficient: true, average: 2 });
+    expect(third).toMatchObject(nothing);
   });
 });

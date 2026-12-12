@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { httpErrors } from '@fastify/sensible';
 import {
+  CLIMATE_SURVEY_MIN_RESPONDENTS,
   type AuditAction,
   type ClimateQuestionType,
   ClimateSurveyList,
+  ClimateSurveyResults,
   ClimateSurveySummary,
   CreateClimateSurveyRequest,
   CurrentClimateSurvey,
@@ -12,7 +14,7 @@ import {
   SubmitClimateSurveyRequest,
   SubmitClimateSurveyResponse,
 } from '@residencia/contracts';
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
@@ -27,7 +29,7 @@ import {
 import { accountOf } from '../../plugins/auth';
 import { companyOf } from '../../plugins/company';
 import { recordAuditEvent } from '../reports/audit';
-import { checkAnswers } from './answers';
+import { checkAnswers, outcomeOf, questionResults } from './answers';
 
 /** What every cycle asks, copied into it at creation: five 1–5 statements and one free text. */
 export const DEFAULT_CLIMATE_QUESTIONS: readonly {
@@ -310,4 +312,65 @@ export const climateSurveyRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     );
   }
+
+  app.get(
+    '/api/climate-surveys/:id/results',
+    { config: MANAGE, schema: { params: IdParam, response: { 200: ClimateSurveyResults } } },
+    async (request) =>
+      withCompany(app.db, companyOf(request).id, async (tx) => {
+        const [survey] = await tx
+          .select()
+          .from(climateSurvey)
+          .where(eq(climateSurvey.id, request.params.id));
+        if (!survey) throw httpErrors.notFound('Climate survey not found');
+        const respondents = await respondentsOf(tx, survey.id);
+        const outcome = outcomeOf(survey.status, respondents);
+        // No value is read unless it may be shown.
+        const available = outcome === 'AVAILABLE';
+        const scoreCounts = available
+          ? await tx
+              .select({
+                questionId: climateSurveyAnswer.questionId,
+                score: climateSurveyAnswer.score,
+                count: count(),
+              })
+              .from(climateSurveyAnswer)
+              .where(
+                and(
+                  eq(climateSurveyAnswer.surveyId, survey.id),
+                  isNotNull(climateSurveyAnswer.score),
+                ),
+              )
+              .groupBy(climateSurveyAnswer.questionId, climateSurveyAnswer.score)
+          : [];
+        const comments = available
+          ? await tx
+              .select({
+                questionId: climateSurveyAnswer.questionId,
+                text: climateSurveyAnswer.text,
+              })
+              .from(climateSurveyAnswer)
+              .where(
+                and(
+                  eq(climateSurveyAnswer.surveyId, survey.id),
+                  isNotNull(climateSurveyAnswer.text),
+                ),
+              )
+          : [];
+        return {
+          survey: summary(survey, respondents),
+          minimumRespondents: CLIMATE_SURVEY_MIN_RESPONDENTS,
+          outcome,
+          questions: questionResults(
+            await questionsOf(tx, survey.id),
+            scoreCounts.flatMap(({ questionId, score, count }) =>
+              score === null ? [] : [{ questionId, score, count }],
+            ),
+            comments.flatMap(({ questionId, text }) =>
+              text === null ? [] : [{ questionId, text }],
+            ),
+          ),
+        };
+      }),
+  );
 };
