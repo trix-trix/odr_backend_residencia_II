@@ -1,17 +1,27 @@
 import { randomUUID } from 'node:crypto';
 
-import { ClimateSurveyList, ClimateSurveySummary } from '@residencia/contracts';
+import {
+  ClimateSurveyList,
+  ClimateSurveySummary,
+  CurrentClimateSurvey,
+} from '@residencia/contracts';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  type ClimateSurveyQuestion,
   auditLog,
   climateSurvey,
   climateSurveyAnswer,
   climateSurveyParticipation,
   climateSurveyQuestion,
 } from '../src/db/schema';
-import { signInStaff, validCpf } from './support/admin';
+import {
+  requestMeetingAConcurrentEdit,
+  signInConsumer,
+  signInStaff,
+  validCpf,
+} from './support/admin';
 import {
   insertClimateSurvey,
   insertCompany,
@@ -211,6 +221,270 @@ describe('staff climate survey', () => {
       }
       const visitor = harness.browser();
       expect((await visitor.get('/api/climate-surveys')).statusCode).toBe(401);
+    });
+  });
+
+  /** Creates and opens a cycle; returns its id and questions in order. */
+  const openCycle = async () => {
+    const admin = await staff('ADMIN');
+    const created = await create(admin);
+    expect((await admin.post(`/api/climate-surveys/${created.id}/open`)).statusCode).toBe(200);
+    const questions = await harness.db
+      .select()
+      .from(climateSurveyQuestion)
+      .where(eq(climateSurveyQuestion.surveyId, created.id))
+      .orderBy(asc(climateSurveyQuestion.position));
+    return { id: created.id, questions, admin };
+  };
+
+  /** A valid submission: one score per score question, in order, and the comment if given. */
+  const answers = (
+    questions: ClimateSurveyQuestion[],
+    scores = [5, 4, 3, 2, 1],
+    comment?: string,
+  ) => ({
+    items: [
+      ...questions
+        .filter((question) => question.answerType === 'SCORE')
+        .map((question, index) => ({ questionId: question.id, score: scores[index] })),
+      ...questions
+        .filter((question) => question.answerType === 'TEXT' && comment !== undefined)
+        .map((question) => ({ questionId: question.id, text: comment })),
+    ],
+  });
+
+  const respond = (as: Browser, surveyId: string, body: object) =>
+    as.post(`/api/climate-surveys/${surveyId}/responses`, body);
+
+  const stored = async (surveyId: string) => ({
+    participation: (
+      await harness.db
+        .select()
+        .from(climateSurveyParticipation)
+        .where(eq(climateSurveyParticipation.surveyId, surveyId))
+    ).length,
+    answers: (
+      await harness.db
+        .select()
+        .from(climateSurveyAnswer)
+        .where(eq(climateSurveyAnswer.surveyId, surveyId))
+    ).length,
+  });
+
+  describe('answering', () => {
+    it('tells an employee when no survey is open', async () => {
+      const employee = await staff();
+      const response = await employee.get('/api/climate-surveys/current');
+      expect(response.statusCode).toBe(200);
+      expect(CurrentClimateSurvey.parse(response.json())).toEqual({
+        survey: null,
+        answered: false,
+      });
+    });
+
+    it('shows the open survey to an employee who has not answered it', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const current = CurrentClimateSurvey.parse(
+        (await employee.get('/api/climate-surveys/current')).json(),
+      );
+      expect(current.answered).toBe(false);
+      expect(current.survey?.id).toBe(cycle.id);
+      expect(current.survey?.questions.map((question) => question.id)).toEqual(
+        cycle.questions.map((question) => question.id),
+      );
+    });
+
+    it('records the answers once and then reports the survey answered', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const response = await respond(employee, cycle.id, answers(cycle.questions, undefined, 'Ok'));
+      expect(response.statusCode, response.body).toBe(201);
+      // The confirmation says what was stored, never who or when.
+      expect(response.json()).toStrictEqual({ surveyId: cycle.id, status: 'RECORDED' });
+      expect(await stored(cycle.id)).toEqual({ participation: 1, answers: 6 });
+
+      const current = CurrentClimateSurvey.parse(
+        (await employee.get('/api/climate-surveys/current')).json(),
+      );
+      expect(current.answered).toBe(true);
+      expect((await respond(employee, cycle.id, answers(cycle.questions))).statusCode).toBe(409);
+      expect(await stored(cycle.id)).toEqual({ participation: 1, answers: 6 });
+    });
+
+    it('keeps nothing in the answers, the audit trail or the reply that points at the employee', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      await respond(employee, cycle.id, answers(cycle.questions, [1, 2, 3, 4, 5], 'Sem nomes'));
+
+      const rows = await harness.db
+        .select()
+        .from(climateSurveyAnswer)
+        .where(eq(climateSurveyAnswer.surveyId, cycle.id));
+      expect(rows).toHaveLength(6);
+      for (const row of rows) {
+        expect(Object.values(row)).not.toContain(employee.id);
+      }
+      const [participation] = await harness.db
+        .select()
+        .from(climateSurveyParticipation)
+        .where(eq(climateSurveyParticipation.surveyId, cycle.id));
+      expect(participation!.employeeId).toBe(employee.id);
+      const actions = (await harness.db.select().from(auditLog)).map((entry) => entry.action);
+      expect(actions.sort()).toEqual(['CLIMATE_SURVEY_CREATED', 'CLIMATE_SURVEY_OPENED']);
+    });
+
+    it('accepts one of two simultaneous submissions from the same employee', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const both = await Promise.all([
+        respond(employee, cycle.id, answers(cycle.questions, [5, 5, 5, 5, 5])),
+        respond(employee, cycle.id, answers(cycle.questions, [1, 1, 1, 1, 1])),
+      ]);
+      expect(both.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+      expect(await stored(cycle.id)).toEqual({ participation: 1, answers: 5 });
+    });
+
+    it('rolls back the answers of a submission whose participation fails', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      // Another transaction records the same participation and holds it: the request passes the
+      // early check, writes its answers, then waits on the unique key and fails once it commits.
+      const response = await requestMeetingAConcurrentEdit(
+        harness,
+        (tx) =>
+          tx.insert(climateSurveyParticipation).values({
+            id: randomUUID(),
+            version: 0,
+            companyId: harness.company.id,
+            surveyId: cycle.id,
+            employeeId: employee.id!,
+          }),
+        () => respond(employee, cycle.id, answers(cycle.questions)),
+      );
+      expect(response.statusCode, response.body).toBe(409);
+      expect(await stored(cycle.id)).toEqual({ participation: 1, answers: 0 });
+    });
+
+    it('refuses submissions to a draft or a closed cycle and stores nothing', async () => {
+      const admin = await staff('ADMIN');
+      const draft = await create(admin, 'Rascunho');
+      const employee = await staff();
+      const [draftQuestion] = await harness.db
+        .select()
+        .from(climateSurveyQuestion)
+        .where(eq(climateSurveyQuestion.surveyId, draft.id));
+      const body = { items: [{ questionId: draftQuestion!.id, score: 3 }] };
+      expect((await respond(employee, draft.id, body)).statusCode).toBe(409);
+
+      const cycle = await openCycle();
+      expect((await cycle.admin.post(`/api/climate-surveys/${cycle.id}/close`)).statusCode).toBe(
+        200,
+      );
+      expect((await respond(employee, cycle.id, answers(cycle.questions))).statusCode).toBe(409);
+      expect(await stored(draft.id)).toEqual({ participation: 0, answers: 0 });
+      expect(await stored(cycle.id)).toEqual({ participation: 0, answers: 0 });
+    });
+
+    it('waits for a close in progress and then refuses the submission', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const response = await requestMeetingAConcurrentEdit(
+        harness,
+        (tx) =>
+          tx
+            .update(climateSurvey)
+            .set({ status: 'CLOSED', closedAt: new Date() })
+            .where(eq(climateSurvey.id, cycle.id)),
+        () => respond(employee, cycle.id, answers(cycle.questions)),
+      );
+      expect(response.statusCode, response.body).toBe(409);
+      expect(await stored(cycle.id)).toEqual({ participation: 0, answers: 0 });
+    });
+
+    it('refuses answers that do not match the questions and stores nothing', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const full = answers(cycle.questions);
+      const [first, second] = cycle.questions;
+      const text = cycle.questions.find((question) => question.answerType === 'TEXT')!;
+      const elsewhere = await insertClimateSurvey(harness.db, {
+        companyId: harness.company.id,
+        status: 'CLOSED',
+      });
+      for (const items of [
+        full.items.slice(1), // a required question left out
+        [...full.items, { questionId: first!.id, score: 4 }], // answered twice
+        [...full.items, { questionId: elsewhere.question.id, score: 4 }], // another cycle's
+        [{ questionId: first!.id, text: 'cinco' }, ...full.items.slice(1)], // text for a score
+        [...full.items, { questionId: text.id, score: 4 }], // score for the text
+      ]) {
+        const response = await respond(employee, cycle.id, { items });
+        expect(response.statusCode, JSON.stringify(items)).toBe(400);
+      }
+      expect(second).toBeDefined();
+      expect(await stored(cycle.id)).toEqual({ participation: 0, answers: 0 });
+    });
+
+    it('refuses a score outside 1 to 5 and a text longer than 2000 characters', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const [first] = cycle.questions;
+      const text = cycle.questions.find((question) => question.answerType === 'TEXT')!;
+      for (const item of [
+        { questionId: first!.id, score: 6 },
+        { questionId: first!.id, score: 0 },
+        { questionId: first!.id, score: 2.5 },
+        { questionId: text.id, text: 'x'.repeat(2001) },
+      ]) {
+        const response = await respond(employee, cycle.id, { items: [item] });
+        expect(response.statusCode, JSON.stringify(item).slice(0, 80)).toBe(400);
+      }
+      expect(await stored(cycle.id)).toEqual({ participation: 0, answers: 0 });
+    });
+
+    it('stores no row for an empty comment', async () => {
+      const cycle = await openCycle();
+      const employee = await staff();
+      const response = await respond(
+        employee,
+        cycle.id,
+        answers(cycle.questions, undefined, '   '),
+      );
+      expect(response.statusCode, response.body).toBe(201);
+      expect(await stored(cycle.id)).toEqual({ participation: 1, answers: 5 });
+    });
+
+    it('accepts two different employees answering at once', async () => {
+      const cycle = await openCycle();
+      const [one, two] = [await staff(), await staff('MANAGER')];
+      const both = await Promise.all([
+        respond(one, cycle.id, answers(cycle.questions)),
+        respond(two, cycle.id, answers(cycle.questions)),
+      ]);
+      expect(both.map((response) => response.statusCode)).toEqual([201, 201]);
+      expect(await stored(cycle.id)).toEqual({ participation: 2, answers: 10 });
+    });
+
+    it('refuses consumers', async () => {
+      const cycle = await openCycle();
+      const consumer = await signInConsumer(harness);
+      expect((await consumer.get('/api/climate-surveys/current')).statusCode).toBe(403);
+      expect((await respond(consumer, cycle.id, answers(cycle.questions))).statusCode).toBe(403);
+      expect(await stored(cycle.id)).toEqual({ participation: 0, answers: 0 });
+    });
+
+    it('answers 404 for another company’s cycle', async () => {
+      const employee = await staff();
+      const elsewhere = await insertCompany(harness.db, 'other-company');
+      const { survey, question } = await insertClimateSurvey(harness.db, {
+        companyId: elsewhere.id,
+      });
+      const response = await respond(employee, survey.id, {
+        items: [{ questionId: question.id, score: 3 }],
+      });
+      expect(response.statusCode).toBe(404);
+      expect(await stored(survey.id)).toEqual({ participation: 0, answers: 0 });
     });
   });
 

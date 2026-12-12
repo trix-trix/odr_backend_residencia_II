@@ -186,10 +186,10 @@ T6 → T7 → T8
 
 **Done when**:
 
-- [ ] Two simultaneous submissions of one employee: one `201`, one `409`, one participation row, one set of answers
-- [ ] A submission whose participation insert fails leaves none of its answers (deterministic lock test)
-- [ ] Answer rows hold no employee reference; `409` for draft/closed; `400` for mismatched answers; `403` consumer; `404` other company
-- [ ] Gate passes: `pnpm --filter @residencia/api exec vitest run climate`
+- [x] Two simultaneous submissions of one employee: one `201`, one `409`, one participation row, one set of answers
+- [x] A submission whose participation insert fails leaves none of its answers (deterministic lock test)
+- [x] Answer rows hold no employee reference; `409` for draft/closed; `400` for mismatched answers; `403` consumer; `404` other company
+- [x] Gate passes: `pnpm --filter @residencia/api exec vitest run climate`
 
 **Tests**: unit, integration
 **Gate**: full
